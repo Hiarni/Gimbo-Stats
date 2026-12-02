@@ -205,7 +205,7 @@ Sensor-Hilfsprogramm, Lizenzen, `Install.cmd`). Icon, Versionsinfo und Manifest 
 
 Auf GitHub baut und testet `.github/workflows/build.yml` jeden Push auf `main`. Steht in `Cargo.toml` eine neue Version und in
 beiden Changelogs ein Abschnitt dazu, legt er das Release an (Tag `v<version>`, Paket, Text aus den Changelogs über
-`scriptselease-notes.py`); eine Version mit Bindestrich (`1.1.0-beta`) wird eine Vorabversion.
+`scripts\release-notes.py`) und markiert es als neueste Version, auch bei einer Beta.
 
 ## Kommandozeile
 

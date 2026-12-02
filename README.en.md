@@ -198,7 +198,7 @@ helper, licences, `Install.cmd`). Icon, version information and manifest are emb
 
 On GitHub, `.github/workflows/build.yml` builds and tests every push to `main`. With a new version in `Cargo.toml` and a
 section for it in both changelogs it creates the release (tag `v<version>`, package, text from the changelogs through
-`scriptselease-notes.py`); a version with a hyphen (`1.1.0-beta`) becomes a pre-release.
+`scripts\release-notes.py`) and marks it as the latest version, also for a beta.
 
 ## Command line
 
