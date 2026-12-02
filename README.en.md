@@ -196,6 +196,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 Output: `target\release\WindowsStats.exe` and `dist\WindowsStats-<version>-x64.zip` (app, sensor
 helper, licences, `Install.cmd`). Icon, version information and manifest are embedded by `build.rs`.
 
+On GitHub, `.github/workflows/build.yml` builds and tests every push to `main`. With a new version in `Cargo.toml` and a
+section for it in both changelogs it creates the release (tag `v<version>`, package, text from the changelogs through
+`scriptselease-notes.py`); a version with a hyphen (`1.1.0-beta`) becomes a pre-release.
+
 ## Command line
 
 ```

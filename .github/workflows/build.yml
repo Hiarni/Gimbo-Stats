@@ -1,0 +1,90 @@
+name: Build
+
+# Every push builds and tests the package. On main, a version from Cargo.toml without a tag yet
+# becomes a release: tag v<version>, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
+# (scripts/release-notes.py). A version with "-" (1.1.0-beta) becomes a pre-release.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README*.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_SIGNING.md'
+      - 'REPORT.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# two pushes in a row: one after the other, or both would create the same release
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: never
+      # the same toolchain as the local builds (GNU, its own linker): the runner's other gcc
+      # copies (Strawberry Perl, MinGW) are never used
+      RUSTUP_TOOLCHAIN: 1.99.0-x86_64-pc-windows-gnu
+      RUSTFLAGS: -C link-self-contained=yes
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust 1.99 (GNU)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.99.0-x86_64-pc-windows-gnu --profile minimal --no-self-update
+          rustc --version
+
+      - name: Build, test and package
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed ($LASTEXITCODE)" }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Check the package
+        shell: pwsh
+        run: |
+          $zip = "dist\WindowsStats-$env:VERSION-x64.zip"
+          $dir = Join-Path $env:RUNNER_TEMP 'pkg'
+          Expand-Archive $zip $dir
+          foreach ($f in 'WindowsStats.exe', 'Install.cmd', 'README.md', 'README.en.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
+                         'sensors\WindowsStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing in the package: $f" }
+          }
+          $exe = Join-Path $dir 'WindowsStats.exe'
+          $product = (Get-Item $exe).VersionInfo.ProductVersion
+          if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
+          # two real samples, without any window
+          $out = & $exe --dump 2 500 | Out-String
+          if ($out -notmatch '"cpu":' -or $out -notmatch '"summary"') { throw "no samples: $out" }
+          Write-Host "Package $env:VERSION ok ($([math]::Round((Get-Item $zip).Length / 1KB)) KB)"
+
+      - name: Release
+        if: github.ref_name == github.event.repository.default_branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          zip="dist/WindowsStats-$VERSION-x64.zip"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)
+            # the upload of a first run failed: hand the zip in now
+            if [ -n "$assets" ] && ! echo "$assets" | grep -qx "$(basename "$zip")"; then gh release upload "$tag" "$zip"; fi
+            echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
+            exit 0
+          fi
+          python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          gh release create "$tag" "$zip" --title "Windows Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" $pre
