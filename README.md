@@ -26,6 +26,11 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch), Datenträger nach
   Laufwerksbuchstaben (SSD/HDD, Temperatur), Netzwerkadapter (WLAN, IP, MAC,
   Verbindungsgeschwindigkeit), Akku.
+- **Akku**: Ladestand mit Verlauf der letzten 3 Stunden, beim Laden die Zeit bis voll, im
+  Akkubetrieb die Restlaufzeit, jeweils mit Uhrzeit. Lade- und Entladeleistung (Aktuell · Ø · Min. ·
+  Max.), Spannung, Energiesparmodus, „Seit dem Ausstecken“ (Laufzeit, verbraucht, Ø-Verbrauch, wie
+  lange ein voller Akku reicht). Zustand: Gesundheit, Verschleiß, Kapazität jetzt und neu,
+  Ladezyklen, dazu Hersteller, Herstellungsdatum und Temperatur, soweit der Akku sie meldet.
 - **Netzwerk**: interne IP und Gateway, die externe IP auf Wunsch (siehe
   [Datenschutz](#datenschutz-und-sicherheit)), Datenverkehr seit dem Start, heute, diesen Monat und
   insgesamt.
@@ -45,7 +50,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   das Gerät nicht messen kann, lösen nie eine Warnung aus. Eine CPU- oder Speicherwarnung nennt das
   Programm mit der höchsten Last; ein Klick öffnet das passende Fenster, wo es sich beenden lässt.
   Optional warnen Regeln, wenn ein Programm Mikrofon oder Kamera länger als eingestellt benutzt, wenn
-  der Speicher eines Programms stundenlang wächst und wenn ein lokales Laufwerk fast voll ist.
+  der Speicher eines Programms stundenlang wächst, wenn ein lokales Laufwerk fast voll ist und wenn
+  der Akku beim Laden einen Stand erreicht (z. B. 80 %, um ihn zu schonen).
   Während ein Vollbildspiel oder eine Präsentation läuft oder „Nicht stören“ an ist, warten die
   Benachrichtigungen.
 - **LibreHardwareMonitor-Update auf Knopfdruck**: Einstellungen > Sensoren zeigt die Version der
@@ -58,7 +64,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 
 Aufnahmen der Programmoberfläche aus einer isolierten Testinstanz ohne Administratorrechte (daher
 ohne CPU-Temperatur), dunkles Design. Prozessnamen sowie IP- und MAC-Adressen sind geschwärzt,
-die Zahlen zum Datenverkehr sind erfundene Beispieldaten.
+die Zahlen zum Datenverkehr und die Akkuwerte sind erfundene Beispieldaten (der Rechner hat keinen
+Akku).
 
 | CPU | Arbeitsspeicher |
 |---|---|
@@ -67,6 +74,8 @@ die Zahlen zum Datenverkehr sind erfundene Beispieldaten.
 | ![Netzwerk-Fenster](docs/images/de/popup-net.png) | ![Datenträger-Fenster](docs/images/de/popup-disk.png) |
 | **GPU** | **Sensoren** |
 | ![GPU-Fenster](docs/images/de/popup-gpu.png) | ![Sensoren-Fenster](docs/images/de/popup-sensors.png) |
+| **Akku beim Laden** | **Akku im Akkubetrieb** |
+| ![Akku-Fenster beim Laden](docs/images/de/popup-battery-charging.png) | ![Akku-Fenster im Akkubetrieb](docs/images/de/popup-battery-discharging.png) |
 
 **Statistik zum Datenverkehr**
 
@@ -158,6 +167,7 @@ Copy-Item -Recurse -Force .\* $dir
 | Wert | Quelle | Administratorrechte / Treiber |
 |---|---|---|
 | Datenträgertemperatur, SSD/HDD | Speicherabfragen von Windows | Nicht nötig |
+| Akku: Kapazität, Zyklen, Spannung, Herstellungsdatum | Akku-Treiber von Windows | Nicht nötig |
 | GPU-Temperatur, Lüfter | Grafiktreiber (wie im Task-Manager) | Nicht nötig (dedizierte GPUs) |
 | GPU-Takt, Spannung, Hotspot, Speicher | LibreHardwareMonitor-Hilfsprogramm | Nicht nötig |
 | CPU-Temperatur, Leistung, Lüfter, Mainboard-Spannungen | LibreHardwareMonitor + PawnIO-Treiber | **Nötig** (siehe [Installation](#installation)) |

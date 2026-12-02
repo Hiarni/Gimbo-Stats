@@ -12,6 +12,14 @@
 
 </div>
 
+## 1.2.0
+
+- New battery panel: charge level with a chart of the last 3 hours, time until full while charging and time left on battery, each with the clock time
+- Charging and discharge power with a table Now · Avg · Min · Max, plus voltage and battery saver
+- "Since unplugged": running time, percent and Wh used, average draw and how long a full battery lasts
+- Battery condition: health with a rating, wear, capacity now and when new, charge cycles, maker, manufacturing date and temperature
+- New "Battery charged" notification: tells you when charging reaches a level of your choice (such as 80 %), off by default
+
 ## 1.1.0
 
 - No longer a beta: the first final version

@@ -164,6 +164,18 @@ pub fn rotate_log() {
 }
 
 /// "2026-10-13 16:39:12" in local time.
+/// Local clock time in minutes after midnight.
+pub fn local_minutes() -> u32 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    t.wHour as u32 * 60 + t.wMinute as u32
+}
+
+/// "22:41" from minutes after midnight (any count of days wraps).
+pub fn clock_text(minutes: u32) -> String {
+    let m = minutes % (24 * 60);
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
 pub fn local_timestamp() -> String {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)

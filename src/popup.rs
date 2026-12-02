@@ -880,6 +880,43 @@ impl Ui<'_> {
         }
     }
 
+    /// The battery level: a large coloured figure, a short text on the right ("Voll in 48 Min."),
+    /// and a full-width bar under them.
+    fn level_row(&mut self, big: &str, color: Color, side: &str, frac: f32) {
+        let fb = self.font(20.0, FW_SEMIBOLD);
+        let (bw, bh) = self.c.draw_text(big, self.x0, self.y, fb, color);
+        if !side.is_empty() {
+            let f = self.font(10.5, FW_NORMAL);
+            let (sw, sh) = self.c.measure_text(side, f);
+            let max_w = self.w - bw - self.t.s(10.0);
+            let x = self.right() - sw.min(max_w);
+            self.clipped(side, x, self.y + bh - sh - self.t.s(4.0), max_w, f, self.t.text);
+        }
+        self.y += bh + self.t.s(2.0);
+        let bar_h = self.t.s(6.0);
+        let r = bar_h as f32 / 2.0;
+        self.c.fill_round_rect(self.x0, self.y, self.w, bar_h, r, self.t.dim.alpha(0.18));
+        let fw = (self.w as f32 * frac.clamp(0.0, 1.0)).round() as i32;
+        if fw > 0 {
+            self.c.fill_round_rect(self.x0, self.y, fw.max(bar_h), bar_h, r, color);
+        }
+        self.y += bar_h + self.t.s(8.0);
+    }
+
+    /// Section heading with a short coloured text on its right ("ZUSTAND … Gut") and a group.
+    fn group_r(&mut self, name: &str, right: &str, color: Color) {
+        self.group_end();
+        self.space(8.0);
+        let f = self.font(9.5, FW_SEMIBOLD);
+        let (_, h) = self.c.draw_text(&name.to_uppercase(), self.x0, self.y, f, self.t.dim);
+        if !right.is_empty() {
+            let (rw, _) = self.c.measure_text(right, f);
+            self.c.draw_text(right, self.right() - rw, self.y, f, color);
+        }
+        self.y += h + self.t.s(4.0);
+        self.group_begin();
+    }
+
     /// label | bar | value
     fn bar_row(&mut self, label: &str, frac: f32, value: &str, color: Color) {
         let f = self.font(10.5, FW_NORMAL);
@@ -1817,10 +1854,13 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
 }
 
 fn draw_battery(ui: &mut Ui, m: &MetricsData) {
+    use crate::metrics::battery;
     let Some(b) = m.battery else {
         ui.title(&t("popup.battery"), &t("popup.no_battery"));
         return;
     };
+    let tr = &m.battery_track;
+    let packs = &m.battery_packs;
     let state = if b.charging {
         t("popup.charging")
     } else if b.on_ac {
@@ -1828,7 +1868,13 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     } else {
         t("popup.discharging")
     };
-    ui.title(&t("popup.battery"), &state);
+    // model · chemistry, or the count when there are two
+    let sub = match packs.as_slice() {
+        [] => String::new(),
+        [p] => [p.name.as_str(), p.chemistry.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" \u{00B7} "),
+        more => tf("popup.batteries_n", &[("n", &more.len().to_string())]),
+    };
+    ui.title_r(&t("popup.battery"), &sub, &state);
     let col = if b.charging || b.on_ac {
         GREEN
     } else if b.level < 0.15 {
@@ -1838,20 +1884,109 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     } else {
         ui.t.accent
     };
-    ui.group_begin();
-    ui.bar_row(&t("popup.level"), b.level, &pct(b.level), col);
-    if let Some(s) = b.remaining_secs {
-        ui.row(&t("popup.time_remaining"), &format_duration(s));
+    let hist: Vec<f32> = tr.history.iter().cloned().collect();
+    if hist.len() > 1 {
+        ui.chart(&hist, 52.0, col);
+        ui.legend(&[(&t("popup.battery_history"), col)]);
     }
-    if let Some(d) = m.battery_detail {
-        if d.rate_mw != 0 || d.max_mwh > 0 {
-            ui.group(&t("popup.details"));
+    let det = m.battery_detail.unwrap_or_default();
+    let rate = tr.rate_mw.unwrap_or(det.rate_mw as f32);
+    // the figure next to the level: until full, time left, or why nothing moves
+    let full_mwh = if det.max_mwh > 0 { det.max_mwh } else { packs.iter().map(|p| p.full_mwh).sum() };
+    let now = crate::util::local_minutes();
+    let side = if b.charging || (b.on_ac && rate > 0.0) {
+        battery::time_to_full(det.remaining_mwh, full_mwh, rate)
+            .map(|s| tf("popup.full_in", &[("t", &format_duration(s)), ("clock", &crate::util::clock_text(now + (s + 30) / 60))]))
+            .unwrap_or_default()
+    } else if b.on_ac {
+        if b.level >= 0.995 { t("popup.charged_full") } else { t("popup.on_ac_idle") }
+    } else {
+        battery::time_left(b.remaining_secs, det.remaining_mwh, rate)
+            .map(|s| tf("popup.time_left", &[("t", &format_duration(s)), ("clock", &crate::util::clock_text(now + (s + 30) / 60))]))
+            .unwrap_or_default()
+    };
+    ui.group_begin();
+    ui.level_row(&pct(b.level), col, &side, b.level);
+    if b.on_ac && rate > 0.0 {
+        ui.row_colored(&t("popup.charge_power"), &format!("+{}", watt_now(rate / 1000.0)), GREEN);
+    }
+    if let Some(mv) = packs.iter().find_map(|p| p.voltage_mv) {
+        ui.row(&t("popup.voltage"), &format!("{} V", crate::util::format_decimal(mv as f64 / 1000.0, 2)));
+    }
+    ui.row(&t("popup.battery_saver"), &t(if b.saver { "popup.on" } else { "popup.off" }));
+    if !b.on_ac {
+        // discharge power: now, and since the start
+        ui.group(&t("popup.consumption"));
+        let dim = ui.t.dim;
+        let now_w = (rate < 0.0).then(|| watt_now(-rate / 1000.0)).unwrap_or_else(|| "\u{2013}".into());
+        let (a, lo, hi) = match tr.drain.avg() {
+            Some(avg) => (watt(avg), watt(tr.drain.min), watt(tr.drain.max)),
+            None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
+        };
+        let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
+        let text = ui.t.text;
+        ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, text, true), (a, dim, false), (lo, dim, false), (hi, dim, false)] }]);
+        let secs = crate::util::app_started().elapsed().as_secs().min(u32::MAX as u64) as u32;
+        ui.note(&tf("popup.since_app_start", &[("time", &format_duration(secs))]));
+        if let Some(u) = tr.unplug {
+            let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), String::new()) } else { (t("popup.since_unplug"), crate::util::clock_text(u.clock)) };
+            ui.group_r(&head, &right, ui.t.dim);
+            let secs = u.since.elapsed().as_secs().min(u32::MAX as u64) as u32;
+            ui.row(&t("popup.runtime"), &format_duration(secs));
+            let used_pct = (u.level - b.level).max(0.0);
+            let used_mwh = u.mwh.map(|w| w.saturating_sub(det.remaining_mwh)).filter(|w| *w > 0);
+            let used = match used_mwh {
+                Some(w) => format!("{} \u{00B7} {} Wh", pct(used_pct), crate::util::format_decimal(w as f64 / 1000.0, 1)),
+                None => pct(used_pct),
+            };
+            ui.row(&t("popup.used_energy"), &used);
+            // the average over this time on battery: energy used per hour, else the sampled power
+            let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.avg());
+            if let Some(w) = avg_w {
+                ui.row(&t("popup.avg_drain"), &watt_now(w));
+                if let Some(s) = battery::full_runtime(full_mwh, w) {
+                    ui.row(&t("popup.full_lasts"), &tf("popup.about", &[("t", &format_duration(s))]));
+                }
+            }
         }
-        if d.rate_mw != 0 {
-            ui.row(&t("popup.power"), &format!("{:.1} W", d.rate_mw.abs() as f32 / 1000.0));
+    }
+    if let Some(h) = battery::total_health(packs) {
+        let g = battery::grade(h);
+        let (gt, gc) = match g {
+            0 => (t("popup.grade_good"), GREEN),
+            1 => (t("popup.grade_fair"), YELLOW),
+            _ => (t("popup.grade_weak"), RED),
+        };
+        ui.group_r(&t("popup.health_group"), &gt, gc);
+        ui.bar_row(&t("popup.health"), h, &pct(h), gc);
+        let (designed, full): (u32, u32) = (packs.iter().map(|p| p.designed_mwh).sum(), packs.iter().map(|p| p.full_mwh).sum());
+        let wh = |mwh: u32| format!("{} Wh", crate::util::format_decimal(mwh as f64 / 1000.0, 1));
+        ui.row(&t("popup.capacity_now"), &wh(full));
+        ui.row(&t("popup.capacity_new"), &wh(designed));
+        ui.row(&t("popup.wear"), &pct(1.0 - h));
+        if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
+            ui.row(&t("popup.cycles"), &c.to_string());
         }
-        if d.max_mwh > 0 {
-            ui.row(&t("popup.capacity"), &format!("{:.1} / {:.1} Wh", d.remaining_mwh as f32 / 1000.0, d.max_mwh as f32 / 1000.0));
+    } else if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
+        ui.group(&t("popup.health_group"));
+        ui.row(&t("popup.cycles"), &c.to_string());
+    }
+    for p in packs {
+        let made = p.made.map(|(y, mo)| format!("{} {y}", crate::traffic::month_name(mo as u32, false)));
+        if p.maker.is_empty() && made.is_none() && p.temp_c.is_none() {
+            continue;
+        }
+        // two batteries: each under its own name
+        let head = if packs.len() > 1 && !p.name.is_empty() { p.name.clone() } else { t("popup.battery") };
+        ui.group(&head);
+        if !p.maker.is_empty() {
+            ui.row(&t("popup.manufacturer"), &p.maker);
+        }
+        if let Some(md) = made {
+            ui.row(&t("popup.made"), &md);
+        }
+        if let Some(c) = p.temp_c {
+            ui.row_colored(&t("popup.temperature"), &format!("{c:.0} \u{00B0}C"), temp_color(ui.t, c));
         }
     }
     ui.group_end();

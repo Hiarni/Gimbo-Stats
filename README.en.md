@@ -25,6 +25,11 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
   temperature, power), disks by drive letter (SSD/HDD, temperature), network adapters (Wi-Fi
   network, IP, MAC, link speed), battery.
+- **Battery**: charge level with a chart of the last 3 hours, the time until full while charging and
+  the time left on battery, each with the clock time. Charging and discharge power (Now · Avg · Min ·
+  Max), voltage, battery saver, "Since unplugged" (running time, used, average draw, how long a full
+  battery lasts). Condition: health, wear, capacity now and when new, charge cycles, plus maker,
+  manufacturing date and temperature as far as the battery reports them.
 - **Network**: internal IP and gateway, the external IP on request (see
   [Privacy](#privacy-and-security)), traffic since start, today, this month and in total.
 - **Traffic statistics** ("Open statistics" in the network panel): day, week, month, year or all
@@ -42,7 +47,8 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   cannot measure never raise a notification. A CPU or memory warning names the program using the
   most; a click opens the matching panel, where it can be ended. Optional rules warn when one program
   has been using the microphone or the camera for longer than you set, when one program's memory
-  keeps growing for hours, and when a local drive is almost full. Notifications wait while a
+  keeps growing for hours, when a local drive is almost full, and when the battery reaches a level
+  while charging (such as 80 %, to spare it). Notifications wait while a
   full-screen game or presentation runs or Focus is on.
 - **LibreHardwareMonitor update on request**: Settings > Sensors shows the version of the sensor
   library; a click looks for a newer one, a second click installs it (details under [Sensors](#sensors)).
@@ -53,7 +59,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 
 Captures of the application's own canvas from an isolated test instance without administrator rights
 (so without CPU temperature), dark theme. Process names and IP and MAC addresses are redacted, the
-traffic figures are made-up sample data.
+traffic figures and the battery values are made-up sample data (the machine has no battery).
 
 | CPU | Memory |
 |---|---|
@@ -62,6 +68,8 @@ traffic figures are made-up sample data.
 | ![Network detail panel](docs/images/en/popup-net.png) | ![Disk detail panel](docs/images/en/popup-disk.png) |
 | **GPU** | **Sensors** |
 | ![GPU detail panel](docs/images/en/popup-gpu.png) | ![Sensors panel](docs/images/en/popup-sensors.png) |
+| **Battery, charging** | **Battery, on battery** |
+| ![Battery panel while charging](docs/images/en/popup-battery-charging.png) | ![Battery panel on battery](docs/images/en/popup-battery-discharging.png) |
 
 **Traffic statistics**
 
@@ -152,6 +160,7 @@ Copy-Item -Recurse -Force .\* $dir
 | Value | Source | Administrator rights / driver |
 |---|---|---|
 | Disk temperature, SSD/HDD | Windows storage queries | Not needed |
+| Battery: capacity, cycles, voltage, manufacturing date | Windows battery driver | Not needed |
 | GPU temperature, fan | Display driver (what Task Manager shows) | Not needed (dedicated GPUs) |
 | GPU clock, voltage, hot spot, memory | LibreHardwareMonitor helper | Not needed |
 | CPU temperature, power, fans, motherboard voltages | LibreHardwareMonitor + PawnIO driver | **Required** (see [Install](#install)) |

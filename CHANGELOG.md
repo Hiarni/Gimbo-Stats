@@ -12,6 +12,14 @@
 
 </div>
 
+## 1.2.0
+
+- Akku-Fenster neu: Ladestand mit Verlauf der letzten 3 Stunden, Zeit bis voll beim Laden und Restlaufzeit im Akkubetrieb, jeweils mit Uhrzeit
+- Lade- und Entladeleistung mit Tabelle Aktuell · Ø · Min. · Max., dazu Spannung und Energiesparmodus
+- „Seit dem Ausstecken“: Laufzeit, verbrauchte Prozent und Wh, Ø-Verbrauch und wie lange ein voller Akku reicht
+- Akku-Zustand: Gesundheit mit Bewertung, Verschleiß, Kapazität jetzt und neu, Ladezyklen, Hersteller, Herstellungsdatum und Temperatur
+- Neue Benachrichtigung „Akku geladen“: meldet beim Laden einen frei wählbaren Stand (z. B. 80 %), ab Werk aus
+
 ## 1.1.0
 
 - Keine Beta mehr: die erste fertige Version

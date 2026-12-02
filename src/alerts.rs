@@ -20,6 +20,8 @@ pub enum Metric {
     MemUsage,
     DiskTemp,
     BatteryLevel,
+    /// battery level while charging: "unplug at 80 %" to spare the battery
+    BatteryCharged,
     /// minutes the microphone has been in use by one program
     MicInUse,
     /// minutes the camera has been in use by one program
@@ -41,6 +43,8 @@ impl Metric {
             Metric::MemUsage => (m.mem.total > 0).then_some(m.mem.pct * 100.0),
             Metric::DiskTemp => m.disks.iter().filter_map(|d| d.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))),
             Metric::BatteryLevel => m.battery.map(|b| b.level * 100.0),
+            // only while plugged in: on battery the level falls anyway
+            Metric::BatteryCharged => m.battery.filter(|b| b.charging || b.on_ac).map(|b| b.level * 100.0),
             Metric::MicInUse => Some(m.mic_use.first().map_or(0.0, |u| u.secs as f32 / 60.0)),
             Metric::CameraInUse => m.camera_supported.then(|| m.camera_use.first().map_or(0.0, |u| u.secs as f32 / 60.0)),
             Metric::MemGrowth => Some(m.mem_growth.as_ref().map_or(0.0, |g| g.grown as f32 / GIB)),
@@ -58,6 +62,7 @@ impl Metric {
             Metric::MemUsage => "alerts.mem_usage",
             Metric::DiskTemp => "alerts.disk_temp",
             Metric::BatteryLevel => "alerts.battery_level",
+            Metric::BatteryCharged => "alerts.battery_charged",
             Metric::MicInUse => "alerts.mic_in_use",
             Metric::CameraInUse => "alerts.camera_in_use",
             Metric::MemGrowth => "alerts.mem_growth",
@@ -68,7 +73,7 @@ impl Metric {
     /// The value already measures a span of time (minutes in use, growth over hours): the rule
     /// fires as soon as it passes the limit, with no extra duration to set.
     pub fn own_duration(self) -> bool {
-        self.is_capture() || self == Metric::MemGrowth
+        self.is_capture() || matches!(self, Metric::MemGrowth | Metric::BatteryCharged)
     }
 
     /// Microphone / camera: the value is how long one program has been using the device, in
@@ -142,6 +147,7 @@ pub fn default_rules() -> Vec<Rule> {
         Rule { enabled: false, metric: Metric::MemUsage, above: true, threshold: 90.0, seconds: 60 },
         Rule { enabled: false, metric: Metric::DiskTemp, above: true, threshold: 60.0, seconds: 60 },
         Rule { enabled: false, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 10 },
+        Rule { enabled: false, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 },
         Rule { enabled: false, metric: Metric::MicInUse, above: true, threshold: 30.0, seconds: 0 },
         Rule { enabled: false, metric: Metric::CameraInUse, above: true, threshold: 30.0, seconds: 0 },
         Rule { enabled: false, metric: Metric::MemGrowth, above: true, threshold: 1.0, seconds: 0 },
@@ -200,7 +206,14 @@ impl Alerts {
                 st.held = 0.0;
                 continue;
             };
-            let bad = if rule.above { v > rule.threshold } else { v < rule.threshold };
+            // "charged to 80 %" fires on reaching the limit, the others on passing it
+            let bad = if rule.metric == Metric::BatteryCharged {
+                v >= rule.threshold
+            } else if rule.above {
+                v > rule.threshold
+            } else {
+                v < rule.threshold
+            };
             if bad {
                 st.held += dt.max(0.0);
                 if !st.fired && st.held >= rule.seconds as f32 {
@@ -460,7 +473,7 @@ mod tests {
     fn below_rules_and_disabled_rules() {
         let mut a = Alerts::default();
         let battery = |level: f32| MetricsData {
-            battery: Some(crate::metrics::battery::Battery { level, charging: false, on_ac: false, remaining_secs: None }),
+            battery: Some(crate::metrics::battery::Battery { level, charging: false, on_ac: false, remaining_secs: None, saver: false }),
             ..Default::default()
         };
         let rules = [Rule { enabled: true, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 0 }];
@@ -470,6 +483,26 @@ mod tests {
         assert!(Alerts::default().evaluate(&off, &battery(0.05), 1.0).is_empty());
         // a desktop without a battery: nothing
         assert!(Alerts::default().evaluate(&rules, &MetricsData::default(), 1.0).is_empty());
+    }
+
+    #[test]
+    fn battery_charged_only_while_plugged_in() {
+        let mut a = Alerts::default();
+        let bat = |level: f32, on_ac: bool| MetricsData {
+            battery: Some(crate::metrics::battery::Battery { level, charging: on_ac, on_ac, remaining_secs: None, saver: false }),
+            ..Default::default()
+        };
+        let rules = [Rule { enabled: true, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 }];
+        // on battery at 90 %: not charging, nothing
+        assert!(a.evaluate(&rules, &bat(0.9, false), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.79, true), 1.0).is_empty());
+        // reaching the limit is enough
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.85, true), 1.0).is_empty());
+        // unplugged, used, plugged in again below the limit: it can fire again
+        assert!(a.evaluate(&rules, &bat(0.6, false), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.6, true), 1.0).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.8, true), 1.0).len(), 1);
     }
 
     #[test]

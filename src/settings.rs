@@ -710,6 +710,8 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             tf("settings.alert_capture", &[("limit", &rule.metric.format(rule.threshold))])
         } else if rule.metric == Metric::MemGrowth {
             tf("settings.alert_growth", &[("limit", &rule.metric.format(rule.threshold))])
+        } else if rule.metric == Metric::BatteryCharged {
+            tf("settings.alert_charged", &[("limit", &rule.metric.format(rule.threshold))])
         } else if rule.above { tf("settings.alert_above", &[("limit", &rule.metric.format(rule.threshold)), ("seconds", &rule.seconds.to_string())]) } else { tf("settings.alert_below", &[("limit", &rule.metric.format(rule.threshold))]) };
         let desc = if measured { cond } else { format!("{cond} \u{00B7} {}", t("settings.not_measured")) };
         let second = ui.t.s(46.0);
@@ -734,6 +736,8 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             (5.0, 240.0)
         } else if rule.metric.is_temperature() {
             (30.0, 110.0)
+        } else if rule.metric == Metric::BatteryCharged {
+            (50.0, 100.0)
         } else {
             (5.0, 100.0)
         };

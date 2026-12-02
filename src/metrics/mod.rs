@@ -83,6 +83,10 @@ pub struct MetricsData {
     pub vram_total: u64,
     pub battery: Option<battery::Battery>,
     pub battery_detail: Option<battery::BatteryDetail>,
+    /// the battery driver's figures (name, capacities, cycles; refreshed while the popup is open)
+    pub battery_packs: Vec<battery::Pack>,
+    /// level history, smoothed power, time on battery
+    pub battery_track: battery::Track,
     pub top_cpu: Vec<processes::ProcInfo>,
     pub top_mem: Vec<processes::ProcInfo>,
     pub top_io: Vec<processes::ProcInfo>,
@@ -405,6 +409,7 @@ impl Metrics {
         d.drives = drives::list();
         disks::set_letters(&mut d.disks);
         d.battery_detail = battery::detail();
+        d.battery_packs = if d.battery.is_some() { battery::packs() } else { Vec::new() };
         if let Some(p) = self.pdh.as_ref() {
             for (index, r, w) in p.per_disk() {
                 if let Some(disk) = d.disks.iter_mut().find(|disk| disk.index == index) {
@@ -496,6 +501,11 @@ impl Metrics {
         }
 
         d.battery = battery::read();
+        if d.battery.is_some() || !d.battery_track.history.is_empty() {
+            let det = battery::detail();
+            d.battery_detail = det;
+            d.battery_track.update(d.battery, det, std::time::Instant::now(), crate::util::local_minutes());
+        }
 
         // driver-reported GPU temperature: a cheap kernel query, every sample
         let gpus = sensors::gpus();

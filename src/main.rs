@@ -860,6 +860,12 @@ impl App {
                 }
                 body.push('\n');
                 body.push_str(&t("alerts.click_storage"));
+            } else if f.rule.metric == alerts::Metric::BatteryCharged {
+                // "The battery is charged to 80 % … unplug now"
+                body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
+                body.push('\n');
+                body.push_str(&t("alerts.click_battery"));
+                self.toast_panel = Some(Kind::Battery);
             } else if f.rule.metric == alerts::Metric::MemGrowth {
                 // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
                 if let Some(g) = self.metrics.mem_growth.clone() {
