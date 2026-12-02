@@ -48,8 +48,13 @@ pub struct Config {
     pub small_font_scale: f32,
     /// Extra multiplier for titles (window and popup headings, notification titles); 0.8 to 1.5.
     pub title_font_scale: f32,
-    /// Own text colours ("#RRGGBB"; empty = automatic): the values in the taskbar, and small
-    /// print and labels everywhere (taskbar, detail windows, statistics, notifications).
+    /// Taskbar strip: space between two widgets and the margins left and right of the strip
+    /// (top and bottom on a vertical taskbar are fixed), in DIP.
+    pub widget_gap: u32,
+    pub edge_left: u32,
+    pub edge_right: u32,
+    /// Own text colours ("#RRGGBB"; empty = automatic): the values in the taskbar, and the
+    /// secondary values in the windows (averages, min/max, temperatures, rates, watts).
     pub text_color: String,
     pub small_text_color: String,
     /// Colours of received and sent data (network widgets, detail window, statistics); empty =
@@ -87,6 +92,8 @@ pub struct Config {
     pub net_disabled: Vec<String>,
     /// Physical disks (by model) left out of the widget and the chart.
     pub disks_disabled: Vec<String>,
+    /// Parts of the detail windows the user hid ("cpu/popup.history", "net/popup.traffic/table").
+    pub hidden_items: Vec<String>,
     /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
     pub net_chart_rx: bool,
     pub net_chart_tx: bool,
@@ -115,6 +122,10 @@ pub struct Config {
     /// a logon task in Task Scheduler.
     pub run_as_admin: bool,
 }
+
+/// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
+pub const GAP_MAX: u32 = 40;
+pub const EDGE_MAX: u32 = 60;
 
 impl Default for Config {
     fn default() -> Self {
@@ -148,6 +159,9 @@ impl Default for Config {
             toast_font_scale: 1.0,
             small_font_scale: 1.0,
             title_font_scale: 1.0,
+            widget_gap: 6,
+            edge_left: 6,
+            edge_right: 6,
             cpu_name: String::new(),
             gpu_name: String::new(),
             text_color: String::new(),
@@ -166,6 +180,7 @@ impl Default for Config {
             stretched: Vec::new(),
             language: "auto".into(),
             net_disabled: Vec::new(),
+            hidden_items: Vec::new(),
             disks_disabled: Vec::new(),
             net_chart_rx: true,
             net_chart_tx: true,
@@ -330,6 +345,17 @@ impl Config {
         self.cpu_name = clean_name(&self.cpu_name);
         self.gpu_name = clean_name(&self.gpu_name);
         self.chart_width = self.chart_width.clamp(20, 200);
+        let mut hidden: Vec<String> = Vec::new();
+        for h in &self.hidden_items {
+            let h: String = h.trim().chars().take(200).collect();
+            if !h.is_empty() && !hidden.contains(&h) && hidden.len() < 500 {
+                hidden.push(h);
+            }
+        }
+        self.hidden_items = hidden;
+        self.widget_gap = self.widget_gap.min(GAP_MAX);
+        self.edge_left = self.edge_left.min(EDGE_MAX);
+        self.edge_right = self.edge_right.min(EDGE_MAX);
         self.top_processes = self.top_processes.clamp(1, 30);
         self.offset = self.offset.clamp(-2000, 2000);
         if !matches!(self.theme.as_str(), "auto" | "dark" | "light") {
@@ -520,6 +546,19 @@ gpu_name = \"RTX\t4070\"
         assert_eq!(c.cpu_name, "Ryzen 7");
         assert_eq!(c.gpu_name, "RTX4070");
         assert_eq!(clean_name(&"x".repeat(80)).chars().count(), NAME_MAX);
+    }
+
+    #[test]
+    fn spacing_and_hidden_parts_are_kept_in_range() {
+        let c = Config::parse("widget_gap = 0
+edge_left = 500
+edge_right = 12
+hidden_items = [\" cpu/popup.history \", \"cpu/popup.history\", \"\"]
+").unwrap();
+        assert_eq!((c.widget_gap, c.edge_left, c.edge_right), (0, EDGE_MAX, 12));
+        assert_eq!(c.hidden_items, vec!["cpu/popup.history".to_string()]);
+        let d = Config::default();
+        assert_eq!((d.widget_gap, d.edge_left, d.edge_right), (6, 6, 6));
     }
 
     #[test]

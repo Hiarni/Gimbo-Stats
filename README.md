@@ -46,8 +46,12 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 - **Aussehen nach Wunsch**: die Textgröße getrennt für Taskleiste, Detailfenster, Statistikfenster
   und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
   „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
-  Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte und kleinen Texte
-  der Taskleiste sowie Empfangen und Gesendet.
+  Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte der Taskleiste,
+  die Nebenwerte in den Fenstern (Ø, Max., Temperaturen, Raten, Watt) sowie Empfangen und
+  Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
+- **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
+  Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
+  einzelnen Zeile.
 - **Einstellungen** (Rechtsklick > Einstellungen…): Widgets und Reihenfolge, Farben, Design
   (System / dunkel / hell), Text- und Diagrammgrößen, Aktualisierung (0,5 / 1 / 2 / 5 s), Position,
   Start mit Windows, Benachrichtigungen, Sensoren, Datenschutz.
@@ -81,6 +85,8 @@ Akku).
 | ![GPU-Fenster](docs/images/de/popup-gpu.png) | ![Sensoren-Fenster](docs/images/de/popup-sensors.png) |
 | **Akku beim Laden** | **Akku im Akkubetrieb** |
 | ![Akku-Fenster beim Laden](docs/images/de/popup-battery-charging.png) | ![Akku-Fenster im Akkubetrieb](docs/images/de/popup-battery-discharging.png) |
+| **Anpassen** (Häkchen entfernt = ausgeblendet) | |
+| ![Sensoren-Fenster beim Anpassen](docs/images/de/popup-customize.png) | |
 
 **Statistik zum Datenverkehr**
 
@@ -95,7 +101,7 @@ Akku).
 
 **Darstellung** (mit offenem Farbwähler)
 
-![Darstellung mit Textgrößen, Textfarben und eigenen Namen](docs/images/de/settings-1.png)
+![Darstellung mit Abständen, Textgrößen, Textfarben und eigenen Namen](docs/images/de/settings-1.png)
 
 **Widgets**
 

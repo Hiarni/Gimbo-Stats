@@ -12,6 +12,12 @@
 
 </div>
 
+## 1.4.0
+
+- Customise the detail windows: with “Customise” at the top right, hide and show every part on its own, be it a section, row, chart, table row or note
+- Spacing in the taskbar can be set: between the items and the left and right margins, with a slider or exactly with − and +
+- The own colour for secondary values now only colours values such as average, minimum and maximum, temperatures, read and write rates or watts; labels and notes stay grey
+
 ## 1.3.0
 
 - Text size set separately for the taskbar, detail windows, the statistics window and notifications, plus titles and small text on their own

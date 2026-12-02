@@ -681,11 +681,9 @@ impl App {
                 (scale, (48.0 * scale).round() as i32)
             }
         };
-        let (text, mut dim) = default_text_colors(light);
-        // own colour of small print: everywhere but in the settings window
-        if let Some(c) = Color::from_hex(&self.cfg.small_text_color) {
-            dim = c;
-        }
+        let (text, dim) = default_text_colors(light);
+        // own colour of the small values (not of labels and notes)
+        let minor = Color::from_hex(&self.cfg.small_text_color).unwrap_or(dim);
         let mut modes = [ColorMode::Accent; 7];
         for (i, k) in widgets::MODULES.iter().enumerate() {
             modes[i] = match self.cfg.colors.get(module_key(*k)) {
@@ -697,6 +695,7 @@ impl App {
         Theme {
             text,
             dim,
+            minor,
             accent: self.cfg.accent_color(),
             light,
             scale,
@@ -734,6 +733,7 @@ impl App {
     fn settings_theme(&self) -> Theme {
         let mut theme = self.theme();
         (theme.text, theme.dim) = default_text_colors(theme.light);
+        theme.minor = theme.dim;
         theme
     }
 
@@ -756,7 +756,7 @@ impl App {
                 let _ = PostMessageW(HWND(hidden as _), WM_APP_EXTIP, WPARAM(0), LPARAM(0));
             });
         }
-        self.popup.render(&theme, light, &self.metrics, first);
+        self.popup.render(&theme, light, &self.metrics, first, &self.cfg.hidden_items);
     }
 
     /// A new snapshot from the collector.
@@ -1067,7 +1067,11 @@ impl App {
         let vertical = tb.vertical();
         let thick = tb.thickness();
         let h = if vertical { thick.min(theme.s(48.0)) } else { thick };
-        let gap = theme.s(6.0);
+        // space between widgets and the margins of the strip (settings); s() never gives 0
+        let px = |dip: u32| if dip == 0 { 0 } else { theme.s(dip as f32) };
+        let gap = px(self.cfg.widget_gap);
+        let (edge_l, edge_r) = (px(self.cfg.edge_left), px(self.cfg.edge_right));
+        // a vertical taskbar keeps its fixed margin above and below
         let edge = theme.s(6.0);
         // natural widths; a chart marked as stretched (vertical taskbar) grows later to fill
         // what is left of its row
@@ -1084,21 +1088,21 @@ impl App {
         let total = if vertical {
             // flow layout: a row takes the next widgets while they fit side by side, rows are
             // `h` tall; stretched charts share what is left of their row, other rows are centred
-            let avail = thick - edge * 2;
-            let (mut row_y, mut row_x, mut row_start) = (edge, edge, 0usize);
+            let avail = (thick - edge_l - edge_r).max(1);
+            let (mut row_y, mut row_x, mut row_start) = (edge, edge_l, 0usize);
             let mut rows: Vec<(usize, usize)> = Vec::new();
             for (i, w) in &visible {
                 let cw = (*w).min(avail);
-                if row_x > edge && row_x + cw > edge + avail {
+                if row_x > edge_l && row_x + cw > edge_l + avail {
                     rows.push((row_start, cells.len()));
                     row_y += h + gap;
-                    row_x = edge;
+                    row_x = edge_l;
                     row_start = cells.len();
                 }
                 cells.push((*i, row_y, row_x, cw));
                 row_x += cw + gap;
             }
-            if row_x > edge {
+            if row_x > edge_l {
                 rows.push((row_start, cells.len()));
             }
             for (a, b) in rows {
@@ -1107,7 +1111,7 @@ impl App {
                 if n_stretch > 0 {
                     // give the spare width to the stretched charts and lay the row out again
                     let share = (avail - used) / n_stretch;
-                    let mut x = edge;
+                    let mut x = edge_l;
                     for c in &mut cells[a..b] {
                         if stretched(c.0) {
                             c.3 += share;
@@ -1130,7 +1134,7 @@ impl App {
                 let spans = taskbar::free_spans(tb.client(), tb.notify_left(), occ, tb.origin_x(), theme.s(4.0));
                 let prefer = if self.cfg.position == "left" { 0 } else { 1 };
                 let ws: Vec<i32> = visible.iter().map(|v| v.1).collect();
-                let (n, span) = taskbar::fit(&ws, edge, gap, spans, prefer);
+                let (n, span) = taskbar::fit(&ws, (edge_l, edge_r), gap, spans, prefer);
                 let sig = format!("{n}/{} in {:?}", ws.len(), spans[span]);
                 if sig != self.fit_sig {
                     log!("fit: {n} of {} widgets, span {:?} ({})", ws.len(), spans[span], if span == 0 { "left" } else { "right" });
@@ -1139,12 +1143,12 @@ impl App {
                 visible.truncate(n);
                 fit_span = Some((span, spans[span]));
             }
-            let mut x = edge;
+            let mut x = edge_l;
             for (i, w) in &visible {
                 cells.push((*i, x, 0, *w));
                 x += w + gap;
             }
-            if cells.is_empty() { edge * 2 } else { x - gap + edge }
+            if cells.is_empty() { edge_l + edge_r } else { x - gap + edge_r }
         };
 
         let (cw, ch) = if vertical { (thick.max(1), total.max(1)) } else { (total.max(1), h.max(1)) };
@@ -1177,10 +1181,12 @@ impl App {
                 let plate = if self.is_light() { Color::rgba(0, 0, 0, 14) } else { Color::rgba(255, 255, 255, 20) };
                 let inset = theme.s(3.0);
                 let r = theme.s(4.0) as f32;
+                // the plate keeps its usual margin, however wide the gaps are set
+                let pad = gap.clamp(theme.s(4.0), theme.s(6.0));
                 if vertical {
-                    self.canvas.fill_round_rect(cross - gap / 2 + 1, *main - gap / 2 + 1, w + gap - 2, h + gap - 2, r, plate);
+                    self.canvas.fill_round_rect(cross - pad / 2 + 1, *main - pad / 2 + 1, w + pad - 2, h + pad - 2, r, plate);
                 } else {
-                    self.canvas.fill_round_rect(main - gap / 2 + 1, inset, w + gap - 2, h - inset * 2, r, plate);
+                    self.canvas.fill_round_rect(main - pad / 2 + 1, inset, w + pad - 2, h - inset * 2, r, plate);
                 }
             }
             self.widgets[*i].draw(&mut self.canvas, wx, wy, th, m);
@@ -1258,7 +1264,7 @@ impl App {
             Effect::LhmCheck => lhm::check(),
             Effect::LhmInstall => lhm::install(),
             // handled by the settings window itself
-            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) => {}
+            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) => {}
             Effect::Cfg(f) => {
                 let before = self.cfg.clone();
                 f(&mut self.cfg);
@@ -2674,6 +2680,18 @@ impl App {
         match &action {
             popup::Action::OpenTraffic => {
                 self.open_traffic();
+                return;
+            }
+            popup::Action::Customize => {
+                self.popup.editing = !self.popup.editing;
+                self.render_popup(false);
+                return;
+            }
+            popup::Action::ToggleItem(key) => {
+                toggle(&mut self.cfg.hidden_items, key.clone());
+                self.cfg.save();
+                self.settings.invalidate();
+                self.render_popup(false);
                 return;
             }
             popup::Action::FetchExternalIp => {

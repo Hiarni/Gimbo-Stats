@@ -11,6 +11,7 @@ Build the current source using the README instructions. For each capture use a n
 - `WINDOWS_STATS_DEBUG_BATTERY=charging|discharging` (only with the scratch home and dump variables) invents battery readings for machines without a battery; label such images as sample data.
 - `traffic.bmp`: the traffic statistics window. It reads `traffic.csv` in the scratch home; for a published image fill it with made-up sample data and say so in the caption, never real usage.
 - `settings-<n>.bmp`: settings page, selected with `WINDOWS_STATS_SETTINGS_PAGE=<0..5>` and `--settings`. `WINDOWS_STATS_SETTINGS_H=<DIP>` makes the window that tall so a long page fits on one image; `WINDOWS_STATS_SETTINGS_EDIT=cpu|gpu` shows that name field being edited, `WINDOWS_STATS_SETTINGS_PICKER=accent|cpu|text|rx` opens the colour picker of that row (all only with the dump variable).
+- `WINDOWS_STATS_POPUP_EDIT=1` (with the dump variable) opens the detail window in its "Customise" mode: a check box on every part, hidden parts (`hidden_items` in the scratch configuration) faded.
 
 Use `popup_opacity = "solid"` in the scratch configuration for a self-contained panel image. Do not enable elevated sensors or install drivers for a capture without the user's permission. Unsupported sensors must remain unavailable; do not invent readings.
 
@@ -30,7 +31,7 @@ python -I tools/bmp32topng.py .devtmp/capture-cpu-dump/popup-cpu.bmp .devtmp/pop
 
 Review even canvas-only dumps: panels can contain process names, network IP/MAC addresses, Wi-Fi names, hostnames and hardware identifiers. Do not publish those details without review. Prefer disabling relevant optional rows in the scratch configuration; otherwise redact the image and label it as redacted.
 
-After review, copy the PNGs to `docs/images/de/` (German interface, for README.md) and `docs/images/en/` (English, for README.en.md): `windows-stats.png` (strip with the CPU panel), `strip.png`, `popup-cpu.png`, `popup-mem.png`, `popup-net.png`, `popup-disk.png`, `popup-gpu.png`, `popup-sensors.png`, `popup-battery-charging.png`, `popup-battery-discharging.png`, `traffic.png` and `settings-0.png` through `settings-5.png`. The configuration key `language = "de"` or `"en"` in the scratch configuration picks the language.
+After review, copy the PNGs to `docs/images/de/` (German interface, for README.md) and `docs/images/en/` (English, for README.en.md): `windows-stats.png` (strip with the CPU panel), `strip.png`, `popup-cpu.png`, `popup-mem.png`, `popup-net.png`, `popup-disk.png`, `popup-gpu.png`, `popup-sensors.png`, `popup-battery-charging.png`, `popup-battery-discharging.png`, `traffic.png`, `popup-customize.png` (sensors panel in the "Customise" mode), `settings-colors.png` and `settings-0.png` through `settings-5.png`. The configuration key `language = "de"` or `"en"` in the scratch configuration picks the language.
 
 The social preview should be a 1280×640 PNG made from these approved captures and the title “Windows Stats”. With Pillow available (`python -m pip install Pillow` in your development Python environment), run:
 

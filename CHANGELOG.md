@@ -12,6 +12,12 @@
 
 </div>
 
+## 1.4.0
+
+- Detailfenster anpassen: über „Anpassen“ oben rechts jeden Teil einzeln aus- und wieder einblenden, ob Abschnitt, Zeile, Diagramm, Tabellenzeile oder Hinweis
+- Abstände in der Taskleiste einstellbar: zwischen den Anzeigen sowie Rand links und rechts, per Schieberegler oder genau mit − und +
+- Die eigene Farbe für Nebenwerte färbt nur noch Werte wie Ø, Min. und Max., Temperaturen, Lese- und Schreibraten oder Watt; Beschriftungen und Hinweise bleiben grau
+
 ## 1.3.0
 
 - Textgröße getrennt einstellbar: Taskleiste, Detailfenster, Statistikfenster und Benachrichtigungen, dazu Überschriften und kleine Texte für sich

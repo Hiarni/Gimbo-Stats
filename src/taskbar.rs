@@ -285,9 +285,9 @@ pub fn free_spans(client: RECT, notify_left: i32, occ: crate::taskbar_uia::Occup
 /// How many of the widgets (natural widths, in order) fit, and in which span (index into
 /// `spans`): the preferred span when everything fits there, else the other one when everything
 /// fits there, else the roomier one with the trailing widgets left out.
-pub fn fit(widths: &[i32], edge: i32, gap: i32, spans: [(i32, i32); 2], prefer: usize) -> (usize, usize) {
+pub fn fit(widths: &[i32], edges: (i32, i32), gap: i32, spans: [(i32, i32); 2], prefer: usize) -> (usize, usize) {
     let room = |i: usize| (spans[i].1 - spans[i].0).max(0);
-    let need = |n: usize| if n == 0 { 0 } else { edge * 2 + widths[..n].iter().sum::<i32>() + gap * (n as i32 - 1) };
+    let need = |n: usize| if n == 0 { 0 } else { edges.0 + edges.1 + widths[..n].iter().sum::<i32>() + gap * (n as i32 - 1) };
     let all = widths.len();
     let other = 1 - prefer;
     if need(all) <= room(prefer) {
@@ -327,14 +327,14 @@ mod tests {
     fn fitting() {
         let widths = [83, 42, 27, 27, 55, 55];
         // total = 12 + 289 + 25 = 326
-        assert_eq!(fit(&widths, 6, 5, [(0, 400), (1000, 1400)], 1), (6, 1));
+        assert_eq!(fit(&widths, (6, 6), 5, [(0, 400), (1000, 1400)], 1), (6, 1));
         // the right side is too narrow, the left fits all
-        assert_eq!(fit(&widths, 6, 5, [(0, 400), (1300, 1500)], 1), (6, 0));
+        assert_eq!(fit(&widths, (6, 6), 5, [(0, 400), (1300, 1500)], 1), (6, 0));
         // neither fits all: the roomier one, trailing widgets dropped
-        let (n, span) = fit(&widths, 6, 5, [(0, 150), (1300, 1500)], 1);
+        let (n, span) = fit(&widths, (6, 6), 5, [(0, 150), (1300, 1500)], 1);
         assert_eq!(span, 1);
         assert!(n < 6 && n > 0);
         // no room at all
-        assert_eq!(fit(&widths, 6, 5, [(0, 0), (10, 10)], 1).0, 0);
+        assert_eq!(fit(&widths, (6, 6), 5, [(0, 0), (10, 10)], 1).0, 0);
     }
 }

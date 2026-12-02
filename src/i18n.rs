@@ -15,6 +15,8 @@ thread_local! {
     static TABLE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
     static FALLBACK: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
     static CURRENT: RefCell<String> = RefCell::new(String::from("en"));
+    /// translated text -> key of the active locale (stable names for texts on screen)
+    static REVERSE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
 fn flatten(prefix: &str, v: &toml::Value, out: &mut HashMap<String, String>) {
@@ -68,7 +70,19 @@ pub fn set_language(code: &str) {
             *f.borrow_mut() = parse("en");
         }
     });
-    TABLE.with(|t| *t.borrow_mut() = parse(code));
+    let table = parse(code);
+    let mut reverse: HashMap<String, String> = HashMap::new();
+    for (k, v) in &table {
+        // the first key in sort order wins, so a text shared by two keys always maps the same
+        match reverse.get(v) {
+            Some(old) if old <= k => {}
+            _ => {
+                reverse.insert(v.clone(), k.clone());
+            }
+        }
+    }
+    REVERSE.with(|r| *r.borrow_mut() = reverse);
+    TABLE.with(|t| *t.borrow_mut() = table);
     CURRENT.with(|c| *c.borrow_mut() = code.to_string());
 }
 
@@ -92,6 +106,12 @@ pub fn t(key: &str) -> String {
         return s;
     }
     key.to_string()
+}
+
+/// The key of a translated text of the active locale ("Verlauf" -> "popup.history"), so a
+/// name taken from the screen stays the same in every language.
+pub fn key_of(text: &str) -> Option<String> {
+    REVERSE.with(|r| r.borrow().get(text).cloned())
 }
 
 /// `t(key)` with `{name}` placeholders replaced.

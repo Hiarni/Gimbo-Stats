@@ -190,6 +190,28 @@ impl Canvas {
             | (nb.round() as u32);
     }
 
+    /// Make rows y0..y1 transparent again (what was drawn there is gone).
+    pub fn clear_rows(&mut self, y0: i32, y1: i32) {
+        let (a, b) = (y0.clamp(0, self.h) as usize, y1.clamp(0, self.h) as usize);
+        let w = self.w as usize;
+        if a < b {
+            self.px[a * w..b * w].iter_mut().for_each(|p| *p = 0);
+        }
+    }
+
+    /// Fade what is drawn in a rectangle to `f` (0..1) of its opacity.
+    pub fn fade_rect(&mut self, x: i32, y: i32, w: i32, h: i32, f: f32) {
+        let k = (f.clamp(0.0, 1.0) * 256.0) as u32;
+        for yy in y.max(0)..(y + h).min(self.h) {
+            for xx in x.max(0)..(x + w).min(self.w) {
+                let p = &mut self.px[(yy * self.w + xx) as usize];
+                // premultiplied: every channel scales alike
+                let ch = |s: u32| (((*p >> s) & 0xFF) * k >> 8) << s;
+                *p = ch(24) | ch(16) | ch(8) | ch(0);
+            }
+        }
+    }
+
     pub fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Color) {
         for yy in y.max(0)..(y + h).min(self.h) {
             for xx in x.max(0)..(x + w).min(self.w) {

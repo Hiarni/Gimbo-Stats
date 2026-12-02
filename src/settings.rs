@@ -48,6 +48,31 @@ pub enum Effect {
     PickHue,
     /// a colour of the "recent" row of the picker
     PickColor(Color),
+    /// press on a slider: set the value there, dragging goes on setting it
+    Slide(Slider),
+}
+
+/// A whole-number setting on a slider (min..=max).
+#[derive(Clone, Copy)]
+pub struct Slider {
+    min: u32,
+    max: u32,
+    value: fn(&mut Config) -> &mut u32,
+}
+
+impl Slider {
+    /// The value at window x on a slider drawn in `r` (the thumb's centre runs from one rounded
+    /// end to the other).
+    fn value_at(&self, r: RECT, x: i32) -> u32 {
+        let rad = (r.bottom - r.top) / 2;
+        let (a, b) = (r.left + rad, r.right - rad);
+        let frac = ((x - a) as f32 / (b - a).max(1) as f32).clamp(0.0, 1.0);
+        self.min + (frac * (self.max - self.min) as f32).round() as u32
+    }
+
+    fn effect(self, v: u32) -> Effect {
+        cfg_fx(move |c| *(self.value)(c) = v)
+    }
 }
 
 /// What a colour picker sets.
@@ -338,6 +363,8 @@ pub struct Settings {
     mouse: Option<(i32, i32)>,
     edit: Option<Edit>,
     picker: Option<Picker>,
+    /// the slider held with the mouse: where it was drawn and the value set last
+    slide: Option<(Slider, RECT, u32)>,
     /// where the text of the field being edited starts (x, scrolled) and its font, from the
     /// last paint: a click places the caret by it
     edit_origin: Option<(i32, FontSpec)>,
@@ -368,7 +395,7 @@ impl Settings {
         };
         // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..5>
         let page = std::env::var("WINDOWS_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
-        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, hits: Vec::new(), mouse: None, edit: None, picker: None, edit_origin: None })
+        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
     }
 
     fn dpi(&self) -> u32 {
@@ -598,11 +625,19 @@ impl Settings {
 
     /// The mouse is held on the picker's field or bar.
     pub fn dragging(&self) -> bool {
-        self.picker.as_ref().is_some_and(|p| p.drag.is_some())
+        self.slide.is_some() || self.picker.as_ref().is_some_and(|p| p.drag.is_some())
     }
 
-    /// Mouse moved while held: go on picking; the change to store.
+    /// Mouse moved while held: go on picking or sliding; the change to store.
     pub fn drag_to(&mut self, x: i32, y: i32) -> Option<Effect> {
+        if let Some((s, r, last)) = self.slide.as_mut() {
+            let v = s.value_at(*r, x);
+            if v == *last {
+                return None;
+            }
+            *last = v;
+            return Some(s.effect(v));
+        }
         let p = self.picker.as_mut()?;
         let part = p.drag?;
         p.pick_at(part, x, y);
@@ -627,6 +662,11 @@ impl Settings {
 
     /// Mouse released.
     pub fn drag_end(&mut self) {
+        if self.slide.take().is_some() {
+            unsafe {
+                let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+            }
+        }
         if let Some(p) = &mut self.picker {
             if p.drag.take().is_some() {
                 unsafe {
@@ -749,6 +789,15 @@ impl Settings {
             }
             Effect::PickSv => self.start_drag(Effect2::Sv, x, y),
             Effect::PickHue => self.start_drag(Effect2::Hue, x, y),
+            Effect::Slide(s) => {
+                self.end_edit();
+                let v = s.value_at(hit.rect, x);
+                self.slide = Some((s, hit.rect, v));
+                unsafe {
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(self.hwnd);
+                }
+                Some(s.effect(v))
+            }
             Effect::PickColor(c) => {
                 self.end_edit();
                 let p = self.picker.as_mut()?;
@@ -1227,6 +1276,30 @@ impl Ui<'_> {
         self.c.draw_text(value, x + bw + (vw - tw) / 2, y + (bw - th) / 2, f, self.t.text);
     }
 
+    /// A slider `w_dip` wide at the right end of a row, `right_offset` px further left: a track
+    /// filled in the accent colour up to the thumb; press or drag anywhere on it.
+    fn slider(&mut self, row: (i32, i32), right_offset: i32, w_dip: f32, value: u32, s: Slider) {
+        let (w, d) = (self.t.s(w_dip), self.t.s(20.0));
+        let x = self.x + self.w - self.t.s(16.0) - right_offset - w;
+        let y = row.0 + (row.1 - d) / 2;
+        let rad = d / 2;
+        let (a, b) = (x + rad, x + w - rad);
+        let frac = (value.clamp(s.min, s.max) - s.min) as f32 / (s.max - s.min).max(1) as f32;
+        let tx = a + ((b - a) as f32 * frac).round() as i32;
+        let th = self.t.s(4.0);
+        let ty = y + (d - th) / 2;
+        self.c.fill_round_rect(a - th / 2, ty, b - a + th, th, th as f32 / 2.0, self.t.dim.alpha(0.45));
+        self.c.fill_round_rect(a - th / 2, ty, tx - a + th, th, th as f32 / 2.0, self.pal.accent);
+        // the thumb: a ring in the card colour with an accent dot that grows under the pointer
+        let r = RECT { left: x, top: y, right: x + w, bottom: y + d };
+        let (cx, cy) = (tx as f32, (y + rad) as f32);
+        self.c.fill_circle(cx, cy, rad as f32, self.t.dim.alpha(0.5));
+        self.c.fill_circle(cx, cy, rad as f32 - 1.0, self.pal.card);
+        let dot = if self.hovered(&r) { 0.6 } else { 0.48 };
+        self.c.fill_circle(cx, cy, rad as f32 * dot, self.pal.accent);
+        self.hit(r, Effect::Slide(s));
+    }
+
     /// A text field at the right end of a row: `value` (or `placeholder` dimmed while empty) and
     /// a clear button while it holds text; a click puts the keyboard there.
     fn text_field(&mut self, row: (i32, i32), field: Field, value: &str, placeholder: &str) {
@@ -1521,6 +1594,28 @@ fn size_row(ui: &mut Ui, title: &str, desc: &str, value: f32, max: f32, set: fn(
     );
 }
 
+/// A spacing row of the taskbar strip: slider and [−] 6 px [+] for a value in DIP.
+fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn(&mut Config) -> &mut u32) {
+    let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
+    let r = ui.row_ex(title, desc, step_w + ui.t.s(12.0 + 170.0), 0);
+    ui.stepper_w(
+        r,
+        0,
+        64.0,
+        ("\u{2212}", "+"),
+        &format!("{value} px"),
+        cfg_fx(move |c| {
+            let v = field(c);
+            *v = v.saturating_sub(1);
+        }),
+        cfg_fx(move |c| {
+            let v = field(c);
+            *v = (*v + 1).min(max);
+        }),
+    );
+    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 0, max, value: field });
+}
+
 fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_appearance"));
     let sw = ui.swatches_w();
@@ -1557,6 +1652,12 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         let v = o.0.to_string();
         cfg_fx(move |c| c.popup_opacity = v.clone())
     }).collect());
+
+    // spacing of the taskbar strip: between the widgets and at both ends
+    ui.section(&t("settings.spacing"));
+    gap_row(ui, &t("settings.gap_between"), &t("settings.gap_between_desc"), cfg.widget_gap, crate::config::GAP_MAX, |c| &mut c.widget_gap);
+    gap_row(ui, &t("settings.edge_left"), &t("settings.edge_left_desc"), cfg.edge_left, crate::config::EDGE_MAX, |c| &mut c.edge_left);
+    gap_row(ui, &t("settings.edge_right"), &t("settings.edge_right_desc"), cfg.edge_right, crate::config::EDGE_MAX, |c| &mut c.edge_right);
 
     // text: every area on its own, titles and small print on top of that
     ui.section(&t("settings.text_size"));
@@ -1602,6 +1703,15 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let r = ui.row(&t("settings.name_gpu"), "");
     let gpu = if m.gpu_name.is_empty() { t("popup.gpu") } else { m.gpu_name.clone() };
     ui.text_field(r, Field::GpuName, &cfg.gpu_name, &gpu);
+
+    // parts of the detail windows hidden with "Customise"
+    ui.section(&t("settings.popup_parts"));
+    let n = cfg.hidden_items.len();
+    let desc = if n == 0 { t("settings.popup_parts_none") } else { tf("settings.popup_parts_some", &[("n", &n.to_string())]) };
+    let r = ui.row(&t("settings.popup_parts_title"), &desc);
+    if n > 0 {
+        ui.button(Some(r), &t("settings.show_all"), cfg_fx(|c| c.hidden_items.clear()));
+    }
 
     ui.section(&t("module.cpu"));
     let r = ui.row(&t("menu.show_pe_splitter"), "");
@@ -1892,6 +2002,18 @@ mod tests {
             assert_eq!(hsv_to_rgb(h, s, v).hex(), c.hex());
         }
         assert_eq!(hsv_to_rgb(120.0, 1.0, 1.0).hex(), "#00FF00");
+    }
+
+    #[test]
+    fn slider_value_follows_the_thumb() {
+        let s = Slider { min: 0, max: 40, value: |c| &mut c.widget_gap };
+        // 20 px tall: the thumb centre runs from 110 to 290
+        let r = RECT { left: 100, top: 0, right: 300, bottom: 20 };
+        assert_eq!(s.value_at(r, 0), 0);
+        assert_eq!(s.value_at(r, 110), 0);
+        assert_eq!(s.value_at(r, 200), 20);
+        assert_eq!(s.value_at(r, 290), 40);
+        assert_eq!(s.value_at(r, 999), 40);
     }
 
     #[test]

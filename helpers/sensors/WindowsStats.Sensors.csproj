@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <BaseOutputPath>..\..\target\sensors\bin\</BaseOutputPath>
     <!-- scripts/build.ps1 passes the release version from Cargo.toml (-p:Version) -->
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>Windows Stats</Company>
     <Product>Windows Stats</Product>

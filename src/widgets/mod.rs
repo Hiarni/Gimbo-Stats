@@ -32,6 +32,9 @@ impl ColorMode {
 pub struct Theme {
     pub text: Color,
     pub dim: Color,
+    /// small values next to the main ones (averages, minimum/maximum, temperatures, rates,
+    /// watts); the own colour of "small values", else dim
+    pub minor: Color,
     pub accent: Color,
     pub light: bool,
     pub scale: f32,
@@ -878,6 +881,7 @@ mod tests {
         Theme {
             text: Color::rgb(240, 240, 240),
             dim: Color::rgb(150, 150, 150),
+            minor: Color::rgb(150, 150, 150),
             accent: BLUE,
             light: false,
             scale: 1.0,

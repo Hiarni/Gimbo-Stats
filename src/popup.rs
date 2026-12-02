@@ -55,6 +55,10 @@ pub enum Action {
     OpenTraffic,
     /// turn on the external IP (first click on "Abrufen") and fetch it
     FetchExternalIp,
+    /// "Customise" / "Done": every part gets a check box to hide or show it
+    Customize,
+    /// hide / show a part of the window (its key in `hidden_items`)
+    ToggleItem(String),
 }
 
 /// A clickable row rectangle, in content coords.
@@ -140,6 +144,8 @@ pub struct Popup {
     class: String,
     /// slide in when opened (the app's "Animations" and Windows' animation effects)
     pub animate: bool,
+    /// "Customise" mode: every part shows a check box; hidden parts are drawn faded
+    pub editing: bool,
     /// slide-in under way: when it began, where the window ends up (top-left, shadow margin
     /// included), the offset it starts from, and the halo of the shadow window to move along
     anim: Option<Instant>,
@@ -204,6 +210,8 @@ impl Popup {
             hinstance,
             class: class.to_string(),
             animate: false,
+            // captures show the "Customise" mode: WINDOWS_STATS_POPUP_EDIT=1
+            editing: std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() && std::env::var_os("WINDOWS_STATS_POPUP_EDIT").is_some(),
             anim: None,
             anim_to: (0, 0),
             anim_from: (0, 0),
@@ -385,6 +393,7 @@ impl Popup {
                 let _ = ShowWindow(self.shadow, SW_HIDE);
             }
             self.visible = false;
+            self.editing = false;
             self.hidden_at = Some(Instant::now());
         }
     }
@@ -394,7 +403,8 @@ impl Popup {
     pub fn mouse_move(&mut self, x: i32, y: i32) -> bool {
         let (cx, cy) = (x - self.pad, y - self.pad);
         let tip = self.tips.iter().position(|t| cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h);
-        let mut changed = false;
+        // entering shows the "Customise" button
+        let mut changed = self.mouse.is_none();
         if tip != self.tip {
             self.tip = tip;
             changed = true;
@@ -471,7 +481,7 @@ impl Popup {
         }
     }
 
-    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, first: bool) {
+    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, first: bool, hidden: &[String]) {
         let Some(kind) = self.kind else { return };
         if !self.visible {
             return;
@@ -525,7 +535,46 @@ impl Popup {
         self.content.resize(w - pad * 2, (max_h - pad * 2).max(t.s(40.0)));
         self.content.clear();
         let copied = self.copy_progress();
-        let mut ui = Ui { c: &mut self.content, t, w: w - pad * 2, full_w: w - pad * 2, x0: 0, group_top: None, groups: Vec::new(), y: 0, hover: self.hover, pie: None, tips: Vec::new(), hits: Vec::new(), icons: &mut self.icons, indent: 0, locks: &mut self.locks, frozen: &mut self.frozen, mouse: self.mouse, copied };
+        // while customising, a column on the right holds the check boxes
+        let edit_w = if self.editing { t.s(24.0) } else { 0 };
+        let kind_key = match kind {
+            Kind::Cpu => "cpu",
+            Kind::Gpu => "gpu",
+            Kind::Mem => "mem",
+            Kind::Disk => "disk",
+            Kind::Net => "net",
+            Kind::Battery => "battery",
+            Kind::Sensors => "sensors",
+        };
+        let mut ui = Ui {
+            c: &mut self.content,
+            t,
+            w: w - pad * 2 - edit_w,
+            full_w: w - pad * 2,
+            x0: 0,
+            group_top: None,
+            groups: Vec::new(),
+            y: 0,
+            hover: self.hover,
+            pie: None,
+            tips: Vec::new(),
+            hits: Vec::new(),
+            icons: &mut self.icons,
+            indent: 0,
+            locks: &mut self.locks,
+            frozen: &mut self.frozen,
+            mouse: self.mouse,
+            copied,
+            kind: kind_key,
+            hidden,
+            editing: self.editing,
+            edit_w,
+            scope: String::new(),
+            seen: std::collections::HashMap::new(),
+            depth: 0,
+            block: None,
+            next_part: None,
+        };
         match kind {
             Kind::Cpu => draw_cpu(&mut ui, m),
             Kind::Mem => draw_mem(&mut ui, m),
@@ -535,6 +584,7 @@ impl Popup {
             Kind::Battery => draw_battery(&mut ui, m),
             Kind::Sensors => draw_sensors(&mut ui, m),
         }
+        ui.close_block();
         // layout cursor: the height follows the content
         let end_y = ui.y;
         let groups = std::mem::take(&mut ui.groups);
@@ -698,6 +748,42 @@ struct Ui<'a> {
     mouse: Option<(i32, i32)>,
     /// text just copied and the flash progress 0..1
     copied: Option<(String, f32)>,
+    /// the window's part of the keys of hideable parts ("cpu", "net", ...)
+    kind: &'static str,
+    /// keys of the parts the user hid
+    hidden: &'a [String],
+    /// "Customise" mode: check boxes on the right, hidden parts faded
+    editing: bool,
+    /// width of the check box column while customising (else 0)
+    edit_w: i32,
+    /// stable name of the heading the parts below belong to
+    scope: String,
+    /// keys handed out in this render: a repeated one gets "#2", "#3"
+    seen: std::collections::HashMap<String, u32>,
+    /// nesting of parts (a row drawn by the process list is no part of its own)
+    depth: u32,
+    /// the open block: a heading with everything up to the next one
+    block: Option<Mark>,
+    /// stable name for the next part in place of its label (sensor keys)
+    next_part: Option<String>,
+}
+
+/// Where a hideable part began: its key and the lengths of the lists it may add to.
+struct Mark {
+    key: String,
+    y: i32,
+    /// where its check box goes (its first line)
+    check_y: i32,
+    hits: usize,
+    tips: usize,
+    groups: usize,
+    pie: bool,
+}
+
+/// A stable name for a text on screen: the locale key of a translated text, else the text.
+fn key_part(text: &str) -> String {
+    let s = text.trim();
+    crate::i18n::key_of(s).unwrap_or_else(|| s.to_string())
 }
 
 impl Ui<'_> {
@@ -725,7 +811,7 @@ impl Ui<'_> {
         self.group_end();
         self.group_top = Some(self.y);
         self.x0 = self.t.s(8.0);
-        self.w = self.full_w - self.x0 * 2;
+        self.w = self.full_w - self.x0 * 2 - self.edit_w;
         self.y += self.t.s(6.0);
     }
 
@@ -735,7 +821,7 @@ impl Ui<'_> {
         self.y += self.t.s(6.0) - self.t.s(3.0);
         self.groups.push((0, top, self.full_w, self.y - top));
         self.x0 = 0;
-        self.w = self.full_w;
+        self.w = self.full_w - self.edit_w;
         self.y += self.t.s(2.0);
     }
 
@@ -751,7 +837,25 @@ impl Ui<'_> {
     /// Title with a subtitle line that also carries a short right-aligned text.
     fn title_r(&mut self, title: &str, subtitle: &str, right: &str) {
         let f = FontSpec { px: self.t.s(15.0 * self.t.title_scale), weight: FW_SEMIBOLD };
-        let (_, h) = self.c.draw_text(title, self.x0, self.y, f, self.t.text);
+        let th = self.c.measure_text(title, f).1;
+        // "Customise" / "Done" at the right while the mouse is over the window (or customising)
+        let mut title_w = self.full_w;
+        if self.editing || self.mouse.is_some() {
+            let fp = self.font(9.5, FW_SEMIBOLD);
+            let label = if self.editing { t("popup.done") } else { t("popup.customize") };
+            let (bw, bh) = self.c.measure_text(&label, fp);
+            let px = self.t.s(8.0);
+            let (pw, ph) = (bw + px * 2, bh + self.t.s(4.0));
+            let x = self.full_w - pw;
+            let y = self.y + (th - ph) / 2;
+            let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + pw && my >= y && my < y + ph);
+            let a = if self.editing { if hovered { 0.85 } else { 0.7 } } else if hovered { 0.35 } else { 0.18 };
+            self.c.fill_round_rect(x, y, pw, ph, ph as f32 / 2.0, self.t.accent.alpha(a));
+            self.c.draw_text(&label, x + px, y + (ph - bh) / 2, fp, self.t.text);
+            self.hits.push(Hit { x, y, w: pw, h: ph, action: Action::Customize });
+            title_w = x - self.t.s(8.0);
+        }
+        let (_, h) = self.clipped(title, self.x0, self.y, title_w, f, self.t.text);
         self.y += h;
         if !subtitle.is_empty() || !right.is_empty() {
             let f = self.font(9.5, FW_NORMAL);
@@ -764,13 +868,136 @@ impl Ui<'_> {
             let (_, h) = self.clipped(subtitle, self.x0, self.y, max_w, f, self.t.dim);
             self.y += h;
         }
+        if self.editing {
+            self.space(4.0);
+            let hint = t("popup.customize_hint");
+            self.note_raw(&hint, self.t.accent);
+        }
         self.space(10.0);
+    }
+
+    // ------------------------------------------------------------ hideable parts
+
+    /// A key for the part about to be drawn: window / heading / label, numbered on repeats.
+    fn part_key(&mut self, part: &str) -> String {
+        let part = self.next_part.take().unwrap_or_else(|| key_part(part));
+        let base = if part.is_empty() { format!("{}/{}", self.kind, self.scope) } else { format!("{}/{}/{}", self.kind, self.scope, part) };
+        let n = self.seen.entry(base.clone()).or_insert(0);
+        *n += 1;
+        if *n == 1 { base } else { format!("{base}#{n}") }
+    }
+
+    fn mark(&self, key: String) -> Mark {
+        Mark { key, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some() }
+    }
+
+    /// Start a part (a row, a chart, a table ...); parts drawn inside it belong to it.
+    fn begin(&mut self, part: &str) -> Option<Mark> {
+        self.depth += 1;
+        if self.depth > 1 {
+            self.next_part = None;
+            return None;
+        }
+        let key = self.part_key(part);
+        Some(self.mark(key))
+    }
+
+    /// A part of its own inside another one (a table row).
+    fn begin_in(&mut self, part: &str) -> Mark {
+        let key = self.part_key(part);
+        self.mark(key)
+    }
+
+    fn end(&mut self, m: Option<Mark>) {
+        self.depth = self.depth.saturating_sub(1);
+        if let Some(m) = m {
+            self.finish(m);
+        }
+    }
+
+    fn is_hidden(&self, key: &str) -> bool {
+        self.hidden.iter().any(|h| h == key)
+    }
+
+    /// The part drawn from `m.y` to here: a hidden one goes again (or fades while
+    /// customising); while customising a check box at its first line.
+    fn finish(&mut self, m: Mark) {
+        let hidden = self.is_hidden(&m.key);
+        if self.editing {
+            if hidden {
+                self.c.fade_rect(0, m.y, self.full_w - self.edit_w, self.y - m.y, 0.3);
+            }
+            self.check_box(m.check_y, !hidden, m.key);
+        } else if hidden {
+            self.c.clear_rows(m.y, self.y);
+            self.hits.truncate(m.hits);
+            self.tips.truncate(m.tips);
+            if !m.pie {
+                self.pie = None;
+            }
+            self.y = m.y;
+        }
+    }
+
+    /// Close the open block (heading and its parts), hiding it if it is hidden.
+    fn close_block(&mut self) {
+        self.group_end();
+        if let Some(m) = self.block.take() {
+            let (hidden, groups) = (self.is_hidden(&m.key), m.groups);
+            self.finish(m);
+            if hidden && !self.editing {
+                // its tinted field goes too
+                self.groups.truncate(groups);
+            }
+        }
+    }
+
+    /// Open a block for a heading named `key`: the heading and what follows up to the next one.
+    fn open_block(&mut self, key: &str) {
+        self.close_block();
+        self.scope = key_part(key);
+        let k = self.part_key("");
+        self.block = Some(self.mark(k));
+    }
+
+    /// The check box of a part while customising: ticked = shown.
+    fn check_box(&mut self, y: i32, on: bool, key: String) {
+        let s = self.t.s(14.0);
+        let x = self.right() + self.edit_w - s;
+        let y = y + self.t.s(1.0);
+        let r = self.t.s(3.0) as f32;
+        let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x - 3 && mx < x + s + 3 && my >= y - 3 && my < y + s + 3);
+        if on {
+            self.c.fill_round_rect(x, y, s, s, r, if hovered { lighten(self.t.accent) } else { self.t.accent });
+            let f = FontSpec { px: self.t.s(10.0), weight: FW_SEMIBOLD };
+            let (cw, ch) = self.c.measure_text("\u{2713}", f);
+            self.c.draw_text("\u{2713}", x + (s - cw) / 2, y + (s - ch) / 2, f, Color::rgb(255, 255, 255));
+        } else {
+            if hovered {
+                self.c.fill_round_rect(x, y, s, s, r, self.t.text.alpha(0.12));
+            }
+            self.c.stroke_round_rect_r(x, y, s, s, r, self.t.dim);
+        }
+        self.hits.push(Hit { x: x - 3, y: y - 3, w: s + 6, h: s + 6, action: Action::ToggleItem(key) });
+    }
+
+    /// The next part takes `part` as its name instead of its label.
+    fn name_next(&mut self, part: &str) {
+        self.next_part = Some(part.to_string());
     }
 
     /// Section heading (closes an open group).
     fn section(&mut self, name: &str) {
-        self.group_end();
+        self.section_k(name, name);
+    }
+
+    /// `section` with its own stable name `key` (a heading the user may rename).
+    fn section_k(&mut self, name: &str, key: &str) {
+        self.open_block(key);
         self.space(8.0);
+        if let Some(b) = &mut self.block {
+            b.check_y = self.y;
+        }
         let f = self.font(9.5, FW_SEMIBOLD);
         let (_, h) = self.c.draw_text(&name.to_uppercase(), self.x0, self.y, f, self.t.dim);
         self.y += h + self.t.s(4.0);
@@ -779,6 +1006,12 @@ impl Ui<'_> {
     /// Section heading with a tinted group for the rows after it.
     fn group(&mut self, name: &str) {
         self.section(name);
+        self.group_begin();
+    }
+
+    /// `group` with its own stable name.
+    fn group_k(&mut self, name: &str, key: &str) {
+        self.section_k(name, key);
         self.group_begin();
     }
 
@@ -792,6 +1025,12 @@ impl Ui<'_> {
 
     /// Row with explicit label and value colours.
     fn row_lv(&mut self, label: &str, value: &str, label_color: Color, color: Color) {
+        let m = self.begin(label);
+        self.row_lv_raw(label, value, label_color, color);
+        self.end(m);
+    }
+
+    fn row_lv_raw(&mut self, label: &str, value: &str, label_color: Color, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, mut h) = self.c.measure_text(value, f);
         if value.is_empty() {
@@ -810,6 +1049,12 @@ impl Ui<'_> {
 
     /// Row with a small dim tag in front of a coloured value (processes, sensor averages).
     fn tag_row(&mut self, label: &str, tag: Option<&str>, value: &str, color: Color) {
+        let m = self.begin(label);
+        self.tag_row_raw(label, tag, value, color);
+        self.end(m);
+    }
+
+    fn tag_row_raw(&mut self, label: &str, tag: Option<&str>, value: &str, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let mut right = self.right() - vw - self.t.s(8.0);
@@ -817,7 +1062,7 @@ impl Ui<'_> {
             let ft = self.font(9.0, FW_NORMAL);
             let (tw, th) = self.c.measure_text(tag, ft);
             right -= tw;
-            self.c.draw_text(tag, right, self.y + (h - th) / 2, ft, self.t.dim.alpha(0.8));
+            self.c.draw_text(tag, right, self.y + (h - th) / 2, ft, self.t.minor.alpha(0.8));
             right -= self.t.s(6.0);
         }
         let lx = self.x0 + self.indent;
@@ -829,6 +1074,12 @@ impl Ui<'_> {
     /// Dim line of segments joined with `sep`; a segment with a copy text is a click-to-copy
     /// target with its own hit and a "Copy" tooltip.
     fn info_row(&mut self, segs: &[(String, Option<String>)], sep: &str, color: Color) {
+        let m = self.begin("info");
+        self.info_row_raw(segs, sep, color);
+        self.end(m);
+    }
+
+    fn info_row_raw(&mut self, segs: &[(String, Option<String>)], sep: &str, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let h = self.c.measure_text("X", f).1;
         // flush left, right under the interface name
@@ -882,6 +1133,12 @@ impl Ui<'_> {
     /// The battery level: a large coloured figure, a short text on the right ("Voll in 48 Min."),
     /// and a full-width bar under them.
     fn level_row(&mut self, big: &str, color: Color, side: &str, frac: f32) {
+        let m = self.begin("level");
+        self.level_row_raw(big, color, side, frac);
+        self.end(m);
+    }
+
+    fn level_row_raw(&mut self, big: &str, color: Color, side: &str, frac: f32) {
         let fb = self.font(20.0, FW_SEMIBOLD);
         let (bw, bh) = self.c.draw_text(big, self.x0, self.y, fb, color);
         if !side.is_empty() {
@@ -904,8 +1161,11 @@ impl Ui<'_> {
 
     /// Section heading with a short coloured text on its right ("ZUSTAND … Gut") and a group.
     fn group_r(&mut self, name: &str, right: &str, color: Color) {
-        self.group_end();
+        self.open_block(name);
         self.space(8.0);
+        if let Some(b) = &mut self.block {
+            b.check_y = self.y;
+        }
         let f = self.font(9.5, FW_SEMIBOLD);
         let (_, h) = self.c.draw_text(&name.to_uppercase(), self.x0, self.y, f, self.t.dim);
         if !right.is_empty() {
@@ -918,6 +1178,12 @@ impl Ui<'_> {
 
     /// label | bar | value
     fn bar_row(&mut self, label: &str, frac: f32, value: &str, color: Color) {
+        let m = self.begin(label);
+        self.bar_row_raw(label, frac, value, color);
+        self.end(m);
+    }
+
+    fn bar_row_raw(&mut self, label: &str, frac: f32, value: &str, color: Color) {
         let f = self.font(10.5, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let label_w = self.t.s(110.0);
@@ -932,7 +1198,7 @@ impl Ui<'_> {
         if fw > 0 {
             self.c.fill_round_rect(bar_x, by, fw.max(bar_h), bar_h, bar_h as f32 / 2.0, color);
         }
-        self.c.draw_text(value, self.right() - vw, self.y, f, self.t.dim);
+        self.c.draw_text(value, self.right() - vw, self.y, f, self.t.minor);
         self.y += h + self.t.s(4.0);
     }
 
@@ -953,6 +1219,12 @@ impl Ui<'_> {
 
     /// Single 0..1 series.
     fn chart(&mut self, values: &[f32], h_dip: f32, color: Color) {
+        let m = self.begin("chart");
+        self.chart_raw(values, h_dip, color);
+        self.end(m);
+    }
+
+    fn chart_raw(&mut self, values: &[f32], h_dip: f32, color: Color) {
         let (x, y, w, h) = self.chart_box(h_dip);
         let lw = (1.5 * self.t.scale).max(1.0);
         self.c.area_chart(x, y, w, h, values, color, color.alpha(0.4), lw, false);
@@ -960,6 +1232,13 @@ impl Ui<'_> {
 
     /// Two series sharing an automatic scale (bytes/s etc).
     fn chart2(&mut self, a: &[f32], b: &[f32], h_dip: f32, ca: Color, cb: Color, floor: f32) -> f32 {
+        let m = self.begin("chart");
+        let r = self.chart2_raw(a, b, h_dip, ca, cb, floor);
+        self.end(m);
+        r
+    }
+
+    fn chart2_raw(&mut self, a: &[f32], b: &[f32], h_dip: f32, ca: Color, cb: Color, floor: f32) -> f32 {
         let max = a.iter().chain(b.iter()).cloned().fold(floor, f32::max);
         let na: Vec<f32> = a.iter().map(|v| v / max).collect();
         let nb: Vec<f32> = b.iter().map(|v| v / max).collect();
@@ -971,6 +1250,12 @@ impl Ui<'_> {
     }
 
     fn legend(&mut self, items: &[(&str, Color)]) {
+        let m = self.begin("legend");
+        self.legend_raw(items);
+        self.end(m);
+    }
+
+    fn legend_raw(&mut self, items: &[(&str, Color)]) {
         let f = self.font(9.5, FW_NORMAL);
         let mut x = self.x0;
         let mut h = 0;
@@ -990,6 +1275,12 @@ impl Ui<'_> {
     /// Per-core bars. The two threads of an SMT core sit close together with the virtual one
     /// drawn lighter; hovering a bar names the core and shows its load.
     fn cores(&mut self, cores: &[f32], classes: &[u8], breaks_at: &[bool], smt: &[bool], ids: &[u16]) {
+        let m = self.begin("cores");
+        self.cores_raw(cores, classes, breaks_at, smt, ids);
+        self.end(m);
+    }
+
+    fn cores_raw(&mut self, cores: &[f32], classes: &[u8], breaks_at: &[bool], smt: &[bool], ids: &[u16]) {
         let n = cores.len().max(1) as i32;
         let (x, y, w, h) = self.chart_box(56.0);
         let pad = self.t.s(4.0);
@@ -1054,6 +1345,12 @@ impl Ui<'_> {
     /// Pie chart on the left, colour legend with values on the right. The hovered slice is
     /// drawn lighter and slightly larger, its legend row in the text colour.
     fn pie(&mut self, slices: &[(String, u64, Color)]) {
+        let m = self.begin("pie");
+        self.pie_raw(slices);
+        self.end(m);
+    }
+
+    fn pie_raw(&mut self, slices: &[(String, u64, Color)]) {
         let total: u64 = slices.iter().map(|s| s.1).sum();
         if total == 0 {
             return;
@@ -1110,6 +1407,12 @@ impl Ui<'_> {
     /// lists get the executable's icon in front of the name; a click pins the row and turns the
     /// icon into a kill button (remote machines only send names).
     fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
+        let m = self.begin("processes");
+        self.processes_raw(list, mode, n, local);
+        self.end(m);
+    }
+
+    fn processes_raw(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
         let text_h = self.c.measure_text("X", self.font(11.0, FW_NORMAL)).1;
         let icon = if local { self.t.s(16.0) } else { 0 };
         // at 100% scaling the text is barely taller than an icon, so keep some air between icons
@@ -1289,6 +1592,12 @@ struct TableRow {
 impl Ui<'_> {
     /// Table with a dim header line and right-aligned columns sized to their widest cell.
     fn table(&mut self, heads: &[String], rows: &[TableRow]) {
+        let m = self.begin("table");
+        self.table_raw(heads, rows);
+        self.end(m);
+    }
+
+    fn table_raw(&mut self, heads: &[String], rows: &[TableRow]) {
         if rows.is_empty() {
             return;
         }
@@ -1320,6 +1629,7 @@ impl Ui<'_> {
         }
         self.y += hh + self.t.s(3.0);
         for r in rows {
+            let m = self.begin_in(&r.label);
             let h = self.c.measure_text("X", f).1;
             let lc = r.label_color.unwrap_or(self.t.dim);
             self.clipped(&r.label, self.x0, self.y, label_w, f, lc);
@@ -1329,11 +1639,18 @@ impl Ui<'_> {
                 self.c.draw_text(text, rights[c] - w, self.y, font, *col);
             }
             self.y += h + self.t.s(3.0);
+            self.finish(m);
         }
     }
 
     /// Small dim note line (wrapped to the column).
     fn note(&mut self, text: &str) {
+        let m = self.begin("note");
+        self.note_raw(text, self.t.dim.alpha(0.85));
+        self.end(m);
+    }
+
+    fn note_raw(&mut self, text: &str, color: Color) {
         let f = self.font(9.0, FW_NORMAL);
         let mut line = String::new();
         let mut lines = Vec::new();
@@ -1348,7 +1665,7 @@ impl Ui<'_> {
         lines.push(line);
         self.y += self.t.s(1.0);
         for l in lines {
-            let (_, h) = self.c.draw_text(&l, self.x0, self.y, f, self.t.dim.alpha(0.85));
+            let (_, h) = self.c.draw_text(&l, self.x0, self.y, f, color);
             self.y += h + self.t.s(1.0);
         }
         self.y += self.t.s(2.0);
@@ -1356,6 +1673,12 @@ impl Ui<'_> {
 
     /// Label and a value that goes to the clipboard on a click (dotted underline, flashes).
     fn copy_row(&mut self, label: &str, value: &str) {
+        let m = self.begin(label);
+        self.copy_row_raw(label, value);
+        self.end(m);
+    }
+
+    fn copy_row_raw(&mut self, label: &str, value: &str) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let vx = self.right() - vw;
@@ -1386,6 +1709,12 @@ impl Ui<'_> {
 
     /// Label and a small pill button on the right.
     fn pill_row(&mut self, label: &str, button: &str, action: Action) {
+        let m = self.begin(label);
+        self.pill_row_raw(label, button, action);
+        self.end(m);
+    }
+
+    fn pill_row_raw(&mut self, label: &str, button: &str, action: Action) {
         let f = self.font(11.0, FW_NORMAL);
         let fp = self.font(9.5, FW_SEMIBOLD);
         let h = self.c.measure_text("X", f).1;
@@ -1407,6 +1736,12 @@ impl Ui<'_> {
     fn button(&mut self, text: &str, action: Action) {
         self.group_end();
         self.space(6.0);
+        let m = self.begin(text);
+        self.button_raw(text, action);
+        self.end(m);
+    }
+
+    fn button_raw(&mut self, text: &str, action: Action) {
         let f = self.font(11.0, FW_NORMAL);
         let th = self.c.measure_text("X", f).1;
         let h = th + self.t.s(12.0);
@@ -1461,7 +1796,7 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
         return;
     }
     let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
-    let dim = ui.t.dim;
+    let dim = ui.t.minor;
     let table: Vec<TableRow> = rows
         .iter()
         .filter_map(|(label, r, now, short)| {
@@ -1715,7 +2050,7 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     // traffic: since the start, today, this month and everything counted so far
     ui.group(&t("popup.traffic"));
     let tr = &m.traffic;
-    let (text, dim) = (ui.t.text, ui.t.dim);
+    let (text, dim) = (ui.t.text, ui.t.minor);
     let cell = |v: u64, bold: bool| (format_bytes(v), if bold { text } else { dim }, bold);
     let rows = vec![
         TableRow { label: t("popup.since_start"), label_color: None, cells: vec![cell(m.net_total_rx, false), cell(m.net_total_tx, false)] },
@@ -1741,7 +2076,7 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             let (lc, vc) = (ui.on_off(ui.t.text, i.enabled), ui.on_off(ui.t.text, i.enabled));
             ui.row_lv(&name, &value, lc, if i.up { vc } else { ui.on_off(ui.t.dim, i.enabled) });
             // one line each: IPv4 addresses (every one copies on click), MAC (copies), link speed
-            let dc = ui.on_off(ui.t.dim, i.enabled);
+            let dc = ui.on_off(ui.t.minor, i.enabled);
             if !i.ssid.is_empty() {
                 // Wi-Fi: the network joined
                 ui.info_row(&[(i.ssid.clone(), None)], "", dc);
@@ -1819,14 +2154,15 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
             }
             let desc = parts.join(" \u{00B7} ");
             let start = ui.y;
-            let (lc, vc) = (ui.on_off(ui.t.text, d.enabled), ui.on_off(ui.t.dim, d.enabled));
+            let (lc, vc) = (ui.on_off(ui.t.text, d.enabled), ui.on_off(ui.t.minor, d.enabled));
+            let dc = ui.on_off(ui.t.dim, d.enabled);
             // by drive letter and name; the model is in the sensors panel (and the tooltip)
             let label = disk_label(d, &m.drives).unwrap_or_else(|| t("popup.no_drive"));
             ui.row_lv(&label, &desc, lc, vc);
             let ft = ui.font(9.5, FW_NORMAL);
             ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w / 2, h: ui.y - start, font: ft, text: d.model.clone() });
             let rw = format!("{} / {}", format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
-            ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, vc, ui.on_off(ui.t.text, d.enabled));
+            ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, dc, ui.on_off(ui.t.text, d.enabled));
             ui.clickable(start, Action::ToggleDisk(d.key.clone()));
         }
     }
@@ -1919,7 +2255,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     if !b.on_ac {
         // discharge power: now, and since the start
         ui.group(&t("popup.consumption"));
-        let dim = ui.t.dim;
+        let dim = ui.t.minor;
         let now_w = (rate < 0.0).then(|| watt_now(-rate / 1000.0)).unwrap_or_else(|| "\u{2013}".into());
         let (a, lo, hi) = match tr.drain.avg() {
             Some(avg) => (watt(avg), watt(tr.drain.min), watt(tr.drain.max)),
@@ -2067,8 +2403,9 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
         } else {
             g.title.clone()
         };
-        ui.group(&title);
+        ui.group_k(&title, &g.title);
         for (i, r) in g.rows.iter().enumerate() {
+            ui.name_next(&r.key);
             match r.style {
                 Style::Head => {
                     // a memory module: a little air above every one but the first
@@ -2089,7 +2426,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                     let (value, tag) = sensor_texts(r, &m.sensor_stats);
                     let col = match r.value {
                         Value::Temp(v) => temp_color(ui.t, v),
-                        Value::Text(_) if r.key.ends_with("|temp") => ui.t.dim,
+                        Value::Text(_) if r.key.ends_with("|temp") => ui.t.minor,
                         _ => ui.t.text,
                     };
                     // "Timings (aktiv)\t1T": the part after the tab is the small tag
@@ -2104,9 +2441,12 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     }
     if m.helper_enabled && m.helper.running && !(m.helper.elevated && m.helper.pawnio) {
         ui.section(&t("popup.why_missing"));
+        // one part, however many lines
+        let m = ui.begin("note");
         for line in wrap_words(ui, &t("popup.pawnio_note")) {
             ui.row_lv(&line, "", ui.t.dim, ui.t.dim);
         }
+        ui.end(m);
     }
     ui.group_end();
 }
@@ -2118,7 +2458,8 @@ fn wrap_words(ui: &mut Ui, text: &str) -> Vec<String> {
     let mut line = String::new();
     for word in text.split(' ') {
         let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if line.is_empty() || ui.c.measure_text(&cand, f).0 <= ui.w {
+        // a row keeps a little room on the right of its label
+        if line.is_empty() || ui.c.measure_text(&cand, f).0 <= ui.w - ui.t.s(10.0) {
             line = cand;
         } else {
             lines.push(std::mem::replace(&mut line, word.to_string()));

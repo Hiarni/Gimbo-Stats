@@ -43,8 +43,11 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 - **Make it your own**: the text size set separately for the taskbar, detail windows, the statistics
   window and notifications, plus titles and small text on their own. Own short names such as
   “Ryzen 7” or “RTX 4070” as the title. Own colours with a colour picker (colour field, hue, hex
-  code, recently used colours) for the accent colour, every module, the values and small text in the
-  taskbar, and received and sent data.
+  code, recently used colours) for the accent colour, every module, the values in the taskbar, the
+  secondary values in the windows (average, peak, temperatures, rates, watts), and received and sent
+  data. Spacing in the taskbar between the items and at the edges with a slider.
+- **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
+  over the window) and hide or show every part with a tick, from a whole section to a single row.
 - **Settings window** (right click > Settings…): widgets and their order, colours, theme
   (system / dark / light), text and chart sizes, update interval (0.5 / 1 / 2 / 5 s), position,
   start with Windows, notifications, sensors, privacy.
@@ -75,6 +78,8 @@ traffic figures and the battery values are made-up sample data (the machine has 
 | ![GPU detail panel](docs/images/en/popup-gpu.png) | ![Sensors panel](docs/images/en/popup-sensors.png) |
 | **Battery, charging** | **Battery, on battery** |
 | ![Battery panel while charging](docs/images/en/popup-battery-charging.png) | ![Battery panel on battery](docs/images/en/popup-battery-discharging.png) |
+| **Customise** (unticked = hidden) | |
+| ![Sensors panel while customising](docs/images/en/popup-customize.png) | |
 
 **Traffic statistics**
 
@@ -89,7 +94,7 @@ traffic figures and the battery values are made-up sample data (the machine has 
 
 **Appearance** (with the colour picker open)
 
-![Appearance settings with text sizes, text colours and own names](docs/images/en/settings-1.png)
+![Appearance settings with spacing, text sizes, text colours and own names](docs/images/en/settings-1.png)
 
 **Widgets**
 
