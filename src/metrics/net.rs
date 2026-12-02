@@ -41,6 +41,8 @@ pub struct NetIface {
     pub rx_bps: f64,
     pub tx_bps: f64,
     pub ip: String,
+    /// IPv4 default gateway ("" when none)
+    pub gateway: String,
     /// Wi-Fi: the network currently joined
     pub ssid: String,
     /// Wi-Fi: standard and band of the connection, "802.11ax, 5 GHz"
@@ -64,6 +66,11 @@ pub struct Net {
     busiest: Option<(u64, String)>,
     pub iface_name: String,
     pub iface_ip: String,
+    pub iface_gateway: String,
+    /// bytes per hardware adapter (by hardware name) in the last sample, all adapters, for the
+    /// all-time statistics; and the seconds that sample covered
+    pub deltas: Vec<(String, u64, u64)>,
+    pub dt: f64,
     /// every hardware interface, connected ones first
     pub ifaces: Vec<NetIface>,
     /// aliases the user switched off
@@ -81,6 +88,9 @@ impl Net {
             busiest: None,
             iface_name: String::new(),
             iface_ip: String::new(),
+            iface_gateway: String::new(),
+            deltas: Vec::new(),
+            dt: 0.0,
             ifaces: Vec::new(),
             disabled: disabled.to_vec(),
         };
@@ -184,6 +194,7 @@ impl Net {
                     rx_bps,
                     tx_bps,
                     ip: o.map(|o| o.ip.clone()).unwrap_or_default(),
+                    gateway: o.map(|o| o.gateway.clone()).unwrap_or_default(),
                     ssid: o.map(|o| o.ssid.clone()).unwrap_or_default(),
                     wifi: o.map(|o| o.wifi.clone()).unwrap_or_default(),
                     mac: s.mac.clone(),
@@ -214,8 +225,19 @@ impl Net {
                 best = Some((i.luid, a + b, i.alias.clone()));
             }
         }
+        // every adapter for the statistics, the switched-off ones too
+        self.deltas = cur
+            .iter()
+            .filter_map(|(luid, s)| {
+                let (_, _, a, b) = rates.get(luid).cloned()?;
+                let name = if s.description.is_empty() { s.alias.clone() } else { s.description.clone() };
+                (a + b > 0).then_some((name, a, b))
+            })
+            .collect();
+        self.dt = 0.0;
         if self.prev.is_some() {
             let dt = now.duration_since(self.prev.as_ref().unwrap().1).as_secs_f64().max(0.001);
+            self.dt = dt;
             self.rx_bps = drx as f64 / dt;
             self.tx_bps = dtx as f64 / dt;
             self.total_rx += drx;
@@ -239,7 +261,9 @@ impl Net {
         let ips = ipv4_table();
         let wifi = wifi_info();
         for i in &mut self.ifaces {
-            i.ip = ips.get(&i.luid).cloned().unwrap_or_default();
+            let (ip, gw) = ips.get(&i.luid).cloned().unwrap_or_default();
+            i.ip = ip;
+            i.gateway = gw;
             let w = if i.kind == "Wi-Fi" { wifi.get(&i.guid).cloned().unwrap_or_default() } else { WifiInfo::default() };
             i.ssid = w.ssid;
             // "802.11ax, 5 GHz"
@@ -248,21 +272,22 @@ impl Net {
         match &self.busiest {
             Some((luid, alias)) => {
                 self.iface_name = alias.clone();
-                self.iface_ip = ips.get(luid).cloned().unwrap_or_default();
+                (self.iface_ip, self.iface_gateway) = ips.get(luid).cloned().unwrap_or_default();
             }
             None => {
                 self.iface_name.clear();
                 self.iface_ip.clear();
+                self.iface_gateway.clear();
             }
         }
     }
 }
 
-/// luid -> the IPv4 addresses of every adapter, comma separated.
-pub fn ipv4_table() -> HashMap<u64, String> {
-    let mut out = HashMap::new();
+/// luid -> (the IPv4 addresses of every adapter, comma separated; its IPv4 default gateway).
+pub fn ipv4_table() -> HashMap<u64, (String, String)> {
+    let mut out: HashMap<u64, (String, String)> = HashMap::new();
     unsafe {
-        let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+        let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS;
         let mut size = 16 * 1024u32;
         let mut buf = vec![0u8; size as usize];
         let mut r = GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(buf.as_mut_ptr() as *mut _), &mut size);
@@ -282,7 +307,7 @@ pub fn ipv4_table() -> HashMap<u64, String> {
                 if !sa.is_null() && (*sa).sa_family == AF_INET {
                     let sin = &*(sa as *const SOCKADDR_IN);
                     let b = sin.sin_addr.S_un.S_un_b;
-                    let e: &mut String = out.entry(a.Luid.Value).or_default();
+                    let e: &mut String = &mut out.entry(a.Luid.Value).or_default().0;
                     if !e.is_empty() {
                         e.push_str(", ");
                     }
@@ -290,6 +315,16 @@ pub fn ipv4_table() -> HashMap<u64, String> {
                     e.push_str(&format!("{}.{}.{}.{}/{}", b.s_b1, b.s_b2, b.s_b3, b.s_b4, (*u).OnLinkPrefixLength));
                 }
                 u = (*u).Next;
+            }
+            let mut g = a.FirstGatewayAddress;
+            while !g.is_null() {
+                let sa = (*g).Address.lpSockaddr;
+                if !sa.is_null() && (*sa).sa_family == AF_INET {
+                    let b = (*(sa as *const SOCKADDR_IN)).sin_addr.S_un.S_un_b;
+                    out.entry(a.Luid.Value).or_default().1 = format!("{}.{}.{}.{}", b.s_b1, b.s_b2, b.s_b3, b.s_b4);
+                    break;
+                }
+                g = (*g).Next;
             }
             p = a.Next;
         }

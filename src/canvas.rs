@@ -587,17 +587,6 @@ impl Canvas {
         }
     }
 
-    /// Height of the last non-transparent row + 1 (0 when empty).
-    pub fn used_height(&self) -> i32 {
-        for y in (0..self.h).rev() {
-            let row = &self.px[(y * self.w) as usize..((y + 1) * self.w) as usize];
-            if row.iter().any(|p| p >> 24 != 0) {
-                return y + 1;
-            }
-        }
-        0
-    }
-
     /// Draw text truncated with an ellipsis to fit `max_w`.
     pub fn draw_text_clipped(&mut self, text: &str, x: i32, y: i32, max_w: i32, font: FontSpec, c: Color) -> (i32, i32) {
         if max_w <= 0 {
@@ -624,6 +613,18 @@ impl Canvas {
         }
         let s = clip(lo);
         self.draw_text(&s, x, y, font, c)
+    }
+
+    /// Rows that carry the ink of `text` (top, bottom), relative to the top of its line box; None
+    /// without DirectWrite. Two stacked lines are spaced by this, not by the line box, which
+    /// includes room for accents and descenders the digits never use.
+    pub fn ink_rows(&mut self, text: &str, font: FontSpec) -> Option<(i32, i32)> {
+        let (_, mask) = DW.with(|e| e.borrow_mut().as_mut().map(|e| e.measure_render(text, font)))?;
+        let m = mask?;
+        let inked = |gy: i32| (0..m.mw).any(|gx| m.cov[(gy * m.mw + gx) as usize] > 64);
+        let first = (0..m.mh).find(|gy| inked(*gy))?;
+        let last = (0..m.mh).rev().find(|gy| inked(*gy))?;
+        Some((m.y0 + first, m.y0 + last + 1))
     }
 
     pub fn measure_text(&mut self, text: &str, font: FontSpec) -> (i32, i32) {

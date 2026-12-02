@@ -12,6 +12,36 @@
 
 </div>
 
+## 1.1.0
+
+- Keine Beta mehr: die erste fertige Version
+- Netzwerk-Fenster mit interner IP und Gateway; die externe IP nur auf Wunsch (ein Klick auf „Abrufen“, fragt Cloudflare 1.1.1.1, nur solange das Fenster offen ist)
+- Datenverkehr seit dem Start, heute, diesen Monat und insgesamt, lokal gespeichert
+- Neues Statistikfenster für den Datenverkehr: Tag, Woche, Monat, Jahr oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken, Linie oder Tabelle, Monatsübersicht, Rekorde, Verteilung nach Adapter und CSV-Export
+- Optionale Datenvolumen-Warnung: Monatsgrenze und Stichtag frei wählbar, Hinweis bei 80 und 100 %
+- CPU- und GPU-Fenster mit Tabelle Aktuell · Ø · Min. · Max. seit dem Start für Last, Temperatur, Verbrauch und mehr
+- Speichermodule unter Sensoren: Steckplatz und Kanal, Hersteller, aktive Timings (CL, tRCD, tRP, tRAS, Command Rate), JEDEC-Standardwerte und Temperatur
+- Alle Detailfenster neu gegliedert in Gruppen und nur so hoch wie ihr Inhalt
+- Datenträger-Fenster nach Laufwerksbuchstaben benannt, das Modell steht im Tooltip
+- Zweizeilige Widgets in der Taskleiste haben überall den gleichen, ruhigeren Zeilenabstand
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-7.svg" alt="7 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Ein Laufwerk, das über mehrere Datenträger reicht (übergreifendes oder Stripeset-Volume), erscheint bei jedem seiner Datenträger statt gar nicht |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Gleich benannte Steckplätze („DIMM 0“) auf mehreren Kanälen sind durch den Kanal unterscheidbar |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Speichergrößen ganzer Gigabyte erscheinen als „32 GB“ statt „32.0 GB“ |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Trägt die Firmware keinen Hersteller ein, kommt er aus dem SPD-Chip des Moduls |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Prozesslisten lassen keine leeren Zeilen mehr frei, wenn weniger Prozesse laufen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Werte, die Administratorrechte brauchen, sagen das, statt leer zu bleiben |
+| <picture><img src="https://img.shields.io/badge/Fenster-3B82F6?style=flat-square" alt="Fenster"></picture> | Einstellungs- und Statistikfenster zeigen das Programmsymbol in der Titelleiste, bei Alt+Tab und in der Taskleiste |
+
+</details>
+
 ## 1.0.0-beta
 
 - Erste eigene Version, aufgebaut auf windows-stats 0.1.8 von husodrn46

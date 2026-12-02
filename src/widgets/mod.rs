@@ -50,6 +50,8 @@ pub struct Theme {
     /// series shown in the network popup chart
     pub net_rx: bool,
     pub net_tx: bool,
+    /// the external IP row in the network popup fetches the address
+    pub external_ip: bool,
 }
 
 impl Theme {
@@ -553,17 +555,16 @@ impl Widget for Mini {
         let w = self.width(c, t, m);
         let lf = t.font(7.5, FW_NORMAL);
         let vf = t.font(11.0, FW_SEMIBOLD);
-        let (lw, lh) = c.measure_text(&label, lf);
+        let lw = c.measure_text(&label, lf).0;
         let text = pct_text(v);
-        let (vw, vh) = c.measure_text(&text, vf);
-        let total = lh + vh - t.s(2.0);
-        let top = y + (t.inner_h - total) / 2;
-        c.draw_text(&label, x + (w - lw) / 2, top, lf, t.dim);
+        let vw = c.measure_text(&text, vf).0;
+        let [(ly, _), (vy, _)] = stack_rows(c, t, y, [(lf, &label), (vf, DIGITS)]);
+        c.draw_text(&label, x + (w - lw) / 2, ly, lf, t.dim);
         let col = match v {
             Some(v) => t.value_color(self.0, v),
             None => t.dim,
         };
-        c.draw_text(&text, x + (w - vw) / 2, top + lh - t.s(2.0), vf, col);
+        c.draw_text(&text, x + (w - vw) / 2, vy, vf, col);
     }
 }
 
@@ -630,19 +631,46 @@ impl Widget for Speed {
         let x = x + label_width(t);
         let f = t.font(9.0, FW_NORMAL);
         let rows = pair_now(self.0, m, t);
-        let row_h = t.inner_h as f32 / 2.0;
         let dot_r = t.s(4.0) as f32 / 2.0;
         let text_x = x + t.s(4.0) + t.s(3.0);
+        let (tops, ink) = two_rows(c, t, y, f);
         for (i, (v, col)) in rows.iter().enumerate() {
-            let cy = y as f32 + row_h * i as f32 + row_h / 2.0;
+            let cy = (tops[i] + ink.0) as f32 + (ink.1 - ink.0) as f32 / 2.0;
             let active = *v > 1024.0;
             c.fill_circle(x as f32 + dot_r, cy, dot_r, if active { *col } else { t.dim.alpha(0.35) });
             let s = format_bytes_rate(*v);
-            let (_, th) = c.measure_text(&s, f);
-            c.draw_text(&s, text_x, (cy - th as f32 / 2.0).round() as i32, f, t.text);
+            c.draw_text(&s, text_x, tops[i], f, t.text);
         }
     }
 }
+
+/// Where two stacked lines go (the `y` to draw each at): placed by the height of their ink, not
+/// by their line boxes (which hold room for accents and descenders figures never use), with a clear
+/// gap between them and the pair centred on the widget row. On a small taskbar the pair may reach
+/// 2 DIP past the row (still well inside the taskbar) before the gap shrinks. `samples` are the
+/// texts whose ink counts: the label itself, all digits for a changing value (so it never jumps).
+fn stack_rows(c: &mut Canvas, t: &Theme, y: i32, rows: [(FontSpec, &str); 2]) -> [(i32, (i32, i32)); 2] {
+    let ink = rows.map(|(f, sample)| {
+        let lh = c.measure_text("0", f).1;
+        c.ink_rows(sample, f).unwrap_or(((lh as f32 * 0.22).round() as i32, (lh as f32 * 0.78).round() as i32))
+    });
+    let (h0, h1) = ((ink[0].1 - ink[0].0).max(1), (ink[1].1 - ink[1].0).max(1));
+    let want = t.s(3.0).max(((h0.min(h1)) as f32 * 0.4).round() as i32);
+    let room = t.inner_h + 2 * t.s(2.0);
+    let gap = want.min(room - h0 - h1).max(t.s(1.0));
+    let top = y + (t.inner_h - (h0 + gap + h1)) / 2;
+    [(top - ink[0].0, ink[0]), (top + h0 + gap - ink[1].0, ink[1])]
+}
+
+/// Two lines of figures in the same font (used / free, download / upload): their `y` and the ink
+/// rows of a digit inside the line box.
+fn two_rows(c: &mut Canvas, t: &Theme, y: i32, f: FontSpec) -> ([i32; 2], (i32, i32)) {
+    let r = stack_rows(c, t, y, [(f, DIGITS), (f, DIGITS)]);
+    ([r[0].0, r[1].0], r[0].1)
+}
+
+/// The ink of a changing figure: every digit, so the line never moves with the value.
+const DIGITS: &str = "0123456789";
 
 // ---------------------------------------------------------------- Memory text (used over free)
 
@@ -670,12 +698,11 @@ impl Widget for MemText {
         let x = x + label_width(t);
         let f = t.font(10.0, FW_SEMIBOLD);
         let w = self.width(c, t, m) - label_width(t);
-        let row_h = t.inner_h as f32 / 2.0;
+        let (tops, _) = two_rows(c, t, y, f);
         for (i, v) in Self::rows(m).iter().enumerate() {
-            let cy = y as f32 + row_h * i as f32 + row_h / 2.0;
-            let (vw, vh) = c.measure_text(v, f);
+            let vw = c.measure_text(v, f).0;
             let col = if i == 0 { t.value_color(Kind::Mem, m.mem.pct) } else { t.text };
-            c.draw_text(v, x + (w - vw), (cy - vh as f32 / 2.0).round() as i32, f, col);
+            c.draw_text(v, x + (w - vw), tops[i], f, col);
         }
     }
 }
@@ -798,18 +825,17 @@ impl Widget for TempWidget {
         let vf = t.font(11.0, FW_SEMIBOLD);
         let mut cx = x;
         for (src, v) in temps {
-            let (lw, lh) = c.measure_text(src, lf);
+            let lw = c.measure_text(src, lf).0;
             let text = temp_text(v);
-            let (vw, vh) = c.measure_text(&text, vf);
-            let total = lh + vh - t.s(2.0);
-            let top = y + (t.inner_h - total) / 2;
-            c.draw_text(src, cx + (w - lw) / 2, top, lf, t.dim);
+            let vw = c.measure_text(&text, vf).0;
+            let [(ly, _), (vy, _)] = stack_rows(c, t, y, [(lf, src), (vf, DIGITS)]);
+            c.draw_text(src, cx + (w - lw) / 2, ly, lf, t.dim);
             let col = match t.mode(Kind::Sensors) {
                 ColorMode::Mono => t.text,
                 ColorMode::Fixed(f) => f,
                 _ => temp_color(t, v),
             };
-            c.draw_text(&text, cx + (w - vw) / 2, top + lh - t.s(2.0), vf, col);
+            c.draw_text(&text, cx + (w - vw) / 2, vy, vf, col);
             cx += w + gap;
         }
     }
@@ -835,6 +861,7 @@ mod tests {
             modes: [ColorMode::Accent; 7],
             net_rx: true,
             net_tx: true,
+            external_ip: false,
         }
     }
 

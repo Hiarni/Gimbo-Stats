@@ -49,6 +49,10 @@ pub struct MetricsData {
     pub net_total_tx: u64,
     pub net_iface: String,
     pub net_ip: String,
+    /// IPv4 default gateway of the busiest interface
+    pub net_gateway: String,
+    /// all-time traffic (today, this month, everything) from the statistics store
+    pub traffic: crate::traffic::Summary,
     /// every hardware interface with its own rate (refreshed while the popup is open)
     pub net_ifaces: Vec<net::NetIface>,
     pub net_history: VecDeque<(f32, f32)>,
@@ -378,10 +382,13 @@ impl Metrics {
     /// rather than on the next tick.
     pub fn refresh_net(&mut self) {
         self.net.update();
+        // the bytes since the last tick count too, or they would be lost to the statistics
+        crate::traffic::record(&self.net.deltas, 0.0);
         self.net.update_details();
         let d = &mut self.data;
         d.net_iface = self.net.iface_name.clone();
         d.net_ip = self.net.iface_ip.clone();
+        d.net_gateway = self.net.iface_gateway.clone();
         d.net_ifaces = self.net.ifaces.clone();
     }
 
@@ -390,11 +397,13 @@ impl Metrics {
         self.net.update_details();
         d.net_iface = self.net.iface_name.clone();
         d.net_ip = self.net.iface_ip.clone();
+        d.net_gateway = self.net.iface_gateway.clone();
         d.net_ifaces = self.net.ifaces.clone();
         self.gpu_dev.update();
         d.vram_used = self.gpu_dev.vram_used;
         d.vram_budget = self.gpu_dev.vram_budget;
         d.drives = drives::list();
+        disks::set_letters(&mut d.disks);
         d.battery_detail = battery::detail();
         if let Some(p) = self.pdh.as_ref() {
             for (index, r, w) in p.per_disk() {
@@ -444,6 +453,8 @@ impl Metrics {
         d.net_total_tx = self.net.total_tx;
         d.net_ifaces = self.net.ifaces.clone();
         push(&mut d.net_history, (d.net_rx as f32, d.net_tx as f32));
+        crate::traffic::record(&self.net.deltas, self.net.dt);
+        d.traffic = crate::traffic::summary();
 
         if let Some(p) = self.pdh.as_ref() {
             d.gpu = p.gpu_pct;
@@ -552,6 +563,7 @@ mod tests {
             enabled: true,
             temp_c,
             ssd: Some(true),
+            letters: Vec::new(),
         }
     }
 

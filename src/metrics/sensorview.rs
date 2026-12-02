@@ -12,7 +12,7 @@ use crate::sensorhost::Reading;
 use std::collections::HashMap;
 
 /// How a row's value is shown.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     /// °C
     Temp(f32),
@@ -28,6 +28,19 @@ pub enum Value {
     Vram { used_mb: f32, total_mb: f32 },
     /// RPM and, when the board reports it, the duty cycle in percent
     Fan { rpm: f32, control: Option<f32> },
+    /// text as it is (memory module details)
+    Text(String),
+}
+
+/// How a row is drawn in the sensors panel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Style {
+    /// label, value and the running figures
+    Normal,
+    /// a heading line inside a group (one memory module): label and value in the text colour
+    Head,
+    /// a dim line under a heading (maker and part number), no value
+    Info,
 }
 
 /// Which running figures a row shows next to its value.
@@ -38,6 +51,8 @@ pub enum Track {
     AvgPeak,
     /// peak only
     Peak,
+    /// recorded (the CPU and GPU panels show it in their table), no figures in the sensors panel
+    Quiet,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +62,7 @@ pub struct Row {
     pub label: String,
     pub value: Value,
     pub track: Track,
+    pub style: Style,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +73,19 @@ pub struct Group {
 
 impl Row {
     fn new(key: String, label: String, value: Value, track: Track) -> Row {
-        Row { key, label, value, track }
+        Row { key, label, value, track, style: Style::Normal }
+    }
+
+    fn styled(key: String, label: String, value: Value, style: Style) -> Row {
+        Row { key, label, value, track: Track::None, style }
+    }
+
+    /// The number of a value row (°C, W, V, MHz).
+    pub fn number(&self) -> Option<f32> {
+        match self.value {
+            Value::Temp(v) | Value::Power(v) | Value::ClockGhz(v) | Value::ClockMhz(v) | Value::Voltage(v) => Some(v),
+            _ => None,
+        }
     }
 
     /// The number the running figures are kept for (°C, W, MHz); None for untracked rows.
@@ -72,11 +100,12 @@ impl Row {
     }
 }
 
-/// Running average and peak of one value.
+/// Running average, low and peak of one value.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stat {
     sum: f64,
     n: u32,
+    pub min: f32,
     pub max: f32,
 }
 
@@ -99,6 +128,7 @@ impl SensorStats {
         }
         let s = self.map.entry(key.to_string()).or_default();
         s.max = if s.n == 0 { v } else { s.max.max(v) };
+        s.min = if s.n == 0 { v } else { s.min.min(v) };
         s.sum += v as f64;
         s.n = s.n.saturating_add(1);
     }
@@ -209,7 +239,7 @@ fn cpu_group(name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
     }
     let vcore = value_of(rs, "Voltage", &["Core (SVI3 TFN)", "Core (SVI2 TFN)", "Core", "CPU Core"]).filter(|v| *v > 0.0).or(board_vcore);
     if let Some(v) = vcore {
-        rows.push(Row::new(format!("{key}|voltage"), t("popup.voltage"), Value::Voltage(v), Track::None));
+        rows.push(Row::new(format!("{key}|voltage"), t("popup.voltage"), Value::Voltage(v), Track::Quiet));
     }
     if let Some(v) = cpu_power(rs) {
         rows.push(Row::new(format!("{key}|power"), t("popup.power"), Value::Power(v), Track::AvgPeak));
@@ -255,6 +285,126 @@ fn gpu_group(name: &str, rs: &[&Reading]) -> Group {
     }
     fans(&mut rows, rs, &key);
     Group { title: if name.is_empty() { t("popup.gpu") } else { name.to_string() }, rows }
+}
+
+/// Clock cycles of a time in ns at a cycle time of `tck` ns (JEDEC rounds up; a little slack for
+/// values stored in fine steps).
+fn cycles(ns: f32, tck: f32) -> u32 {
+    (ns / tck - 0.025).ceil().max(1.0) as u32
+}
+
+/// The memory modules: per module its slot and size, type and speed (SMBIOS), maker and part, the
+/// timings the memory controller runs (AMD, read by the helper), the module's standard timings
+/// from its SPD chip and its temperature where it has a sensor.
+fn memory_rows(m: &MetricsData) -> Vec<Row> {
+    let readings = &m.ext_sensors;
+    // the SPD chips, one hardware entry per module
+    let spd: Vec<(&str, Vec<&Reading>)> = hardware(readings, &|t| t == "Memory")
+        .into_iter()
+        .filter(|(_, rs)| rs.iter().any(|r| r.kind == "Timing" || r.kind == "Temperature"))
+        .collect();
+    // active timings per memory controller channel: "UMC0 tCL", ...
+    let mut umc: Vec<(String, HashMap<String, f32>)> = Vec::new();
+    for r in readings.iter().filter(|r| r.hw_type == "MemoryController" && r.kind == "MemTiming") {
+        let Some((ch, name)) = r.name.split_once(' ') else { continue };
+        match umc.iter_mut().find(|(c, _)| c == ch) {
+            Some((_, map)) => {
+                map.insert(name.to_string(), r.value);
+            }
+            None => umc.push((ch.to_string(), HashMap::from([(name.to_string(), r.value)]))),
+        }
+    }
+    let modules = &m.mem_modules;
+    let n = modules.len().max(spd.len());
+    let active = |i: usize| -> Option<(String, Option<String>)> {
+        // one channel per module when the counts agree, else the first (the controller runs all
+        // channels alike)
+        let (_, t) = if umc.len() == n { umc.get(i)? } else { umc.first()? };
+        let g = |k: &str| t.get(k).map(|v| v.round() as u32);
+        let s = format!("CL{} \u{00B7} {}-{}-{}", g("tCL")?, g("tRCD")?, g("tRP")?, g("tRAS")?);
+        let mut tag = g("CR").map(|cr| format!("{cr}T"));
+        if g("GDM") == Some(1) {
+            tag = Some(match tag {
+                Some(t) => format!("{t} GDM"),
+                None => "GDM".into(),
+            });
+        }
+        Some((s, tag))
+    };
+    let jedec = |rs: &[&Reading]| -> Option<String> {
+        let v = |prefix: &str| rs.iter().find(|r| r.kind == "Timing" && r.name.starts_with(prefix)).map(|r| r.value).filter(|v| *v > 0.0);
+        let tck = v("tCKAVGmin")?;
+        let mts = (2000.0 / tck / 100.0).round() as u32 * 100;
+        Some(format!(
+            "{mts} \u{00B7} CL{} \u{00B7} {}-{}-{}",
+            cycles(v("tAA")?, tck),
+            cycles(v("tRCD")?, tck),
+            cycles(v("tRP")?, tck),
+            cycles(v("tRAS")?, tck)
+        ))
+    };
+    let temp = |rs: &[&Reading]| rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)).map(|r| r.value);
+
+    let mut rows = Vec::new();
+    for i in 0..n {
+        let md = modules.get(i);
+        // the SPD chip of this module: by part number, else by position
+        let chip = md
+            .and_then(|md| {
+                let part = md.part.trim();
+                if part.is_empty() {
+                    None
+                } else {
+                    spd.iter().find(|(name, _)| name.contains(part))
+                }
+            })
+            .or_else(|| spd.get(i));
+        let key = format!("memory|{i}");
+        let (head, desc, maker) = match md {
+            Some(md) => {
+                let mut slot = if md.slot.trim().is_empty() { md.bank.trim().to_string() } else { md.slot.trim().to_string() };
+                // "DIMM 0 · Kanal A": boards name the slot of every channel alike
+                if let Some(ch) = super::smbios::channel(&md.bank).filter(|_| !md.slot.trim().is_empty()) {
+                    slot = format!("{slot} \u{00B7} {ch}");
+                }
+                let head = if md.size > 0 { format!("{slot} \u{00B7} {}", super::smbios::module_size(md.size)) } else { slot };
+                let mut desc = Vec::new();
+                if !md.mem_type.is_empty() {
+                    desc.push(md.mem_type.to_string());
+                }
+                let speed = if md.configured_speed > 0 { md.configured_speed } else { md.speed };
+                if speed > 0 {
+                    desc.push(format!("{speed} MT/s"));
+                }
+                // the maker from the SPD chip ("Lexar Co Limited - LD4AU…") when SMBIOS has none
+                let spd_maker = chip.and_then(|c| c.0.split_once(" - ")).map(|(m, _)| m.trim()).unwrap_or("");
+                let made = if super::smbios::placeholder(md.manufacturer.trim()) { spd_maker } else { md.manufacturer.trim() };
+                let maker: Vec<&str> = [made, md.part.trim()].into_iter().filter(|s| !super::smbios::placeholder(s)).collect();
+                (head, desc.join(" \u{00B7} "), maker.join(" "))
+            }
+            None => (chip.map(|c| c.0.to_string()).unwrap_or_default(), String::new(), String::new()),
+        };
+        rows.push(Row::styled(format!("{key}|head"), head, Value::Text(desc), Style::Head));
+        if !maker.is_empty() {
+            rows.push(Row::styled(format!("{key}|maker"), maker, Value::Text(String::new()), Style::Info));
+        }
+        if let Some((a, tag)) = active(i) {
+            let mut r = Row::new(format!("{key}|active"), t("popup.timings_active"), Value::Text(a), Track::None);
+            r.label = match tag {
+                Some(tag) => format!("{}\t{tag}", r.label),
+                None => r.label,
+            };
+            rows.push(r);
+        }
+        if let Some(j) = chip.and_then(|c| jedec(&c.1)) {
+            rows.push(Row::new(format!("{key}|jedec"), t("popup.timings_jedec"), Value::Text(j), Track::None));
+        }
+        match chip.and_then(|c| temp(&c.1)) {
+            Some(v) => rows.push(Row::new(format!("{key}|temp"), t("popup.temperature"), Value::Temp(v), Track::AvgPeak)),
+            None => rows.push(Row::new(format!("{key}|temp"), t("popup.temperature"), Value::Text(t("popup.no_sensor")), Track::None)),
+        }
+    }
+    rows
 }
 
 /// The sensors panel of this snapshot.
@@ -342,18 +492,10 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         groups.push(Group { title: t("popup.mainboard"), rows: board });
     }
 
-    // memory modules with a thermal sensor (DDR5, some DDR4)
-    let dimms: Vec<Row> = readings
-        .iter()
-        .filter(|r| r.hw_type == "Memory" && r.kind == "Temperature" && temp_ok(r.value))
-        .filter(|r| {
-            let n = r.name.to_ascii_lowercase();
-            n.contains("dimm") || n.contains("dram") || n.contains("memory")
-        })
-        .map(|r| Row::new(format!("memory|{}|{}", r.hw, r.name), r.name.clone(), Value::Temp(r.value), Track::AvgPeak))
-        .collect();
-    if !dimms.is_empty() {
-        groups.push(Group { title: t("popup.memory_modules"), rows: dimms });
+    // the memory modules: details, timings and temperature
+    let memory = memory_rows(m);
+    if !memory.is_empty() {
+        groups.push(Group { title: t("popup.memory"), rows: memory });
     }
 
     // drives: Windows' own reading first, the helper's SMART value for any other drive
@@ -464,6 +606,51 @@ mod tests {
         assert_eq!(st.max, 60.0);
         assert!((st.avg() - 50.0).abs() < 1e-4);
         assert!(s.get("other").is_none());
+    }
+
+    #[test]
+    fn memory_modules_with_active_and_standard_timings() {
+        use crate::metrics::smbios::MemModule;
+        let mut rs = sample();
+        for (ch, cl) in [(0, 16.0), (1, 16.0)] {
+            for (name, v) in [("tCL", cl), ("tRCD", 18.0), ("tRCDWR", 18.0), ("tRP", 18.0), ("tRAS", 38.0), ("tRC", 56.0), ("CR", 1.0), ("GDM", 0.0)] {
+                rs.push(r("MemoryController", "UMC", "MemTiming", &format!("UMC{ch} {name}"), v));
+            }
+        }
+        let spd = "Lexar Co Limited - LD4AU032G-3200ST (#0)";
+        for (name, v) in [("tCKAVGmin (Minimum Cycle Time)", 0.625), ("tCKAVGmax (Maximum Cycle Time)", 1.6), ("tAA (CAS Latency Time)", 13.75), ("tRCD (RAS to CAS Delay Time)", 13.75), ("tRP (Row Precharge Delay Time)", 13.75), ("tRAS (Active to Precharge Delay Time)", 32.0)] {
+            rs.push(r("Memory", spd, "Timing", name, v));
+        }
+        let mut m = data(rs);
+        let module = |slot: &str, maker: &str, part: &str| MemModule { slot: slot.into(), bank: String::new(), mem_type: "DDR4", speed: 3200, configured_speed: 3200, manufacturer: maker.into(), part: part.into(), size: 32 << 30 };
+        m.mem_modules = vec![module("DIMM 0", "Lexar", "LD4AU032G-3200ST"), module("DIMM 1", "Crucial", "CT32G4DFD832A.C16FF")];
+        let g = build(&m);
+        let mem = g.iter().find(|g| g.title == t("popup.memory")).expect("memory group");
+        let texts: Vec<(String, String)> = mem
+            .rows
+            .iter()
+            .map(|r| (r.label.clone(), match &r.value {
+                Value::Text(s) => s.clone(),
+                other => format!("{other:?}"),
+            }))
+            .collect();
+        assert_eq!(texts[0], ("DIMM 0 \u{00B7} 32 GB".into(), "DDR4 \u{00B7} 3200 MT/s".into()));
+        assert_eq!(texts[1].0, "Lexar LD4AU032G-3200ST");
+        assert_eq!(texts[2], (format!("{}\t1T", t("popup.timings_active")), "CL16 \u{00B7} 18-18-38".into()));
+        assert_eq!(texts[3], (t("popup.timings_jedec"), "3200 \u{00B7} CL22 \u{00B7} 22-22-52".into()));
+        assert_eq!(texts[4], (t("popup.temperature"), t("popup.no_sensor")));
+        // the second module: no SPD chip of its own in the readings, the controller still runs it
+        assert_eq!(texts[5].0, "DIMM 1 \u{00B7} 32 GB");
+        assert!(texts.iter().skip(5).any(|(_, v)| v == "CL16 \u{00B7} 18-18-38"));
+    }
+
+    #[test]
+    fn stats_track_the_low_too() {
+        let mut s = SensorStats::default();
+        for v in [40.0, 30.0, 50.0] {
+            s.add("k", v);
+        }
+        assert_eq!(s.get("k").unwrap().min, 30.0);
     }
 
     #[test]

@@ -21,11 +21,23 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 - **Eine Leiste in der Taskleiste**: CPU (ein Balken je Kern, P-/E-Kerne getrennt, Verlauf), GPU,
   RAM, Datenträger, Netzwerk, Akku und Temperatur, dazu Ringanzeigen für CPU, RAM und GPU. Lässt
   Windows das Einbetten nicht zu, schwebt die Leiste an derselben Stelle über der Taskleiste.
-- **Ein Klick auf ein Widget öffnet ein Detailfenster**: Verläufe, Prozesse mit der höchsten Last,
-  Kerne und Takte, Speichermodule, physische Datenträger (SSD/HDD, Temperatur), Laufwerke,
-  Netzwerkadapter (WLAN, IP, MAC, Verbindungsgeschwindigkeit), Akku.
+- **Ein Klick auf ein Widget öffnet ein Detailfenster**, in Gruppen gegliedert und nur so hoch wie
+  sein Inhalt: Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
+  Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch), Datenträger nach
+  Laufwerksbuchstaben (SSD/HDD, Temperatur), Netzwerkadapter (WLAN, IP, MAC,
+  Verbindungsgeschwindigkeit), Akku.
+- **Netzwerk**: interne IP und Gateway, die externe IP auf Wunsch (siehe
+  [Datenschutz](#datenschutz-und-sicherheit)), Datenverkehr seit dem Start, heute, diesen Monat und
+  insgesamt.
+- **Statistik zum Datenverkehr** („Statistik öffnen“ im Netzwerk-Fenster): Tag, Woche, Monat, Jahr
+  oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken,
+  Linie oder Tabelle, Monatsübersicht, Rekorde, Verteilung nach Adapter und CSV-Export. Optional
+  warnt Windows Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
+  wählbar, ab Werk aus).
 - **Sensoren-Fenster**: CPU, GPU, Mainboard, Speichermodule und Laufwerke in Gruppen, jeder Wert mit
   Durchschnitt und Höchstwert seit dem Start (Temperaturen, Takte, Lüfter, Spannungen, Leistung).
+  Speichermodule mit Steckplatz und Kanal, Hersteller, aktiven Timings (CL-tRCD-tRP-tRAS, Command
+  Rate), JEDEC-Standardwerten und Temperatur.
 - **Einstellungen** (Rechtsklick > Einstellungen…): Widgets und Reihenfolge, Farben, Design
   (System / dunkel / hell), Text- und Diagrammgrößen, Aktualisierung (0,5 / 1 / 2 / 5 s), Position,
   Start mit Windows, Benachrichtigungen, Sensoren, Datenschutz.
@@ -45,17 +57,20 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 ## Screenshots
 
 Aufnahmen der Programmoberfläche aus einer isolierten Testinstanz ohne Administratorrechte (daher
-ohne CPU-Temperatur), dunkles Design. Prozessnamen sowie IP- und MAC-Adressen sind geschwärzt.
+ohne CPU-Temperatur), dunkles Design. Prozessnamen sowie IP- und MAC-Adressen sind geschwärzt,
+die Zahlen zum Datenverkehr sind erfundene Beispieldaten.
 
 | CPU | Arbeitsspeicher |
 |---|---|
 | ![CPU-Fenster](docs/images/de/popup-cpu.png) | ![Arbeitsspeicher-Fenster](docs/images/de/popup-mem.png) |
 | **Netzwerk** | **Datenträger** |
 | ![Netzwerk-Fenster](docs/images/de/popup-net.png) | ![Datenträger-Fenster](docs/images/de/popup-disk.png) |
+| **GPU** | **Sensoren** |
+| ![GPU-Fenster](docs/images/de/popup-gpu.png) | ![Sensoren-Fenster](docs/images/de/popup-sensors.png) |
 
-**Sensoren**
+**Statistik zum Datenverkehr**
 
-![Sensoren-Fenster](docs/images/de/popup-sensors.png)
+![Statistikfenster für den Datenverkehr](docs/images/de/traffic.png)
 
 **Einstellungen**
 
@@ -146,6 +161,7 @@ Copy-Item -Recurse -Force .\* $dir
 | GPU-Temperatur, Lüfter | Grafiktreiber (wie im Task-Manager) | Nicht nötig (dedizierte GPUs) |
 | GPU-Takt, Spannung, Hotspot, Speicher | LibreHardwareMonitor-Hilfsprogramm | Nicht nötig |
 | CPU-Temperatur, Leistung, Lüfter, Mainboard-Spannungen | LibreHardwareMonitor + PawnIO-Treiber | **Nötig** (siehe [Installation](#installation)) |
+| Aktive Speicher-Timings | LibreHardwareMonitor + PawnIO-Treiber (Speichercontroller) | **Nötig**; JEDEC-Werte und Modultemperatur aus dem SPD-Chip |
 
 Erweiterte Sensoren sind ab Werk an (abschaltbar unter **Einstellungen > Sensoren**). Dafür läuft ein
 eigener Prozess, `sensors\WindowsStats.Sensors.exe`, mit denselben Rechten wie Windows Stats (etwa 80–100 MB
@@ -162,9 +178,17 @@ Administratorrechten laufendes Windows Stats).
 
 ## Datenschutz und Sicherheit
 
-- **Keine** Telemetrie oder Statistik. Keine offenen Netzwerkports, keine Internetverbindung nötig.
-  Nur ein Klick auf **Nach Updates suchen** (Einstellungen > Sensoren) fragt nuget.org nach einer
-  neueren LibreHardwareMonitor-Version.
+- **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Nur ein Klick
+  auf **Nach Updates suchen** (Einstellungen > Sensoren) fragt nuget.org nach einer neueren
+  LibreHardwareMonitor-Version.
+- **Die externe IP ist ab Werk aus.** Erst ein Klick auf **Abrufen** im Netzwerk-Fenster schaltet sie
+  ein (abschaltbar unter Einstellungen > Datenschutz). Dann fragt Windows Stats, nur solange das
+  Netzwerk-Fenster offen ist und etwa alle 5 Minuten sowie nach einem Netzwechsel, `https://1.1.1.1/cdn-cgi/trace` von
+  Cloudflare nach der Adresse; dabei sieht Cloudflare deine IP.
+- Die Statistik zum Datenverkehr bleibt auf dem Gerät: empfangene und gesendete Bytes je Adapter und Tag (die letzten Wochen
+  auch je Stunde) in
+  `%APPDATA%\WindowsStats\traffic.csv`, ohne Ziele oder Inhalte. Das Statistikfenster setzt sie
+  ganz oder teilweise zurück.
 - Das Netzwerk-Fenster bietet eine optionale Latenzmessung, ab Werk aus. Solange das Fenster offen
   ist, sendet sie ICMP-Echo-Anfragen nur an die Adresse, die du einträgst (ein Hostname braucht
   eventuell eine DNS-Abfrage). Sie weicht nie auf TCP aus und fragt keine DNS-Server oder Gateways ab.

@@ -21,11 +21,20 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 - **A strip inside the taskbar**: CPU (a bar per core, P-core / E-core split, history chart), GPU,
   RAM, disk, network, battery and temperature widgets, and ring gauges for CPU, RAM and GPU. When
   Windows does not allow embedding, the strip floats over the taskbar in the same place.
-- **Click a widget for a detail panel**: history charts, top processes, cores and clocks, memory
-  modules, physical disks (SSD/HDD, temperature), drives, network adapters (Wi-Fi network, IP, MAC,
-  link speed), battery.
+- **Click a widget for a detail panel**, grouped and only as tall as its content: history charts,
+  top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
+  temperature, power), disks by drive letter (SSD/HDD, temperature), network adapters (Wi-Fi
+  network, IP, MAC, link speed), battery.
+- **Network**: internal IP and gateway, the external IP on request (see
+  [Privacy](#privacy-and-security)), traffic since start, today, this month and in total.
+- **Traffic statistics** ("Open statistics" in the network panel): day, week, month, year or all
+  time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
+  table, monthly overview, records, split by adapter and CSV export. Optionally Windows Stats warns at
+  80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
 - **Sensors panel**: CPU, GPU, motherboard, memory modules and drives in groups, each value with its
-  average and peak since start (temperatures, clocks, fans, voltages, power).
+  average and peak since start (temperatures, clocks, fans, voltages, power). Memory modules with
+  slot and channel, maker, active timings (CL-tRCD-tRP-tRAS, command rate), JEDEC standard values and
+  temperature.
 - **Settings window** (right click > Settings…): widgets and their order, colours, theme
   (system / dark / light), text and chart sizes, update interval (0.5 / 1 / 2 / 5 s), position,
   start with Windows, notifications, sensors, privacy.
@@ -43,17 +52,20 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 ## Screenshots
 
 Captures of the application's own canvas from an isolated test instance without administrator rights
-(so without CPU temperature), dark theme. Process names and IP and MAC addresses are redacted.
+(so without CPU temperature), dark theme. Process names and IP and MAC addresses are redacted, the
+traffic figures are made-up sample data.
 
 | CPU | Memory |
 |---|---|
 | ![CPU detail panel](docs/images/en/popup-cpu.png) | ![Memory detail panel](docs/images/en/popup-mem.png) |
 | **Network** | **Disk** |
 | ![Network detail panel](docs/images/en/popup-net.png) | ![Disk detail panel](docs/images/en/popup-disk.png) |
+| **GPU** | **Sensors** |
+| ![GPU detail panel](docs/images/en/popup-gpu.png) | ![Sensors panel](docs/images/en/popup-sensors.png) |
 
-**Sensors**
+**Traffic statistics**
 
-![Sensors panel](docs/images/en/popup-sensors.png)
+![Traffic statistics window](docs/images/en/traffic.png)
 
 **Settings**
 
@@ -143,6 +155,7 @@ Copy-Item -Recurse -Force .\* $dir
 | GPU temperature, fan | Display driver (what Task Manager shows) | Not needed (dedicated GPUs) |
 | GPU clock, voltage, hot spot, memory | LibreHardwareMonitor helper | Not needed |
 | CPU temperature, power, fans, motherboard voltages | LibreHardwareMonitor + PawnIO driver | **Required** (see [Install](#install)) |
+| Active memory timings | LibreHardwareMonitor + PawnIO driver (memory controller) | **Required**; JEDEC values and module temperature from the SPD chip |
 
 Advanced sensors are on by default (they can be switched off in **Settings > Sensors**). A separate process,
 `sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 80–100 MB of memory)
@@ -158,8 +171,16 @@ previous files are put back. Writing to the program folder needs the rights the 
 
 ## Privacy and security
 
-- **No** telemetry or analytics. No network ports, no internet connection needed. Only a click on
-  **Check for updates** (Settings > Sensors) asks nuget.org for a newer LibreHardwareMonitor.
+- **No** telemetry. No network ports, no internet connection needed. Only a click on **Check for
+  updates** (Settings > Sensors) asks nuget.org for a newer LibreHardwareMonitor.
+- **The external IP is off by default.** Only a click on **Fetch** in the network panel turns it on
+  (it can be switched off in Settings > Privacy). Then, only while the network panel is open and about
+  every 5 minutes and after a network change, Windows Stats asks Cloudflare's `https://1.1.1.1/cdn-cgi/trace` for the
+  address; Cloudflare sees your IP doing so.
+- The traffic statistics stay on the device: received and sent bytes per adapter and day (the last weeks also per
+  hour) in
+  `%APPDATA%\WindowsStats\traffic.csv`, without destinations or content. The statistics window
+  resets them in whole or in part.
 - The network panel offers optional latency measurement. It is off by default. While the network
   panel is open, it sends ICMP echo requests only to the address you choose. Hostnames may require a
   DNS lookup. It never falls back to TCP or probes adapter DNS servers or gateways.

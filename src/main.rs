@@ -27,6 +27,9 @@ mod procicon;
 mod taskbar;
 mod taskbar_uia;
 mod toast;
+mod traffic;
+mod trafficwin;
+mod extip;
 mod util;
 mod widgets;
 
@@ -83,6 +86,8 @@ const MENU_SETTINGS: usize = 8;
 /// posted by `WindowsStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
 /// `--settings` when no instance was running: open the window once started
+/// the external IP arrived (posted from the fetch thread)
+const WM_APP_EXTIP: u32 = WM_APP + 7;
 pub static OPEN_SETTINGS_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Class names of our windows (also checked by the full-screen detection).
@@ -92,6 +97,7 @@ const CLASS_POPUP: &str = "WindowsStatsPopup";
 const CLASS_SHADOW: &str = "WindowsStatsShadow";
 const CLASS_TOAST: &str = "WindowsStatsToast";
 const CLASS_SETTINGS: &str = "WindowsStatsSettings";
+const CLASS_TRAFFIC: &str = "WindowsStatsTraffic";
 
 struct App {
     cfg: Config,
@@ -154,6 +160,8 @@ struct App {
     /// the Windows privacy page a click on a microphone / camera card opens
     toast_uri: Option<&'static str>,
     settings: settings::Settings,
+    /// the traffic statistics window
+    traffic: trafficwin::TrafficWin,
     /// animations: the strip's values gliding to the newest sample
     glider: Option<anim::Glider>,
     /// the widget under the pointer (index into `widgets`), drawn with a soft highlight
@@ -252,6 +260,7 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
 }
 
 fn main() {
+    util::app_started();
     let args = take_start_args(std::env::args().skip(1).collect());
     if cli::run(&args) {
         return;
@@ -309,6 +318,7 @@ fn main() {
         register_class(hinstance, CLASS_SHADOW, Some(shadow_wndproc));
         register_class(hinstance, CLASS_TOAST, Some(toast_wndproc));
         register_class(hinstance, CLASS_SETTINGS, Some(settings_wndproc));
+        register_class(hinstance, CLASS_TRAFFIC, Some(trafficwin_wndproc));
     }
 
     // a top-level (not message-only) window: it has to receive the TaskbarCreated broadcast
@@ -361,6 +371,7 @@ fn main() {
     let popup = Popup::new(hinstance, CLASS_POPUP, backdrop::Opacity::from_config(&cfg.popup_opacity)).expect("popup window");
     let toast = toast::Toast::new(hinstance, CLASS_TOAST).expect("toast window");
     let settings = settings::Settings::new(hinstance, CLASS_SETTINGS).expect("settings window");
+    let traffic = trafficwin::TrafficWin::new(hinstance, CLASS_TRAFFIC).expect("traffic window");
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
             cfg: cfg.clone(),
@@ -398,6 +409,7 @@ fn main() {
             watching_processes: false,
             toast_uri: None,
             settings,
+            traffic,
             glider: None,
             hover: None,
             hover_tracked: false,
@@ -449,6 +461,17 @@ fn main() {
     log!("Windows Stats stopped");
 }
 
+/// The program icon (resource 1, embedded by build.rs) at the given size, for the title bar,
+/// Alt+Tab and the taskbar button of the settings and statistics windows.
+unsafe fn app_icon(hinstance: HINSTANCE, cx: SYSTEM_METRICS_INDEX, cy: SYSTEM_METRICS_INDEX) -> HICON {
+    unsafe {
+        // MAKEINTRESOURCE(1)
+        LoadImageW(hinstance, PCWSTR(1 as _), IMAGE_ICON, GetSystemMetrics(cx), GetSystemMetrics(cy), LR_DEFAULTCOLOR | LR_SHARED)
+            .map(|h| HICON(h.0))
+            .unwrap_or_default()
+    }
+}
+
 unsafe fn register_class(hinstance: HINSTANCE, name: &str, proc: WNDPROC) {
     let cls = wide(name);
     let wc = WNDCLASSEXW {
@@ -458,6 +481,8 @@ unsafe fn register_class(hinstance: HINSTANCE, name: &str, proc: WNDPROC) {
         hInstance: hinstance,
         lpszClassName: pcwstr(&cls),
         hCursor: unsafe { LoadCursorW(None, IDC_ARROW).unwrap_or_default() },
+        hIcon: unsafe { app_icon(hinstance, SM_CXICON, SM_CYICON) },
+        hIconSm: unsafe { app_icon(hinstance, SM_CXSMICON, SM_CYSMICON) },
         ..Default::default()
     };
     // keep the class name alive for the process lifetime
@@ -684,6 +709,7 @@ impl App {
             bar_w: widgets::bar_width_dip(&self.cfg.bar_width),
             net_rx: self.cfg.net_chart_rx,
             net_tx: self.cfg.net_chart_tx,
+            external_ip: self.cfg.external_ip,
             modes,
         }
     }
@@ -692,6 +718,12 @@ impl App {
         let light = self.is_light();
         let theme = self.theme();
         self.popup.animate = self.animations();
+        if self.cfg.external_ip && self.popup.visible && self.popup.kind == Some(Kind::Net) {
+            let hidden = self.hidden.0 as isize;
+            extip::refresh(move || unsafe {
+                let _ = PostMessageW(HWND(hidden as _), WM_APP_EXTIP, WPARAM(0), LPARAM(0));
+            });
+        }
         self.popup.render(&theme, light, &self.metrics, first);
     }
 
@@ -720,6 +752,8 @@ impl App {
             }
             self.last_data = std::time::Instant::now();
             self.check_alerts();
+            self.check_traffic_cap();
+            self.traffic.invalidate();
             self.debug_samples += 1;
             // the settings show the helper's state: redraw them when it changes
             if self.settings.visible && helper_state(&self.metrics) != before {
@@ -741,6 +775,11 @@ impl App {
                 Ok("net") => Some(Kind::Net),
                 Ok("battery") => Some(Kind::Battery),
                 Ok("sensors") => Some(Kind::Sensors),
+                Ok("traffic") => {
+                    // the window fits its height to the page by itself
+                    self.open_traffic();
+                    None
+                }
                 _ => None,
             };
             if let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| Some(*k) == kind).copied() {
@@ -749,6 +788,47 @@ impl App {
                 self.click(x, y);
             }
         }
+    }
+
+    /// The data volume: one card at 80 % and one at 100 % of the limit per billing period.
+    fn check_traffic_cap(&mut self) {
+        if self.cfg.traffic_cap_gb == 0 {
+            return;
+        }
+        let today = traffic::now_local().0;
+        let start = traffic::cycle_start(today, self.cfg.traffic_cap_day);
+        let cap = self.cfg.traffic_cap_gb as u64 * 1024 * 1024 * 1024;
+        let (used, warned) = traffic::with(|st| {
+            let (rx, tx) = st.sum(start, today, &|_| true);
+            (rx + tx, st.warned)
+        });
+        let level = if used >= cap { 100 } else if used * 10 >= cap * 8 { 80 } else { 0 };
+        let done = if warned.0 == start { warned.1 } else { 0 };
+        if level == 0 || level <= done {
+            return;
+        }
+        traffic::with(|st| st.warned = (start, level));
+        traffic::changed();
+        let body = i18n::tf(
+            if level >= 100 { "traffic.cap_reached" } else { "traffic.cap_80" },
+            &[("used", &util::format_bytes(used)), ("cap", &self.cfg.traffic_cap_gb.to_string()), ("date", &traffic::date_text(start))],
+        );
+        log!("traffic: {}", body.replace('\n', " "));
+        if self.fullscreen_hidden || notifications_quiet() {
+            return;
+        }
+        self.toast_panel = Some(Kind::Net);
+        self.toast_uri = None;
+        let theme = self.theme();
+        let light = self.is_light();
+        self.toast.show(&theme, light, &t("traffic.cap_title_toast"), &body);
+    }
+
+    /// Open the traffic statistics window.
+    fn open_traffic(&mut self) {
+        self.popup.hide("traffic");
+        let light = self.is_light();
+        self.traffic.show(light);
     }
 
     /// Advance the threshold rules by one sample; a rule that fires shows the card.
@@ -1132,6 +1212,9 @@ impl App {
             Effect::Cfg(f) => {
                 let before = self.cfg.clone();
                 f(&mut self.cfg);
+                if before.external_ip && !self.cfg.external_ip {
+                    extip::clear();
+                }
                 if self.cfg.alerts != before.alerts {
                     self.alerts.reset();
                 }
@@ -1435,6 +1518,7 @@ impl App {
     }
 
     fn shutdown(mut self) {
+        traffic::save();
         unsafe {
             let _ = DestroyWindow(self.popup.hwnd);
             let _ = DestroyWindow(self.toast.hwnd);
@@ -1533,13 +1617,23 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             LRESULT(0)
         }
         metrics::net::WM_APP_NET => {
+            extip::invalidate();
             with_app(|app| app.send(Cmd::RefreshNet));
+            LRESULT(0)
+        }
+        WM_APP_EXTIP => {
+            with_app(|app| {
+                if app.popup.visible && app.popup.kind == Some(Kind::Net) {
+                    app.render_popup(false);
+                }
+            });
             LRESULT(0)
         }
         WM_POWERBROADCAST => {
             match wparam.0 {
                 PBT_APMSUSPEND => {
                     log!("system suspending");
+                    traffic::save();
                     with_app(|app| {
                         app.popup.hide("suspend");
                         app.send(Cmd::Suspend);
@@ -1568,6 +1662,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             if wparam.0 != 0 {
                 // the session ends without our message loop finishing: put the taskbar back now
                 log!("session ending");
+                traffic::save();
                 with_app(|app| {
                     if let Some(tb) = &app.taskbar {
                         tb.restore();
@@ -1956,6 +2051,136 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
     }
 }
 
+unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+    match msg {
+        WM_PAINT => {
+            let painted = with_app(|app| {
+                let th = app.theme();
+                app.traffic.paint(&th, &app.cfg);
+            });
+            if painted.is_none() {
+                let mut ps = PAINTSTRUCT::default();
+                BeginPaint(hwnd, &mut ps);
+                let _ = EndPaint(hwnd, &ps);
+            }
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_SIZE => {
+            with_app(|app| app.traffic.invalidate());
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let (x, y) = xy();
+            let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+            let _ = TrackMouseEvent(&mut tme);
+            with_app(|app| app.traffic.mouse_move(x, y));
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            with_app(|app| app.traffic.mouse_leave());
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            let (x, y) = xy();
+            let Some((drag, effect)) = with_app(|app| app.traffic.press(x, y)) else { return LRESULT(0) };
+            if drag {
+                SetCapture(hwnd);
+            }
+            match effect {
+                // menus, the save dialog and the question run their own message loops: outside
+                // the borrow, so samples arriving meanwhile are still taken
+                Some(trafficwin::Effect::Menu(menu)) => {
+                    let Some(items) = with_app(|app| app.traffic.menu_items(menu, &app.cfg)) else { return LRESULT(0) };
+                    let Some(id) = trafficwin::run_menu(hwnd, &items) else { return LRESULT(0) };
+                    match with_app(|app| app.traffic.choose(menu, id)) {
+                        Some(trafficwin::Outcome::Cfg(f)) => {
+                            with_app(|app| {
+                                f(&mut app.cfg);
+                                app.cfg.sanitize();
+                                app.cfg.save();
+                                app.traffic.invalidate();
+                                app.settings.invalidate();
+                            });
+                        }
+                        Some(trafficwin::Outcome::Reset(range, question)) => {
+                            let text = wide(&question);
+                            let title = wide(&t("traffic.title"));
+                            if MessageBoxW(hwnd, pcwstr(&text), pcwstr(&title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES {
+                                traffic::with(|st| st.reset(range));
+                                traffic::changed();
+                                log!("traffic: reset {range:?}");
+                                with_app(|app| {
+                                    app.metrics.traffic = traffic::summary();
+                                    app.traffic.invalidate();
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Some(trafficwin::Effect::Export) => {
+                    let Some((text, name)) = with_app(|app| app.traffic.export_csv()) else { return LRESULT(0) };
+                    if let Some(path) = trafficwin::save_dialog(hwnd, &name) {
+                        // with a BOM so a spreadsheet reads the adapter names as UTF-8
+                        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+                        bytes.extend_from_slice(text.as_bytes());
+                        if let Err(e) = std::fs::write(&path, bytes) {
+                            log!("traffic: export to {} failed: {e}", path.display());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let _ = ReleaseCapture();
+            with_app(|app| app.traffic.release());
+            LRESULT(0)
+        }
+        WM_CAPTURECHANGED => {
+            with_app(|app| app.traffic.release());
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            with_app(|app| app.traffic.wheel(delta));
+            LRESULT(0)
+        }
+        WM_SETCURSOR => {
+            let mut pt = POINT::default();
+            let _ = GetCursorPos(&mut pt);
+            let _ = ScreenToClient(hwnd, &mut pt);
+            if with_app(|app| app.traffic.over_control(pt.x, pt.y)).unwrap_or(false) {
+                if let Ok(c) = LoadCursorW(None, IDC_HAND) {
+                    SetCursor(c);
+                }
+                return LRESULT(1);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_GETMINMAXINFO => {
+            let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
+            let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
+            mmi.ptMinTrackSize = POINT { x: 760 * s / 96, y: 480 * s / 96 };
+            LRESULT(0)
+        }
+        WM_DPICHANGED => {
+            let r = &*(lparam.0 as *const RECT);
+            let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            with_app(|app| app.traffic.invalidate());
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            with_app(|app| app.traffic.hide());
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
 fn open_taskmgr() {
     let verb = wide("open");
     let file = wide("taskmgr.exe");
@@ -2334,6 +2559,22 @@ impl App {
     /// A click on a toggling row in the popup: flip the item in the config, save, re-render.
     fn popup_action(&mut self, action: popup::Action) {
         match &action {
+            popup::Action::OpenTraffic => {
+                self.open_traffic();
+                return;
+            }
+            popup::Action::FetchExternalIp => {
+                // the first click turns the option on (saved); later ones try again
+                if !self.cfg.external_ip {
+                    self.cfg.external_ip = true;
+                    self.cfg.save();
+                    self.settings.invalidate();
+                }
+                extip::invalidate();
+                extip::clear_failed();
+                self.render_popup(false);
+                return;
+            }
             popup::Action::Copy(text) => {
                 if util::set_clipboard(text) {
                     self.popup.flash_copied(text);

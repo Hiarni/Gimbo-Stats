@@ -2,8 +2,8 @@
 
 use crate::util::{pcwstr, wide};
 use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::Storage::FileSystem::{CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
-use windows::Win32::System::Ioctl::{IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER};
+use windows::Win32::Storage::FileSystem::{CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, OPEN_EXISTING};
+use windows::Win32::System::Ioctl::{DISK_EXTENT, IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER, VOLUME_DISK_EXTENTS};
 use windows::Win32::System::IO::DeviceIoControl;
 
 const DRIVE_REMOVABLE: u32 = 2;
@@ -65,6 +65,62 @@ fn virtual_drive(letter: char) -> bool {
         let _ = CloseHandle(h);
         ok && n.DeviceType != FILE_DEVICE_DISK
     }
+}
+
+/// The physical disks (PhysicalDriveN) a volume lies on: one for a plain volume, several for a
+/// spanned or striped one; empty for network and cloud drives. Asks the volume's metadata only;
+/// the disks are not read.
+fn disk_numbers(letter: char) -> Vec<u32> {
+    let path = wide(&format!("\\\\.\\{letter}:"));
+    unsafe {
+        let Ok(h) = CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None) else { return Vec::new() };
+        // room for 16 extents (the struct carries one)
+        let mut buf = vec![0u8; std::mem::size_of::<VOLUME_DISK_EXTENTS>() + 15 * std::mem::size_of::<DISK_EXTENT>()];
+        let mut got = 0u32;
+        let ok = DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, None, 0, Some(buf.as_mut_ptr() as *mut _), buf.len() as u32, Some(&mut got), None).is_ok();
+        let mut out = Vec::new();
+        if ok {
+            let ext = &*(buf.as_ptr() as *const VOLUME_DISK_EXTENTS);
+            let n = (ext.NumberOfDiskExtents as usize).min(16);
+            let first = ext.Extents.as_ptr();
+            for i in 0..n {
+                let d = (*first.add(i)).DiskNumber;
+                if !out.contains(&d) {
+                    out.push(d);
+                }
+            }
+        } else {
+            // fall back to the device number (some removable media)
+            let mut n = STORAGE_DEVICE_NUMBER::default();
+            if DeviceIoControl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, None, 0, Some(&mut n as *mut _ as *mut _), std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32, Some(&mut got), None).is_ok() && n.DeviceType == FILE_DEVICE_DISK {
+                out.push(n.DeviceNumber);
+            }
+        }
+        let _ = CloseHandle(h);
+        out
+    }
+}
+
+/// ("C:", disk number) of every fixed or removable drive letter (floppies left alone); a volume
+/// over several disks appears once per disk.
+pub fn letters_by_disk() -> Vec<(String, u32)> {
+    let mask = unsafe { GetLogicalDrives() };
+    let mut out = Vec::new();
+    for i in 0..26 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let letter = (b'A' + i as u8) as char;
+        let root = wide(&format!("{letter}:\\"));
+        let kind = unsafe { GetDriveTypeW(pcwstr(&root)) };
+        if kind != DRIVE_FIXED && !(kind == DRIVE_REMOVABLE && !is_floppy(letter)) {
+            continue;
+        }
+        for n in disk_numbers(letter) {
+            out.push((format!("{letter}:"), n));
+        }
+    }
+    out
 }
 
 /// The local fixed drive with the least free space, for the disk-space alert. Removable and

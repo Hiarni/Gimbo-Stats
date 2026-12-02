@@ -229,6 +229,12 @@ pub fn format_bytes(b: u64) -> String {
     }
 }
 
+/// When this instance started (the first call; main calls it right at the start).
+pub fn app_started() -> std::time::Instant {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(std::time::Instant::now)
+}
+
 /// "2 h 05 min" / "2 sa 05 dk", "45 min" / "45 dk".
 pub fn format_duration(secs: u32) -> String {
     let h = secs / 3600;

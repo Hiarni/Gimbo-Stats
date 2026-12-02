@@ -23,6 +23,8 @@ pub struct PhysicalDisk {
     pub temp_c: Option<f32>,
     /// true SSD, false spinning disk, None unknown
     pub ssd: Option<bool>,
+    /// drive letters of the volumes on this disk ("C:", "D:"), refreshed while the popup is open
+    pub letters: Vec<String>,
 }
 
 fn bus_name(bus: u32) -> &'static str {
@@ -121,6 +123,7 @@ fn query(index: u32) -> Option<PhysicalDisk> {
                     enabled: true,
                     temp_c: None,
                     ssd: None,
+                    letters: Vec::new(),
                 })
             }
         }
@@ -148,7 +151,17 @@ pub fn with_disabled(mut disks: Vec<PhysicalDisk>, disabled: &[String]) -> Vec<P
 pub fn enumerate() -> Vec<PhysicalDisk> {
     let mut disks: Vec<PhysicalDisk> = (0..32u32).filter_map(query).collect();
     set_keys(&mut disks);
+    set_letters(&mut disks);
     disks
+}
+
+/// Put the drive letters on the disks their volumes live on (a volume spanning several disks
+/// answers no single disk and is left out).
+pub fn set_letters(disks: &mut [PhysicalDisk]) {
+    let map = super::drives::letters_by_disk();
+    for d in disks.iter_mut() {
+        d.letters = map.iter().filter(|(_, n)| *n == d.index).map(|(l, _)| l.clone()).collect();
+    }
 }
 
 /// Two identical drives (a mirrored pair) must not switch on and off together.

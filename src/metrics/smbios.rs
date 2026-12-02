@@ -199,13 +199,37 @@ pub fn summary(modules: &[MemModule]) -> Option<String> {
     }
     let same = modules.iter().all(|m| m.size == first.size);
     let sizes = if same {
-        format!("{} \u{00D7} {}", modules.len(), crate::util::format_bytes(first.size))
+        format!("{} \u{00D7} {}", modules.len(), module_size(first.size))
     } else {
-        modules.iter().map(|m| crate::util::format_bytes(m.size)).collect::<Vec<_>>().join(" + ")
+        modules.iter().map(|m| module_size(m.size)).collect::<Vec<_>>().join(" + ")
     };
     if !s.is_empty() {
         s.push_str(", ");
     }
     s.push_str(&sizes);
     Some(s)
+}
+
+/// Size of a module: whole gigabytes as "32 GB" (not "32.0 GB").
+pub fn module_size(b: u64) -> String {
+    if b > 0 && b % (1 << 30) == 0 {
+        format!("{} GB", b >> 30)
+    } else {
+        crate::util::format_bytes(b)
+    }
+}
+
+/// "Kanal A" from a bank label such as "P0 CHANNEL A" / "BANK 0" (None when there is no channel).
+pub fn channel(bank: &str) -> Option<String> {
+    let up = bank.to_ascii_uppercase();
+    let i = up.find("CHANNEL")?;
+    let rest = bank[i + "CHANNEL".len()..].trim();
+    let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    (!id.is_empty()).then(|| crate::i18n::tf("popup.channel", &[("c", &id)]))
+}
+
+/// Filler text firmware puts into empty SMBIOS strings.
+pub fn placeholder(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    l.is_empty() || l == "unknown" || l == "not specified" || l == "undefined" || l == "none" || l.starts_with("0000") || l.contains("manufacturer") || l == "n/a"
 }

@@ -808,6 +808,9 @@ fn page_privacy(ui: &mut Ui, cfg: &Config) {
         let v = h.to_string();
         cfg_fx(move |c| c.ping_host = v.clone())
     }).collect());
+    let r = ui.row(&t("settings.external_ip"), &t("settings.external_ip_desc"));
+    let on = cfg.external_ip;
+    ui.toggle(r, on, cfg_fx(move |c| c.external_ip = !on));
     ui.section(&t("settings.files"));
     let dir = crate::util::config_dir();
     ui.button(None, &t("settings.open_folder"), Effect::Open(dir.display().to_string()));

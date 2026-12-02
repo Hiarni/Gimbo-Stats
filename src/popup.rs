@@ -53,6 +53,10 @@ pub enum Action {
     ToggleNetSeries(bool),
     /// put the text on the clipboard (IP, MAC)
     Copy(String),
+    /// open the traffic statistics window
+    OpenTraffic,
+    /// turn on the external IP (first click on "Abrufen") and fetch it
+    FetchExternalIp,
 }
 
 /// A clickable row rectangle, in content coords.
@@ -124,11 +128,6 @@ pub struct Popup {
     anchor: RECT,
     tray: RECT,
     light: bool,
-    /// height fixed while the popup stays open, so content changes do not make it jump
-    locked_h: i32,
-    /// what the fixed height was computed for: row counts that change the layout (an adapter
-    /// or a drive came or went); a change lets the height be recomputed
-    shape: Option<(Kind, usize, usize, usize)>,
     /// how the window background is drawn: DWM acrylic or the self-drawn layered card
     /// the best background this Windows offers (Layered when DWM refused)
     native: crate::backdrop::Mode,
@@ -236,8 +235,6 @@ impl Popup {
             anchor: RECT::default(),
             tray: RECT::default(),
             light: false,
-            locked_h: 0,
-            shape: None,
         })
     }
 
@@ -268,7 +265,6 @@ impl Popup {
         self.anchor = anchor;
         self.tray = tray;
         self.visible = true;
-        self.locked_h = 0;
         self.hover = None;
         self.pie = None;
         self.tips.clear();
@@ -508,11 +504,6 @@ impl Popup {
             }
         }
 
-        let shape = Some((kind, m.net_ifaces.len(), m.disks.len(), m.drives.len()));
-        if shape != self.shape {
-            self.shape = shape;
-            self.locked_h = 0;
-        }
         // the monitor of the clicked widget (the hidden popup may still sit on another one) and
         // the room it leaves beside the taskbar: the card never grows past the screen edge
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -536,7 +527,7 @@ impl Popup {
         self.content.resize(w - pad * 2, (max_h - pad * 2).max(t.s(40.0)));
         self.content.clear();
         let copied = self.copy_progress();
-        let mut ui = Ui { c: &mut self.content, t, w: w - pad * 2, y: 0, hover: self.hover, pie: None, tips: Vec::new(), hits: Vec::new(), icons: &mut self.icons, indent: 0, locks: &mut self.locks, frozen: &mut self.frozen, mouse: self.mouse, copied };
+        let mut ui = Ui { c: &mut self.content, t, w: w - pad * 2, full_w: w - pad * 2, x0: 0, group_top: None, groups: Vec::new(), y: 0, hover: self.hover, pie: None, tips: Vec::new(), hits: Vec::new(), icons: &mut self.icons, indent: 0, locks: &mut self.locks, frozen: &mut self.frozen, mouse: self.mouse, copied };
         match kind {
             Kind::Cpu => draw_cpu(&mut ui, m),
             Kind::Mem => draw_mem(&mut ui, m),
@@ -546,8 +537,9 @@ impl Popup {
             Kind::Battery => draw_battery(&mut ui, m),
             Kind::Sensors => draw_sensors(&mut ui, m),
         }
-        // layout cursor, not painted pixels: reserved (empty) rows count too
+        // layout cursor: the height follows the content
         let end_y = ui.y;
+        let groups = std::mem::take(&mut ui.groups);
         // pie geometry from content coords to window coords
         self.pie = ui.pie.take().map(|mut p| {
             p.cx += (sh + pad) as f32;
@@ -561,10 +553,10 @@ impl Popup {
             self.tip = None;
         }
         self.draw_tooltip(t, light, w - pad * 2);
-        let content_h = end_y.max(self.content.used_height()).max(t.s(40.0));
-        // never shrink while open; grow only if content really needs more room
-        let h = (content_h + pad * 2).max(self.locked_h).min(max_h);
-        self.locked_h = h;
+        // the height follows the content (no reserved rows): the card grows and shrinks with it,
+        // anchored at the taskbar side
+        let content_h = end_y.max(t.s(40.0));
+        let h = (content_h + pad * 2).min(max_h);
 
         // pass 2: background + content
         self.canvas.resize(w + sh * 2, h + sh * 2);
@@ -583,6 +575,14 @@ impl Popup {
             self.canvas.fill_shadow(sh, sh, w, h, r, blur as f32, sh_dy, shadow);
             self.canvas.fill_round_rect(sh, sh, w, h, r, bg);
             self.canvas.stroke_round_rect_r(sh, sh, w, h, r, t.dim.alpha(0.35));
+        }
+        // the subtly tinted groups behind the content
+        let gr = t.s(6.0) as f32;
+        let tint = if light { Color::rgba(0, 0, 0, 10) } else { Color::rgba(0xFF, 0xFF, 0xFF, 13) };
+        for (gx, gy, gw, gh) in groups {
+            if gy + gh > 0 && gy < h - pad * 2 {
+                self.canvas.fill_round_rect(sh + pad + gx, sh + pad + gy, gw, gh.min(h - pad * 2 - gy), gr, tint);
+            }
         }
         self.canvas.blit(&self.content, sh + pad, sh + pad);
         // Export only our rendered pixels; no desktop or other windows are captured.
@@ -676,7 +676,16 @@ impl Popup {
 struct Ui<'a> {
     c: &'a mut Canvas,
     t: &'a Theme,
+    /// width of the current column: the content, or the inside of a group
     w: i32,
+    /// the whole content width
+    full_w: i32,
+    /// left edge of the current column (inset inside a group)
+    x0: i32,
+    /// top of the open group
+    group_top: Option<i32>,
+    /// the groups drawn so far (x, y, w, h), filled behind the content
+    groups: Vec<(i32, i32, i32, i32)>,
     y: i32,
     hover: Option<usize>,
     pie: Option<PieGeom>,
@@ -712,6 +721,30 @@ impl Ui<'_> {
         self.y += self.t.s(dip);
     }
 
+    /// Start a subtly tinted group: the rows until `group_end` sit inset on a rounded field.
+    fn group_begin(&mut self) {
+        self.group_end();
+        self.group_top = Some(self.y);
+        self.x0 = self.t.s(8.0);
+        self.w = self.full_w - self.x0 * 2;
+        self.y += self.t.s(6.0);
+    }
+
+    fn group_end(&mut self) {
+        let Some(top) = self.group_top.take() else { return };
+        // rows leave 3 DIP below them; the group closes with the same air as on top
+        self.y += self.t.s(6.0) - self.t.s(3.0);
+        self.groups.push((0, top, self.full_w, self.y - top));
+        self.x0 = 0;
+        self.w = self.full_w;
+        self.y += self.t.s(2.0);
+    }
+
+    /// Right edge of the current column.
+    fn right(&self) -> i32 {
+        self.x0 + self.w
+    }
+
     fn title(&mut self, title: &str, subtitle: &str) {
         self.title_r(title, subtitle, "");
     }
@@ -719,27 +752,35 @@ impl Ui<'_> {
     /// Title with a subtitle line that also carries a short right-aligned text.
     fn title_r(&mut self, title: &str, subtitle: &str, right: &str) {
         let f = self.font(15.0, FW_SEMIBOLD);
-        let (_, h) = self.c.draw_text(title, 0, self.y, f, self.t.text);
+        let (_, h) = self.c.draw_text(title, self.x0, self.y, f, self.t.text);
         self.y += h;
         if !subtitle.is_empty() || !right.is_empty() {
             let f = self.font(9.5, FW_NORMAL);
             let mut max_w = self.w;
             if !right.is_empty() {
                 let (rw, _) = self.c.measure_text(right, f);
-                self.c.draw_text(right, self.w - rw, self.y, f, self.t.dim);
+                self.c.draw_text(right, self.right() - rw, self.y, f, self.t.dim);
                 max_w -= rw + self.t.s(8.0);
             }
-            let (_, h) = self.clipped(subtitle, 0, self.y, max_w, f, self.t.dim);
+            let (_, h) = self.clipped(subtitle, self.x0, self.y, max_w, f, self.t.dim);
             self.y += h;
         }
         self.space(10.0);
     }
 
+    /// Section heading (closes an open group).
     fn section(&mut self, name: &str) {
+        self.group_end();
         self.space(8.0);
         let f = self.font(9.5, FW_SEMIBOLD);
-        let (_, h) = self.c.draw_text(&name.to_uppercase(), 0, self.y, f, self.t.dim);
+        let (_, h) = self.c.draw_text(&name.to_uppercase(), self.x0, self.y, f, self.t.dim);
         self.y += h + self.t.s(4.0);
+    }
+
+    /// Section heading with a tinted group for the rows after it.
+    fn group(&mut self, name: &str) {
+        self.section(name);
+        self.group_begin();
     }
 
     fn row(&mut self, label: &str, value: &str) {
@@ -758,8 +799,8 @@ impl Ui<'_> {
             // label-only row: take the height from the label, an empty string measures 0
             h = self.c.measure_text(label, f).1;
         }
-        self.clipped(label, self.indent, self.y, self.w - self.indent - vw - self.t.s(8.0), f, label_color);
-        self.c.draw_text(value, self.w - vw, self.y, f, color);
+        self.clipped(label, self.x0 + self.indent, self.y, self.w - self.indent - vw - self.t.s(8.0), f, label_color);
+        self.c.draw_text(value, self.right() - vw, self.y, f, color);
         self.y += h + self.t.s(3.0);
     }
 
@@ -772,7 +813,7 @@ impl Ui<'_> {
     fn tag_row(&mut self, label: &str, tag: Option<&str>, value: &str, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
-        let mut right = self.w - vw - self.t.s(8.0);
+        let mut right = self.right() - vw - self.t.s(8.0);
         if let Some(tag) = tag {
             let ft = self.font(9.0, FW_NORMAL);
             let (tw, th) = self.c.measure_text(tag, ft);
@@ -780,8 +821,9 @@ impl Ui<'_> {
             self.c.draw_text(tag, right, self.y + (h - th) / 2, ft, self.t.dim.alpha(0.8));
             right -= self.t.s(6.0);
         }
-        self.clipped(label, self.indent, self.y, right - self.indent, f, self.t.dim);
-        self.c.draw_text(value, self.w - vw, self.y, f, color);
+        let lx = self.x0 + self.indent;
+        self.clipped(label, lx, self.y, right - lx, f, self.t.dim);
+        self.c.draw_text(value, self.right() - vw, self.y, f, color);
         self.y += h + self.t.s(3.0);
     }
 
@@ -791,7 +833,7 @@ impl Ui<'_> {
         let f = self.font(11.0, FW_NORMAL);
         let h = self.c.measure_text("X", f).1;
         // flush left, right under the interface name
-        let mut x = 0;
+        let mut x = self.x0;
         let ft = self.font(9.5, FW_NORMAL);
         for (i, (text, copy)) in segs.iter().enumerate() {
             if i > 0 {
@@ -810,14 +852,14 @@ impl Ui<'_> {
                 self.c.fill_round_rect(x - pad, self.y, tw + pad * 2, h, pad as f32, self.t.accent.alpha(0.4 * (1.0 - p)));
                 col = self.t.text;
             }
-            let (w, _) = self.c.draw_text_clipped(text, x, self.y, (self.w - x).max(1), f, col);
+            let (w, _) = self.c.draw_text_clipped(text, x, self.y, (self.right() - x).max(1), f, col);
             if let Some(c) = copy {
                 self.hits.push(Hit { x, y: self.y, w, h, action: Action::Copy(c.clone()) });
                 let tip = if flash.is_some() { t("popup.copied") } else { t("popup.copy") };
                 self.tips.push(Tip { x, y: self.y, w, h, font: ft, text: tip });
             }
             x += w;
-            if x >= self.w {
+            if x >= self.right() {
                 break;
             }
         }
@@ -826,7 +868,7 @@ impl Ui<'_> {
 
     /// Make the rows drawn since `from_y` react to a click.
     fn clickable(&mut self, from_y: i32, action: Action) {
-        self.hits.push(Hit { x: 0, y: from_y, w: self.w, h: self.y - from_y, action });
+        self.hits.push(Hit { x: self.x0, y: from_y, w: self.w, h: self.y - from_y, action });
     }
 
     /// Text colour for a row that can be switched off: full when on, faded when off.
@@ -844,30 +886,31 @@ impl Ui<'_> {
         let (vw, h) = self.c.measure_text(value, f);
         let label_w = self.t.s(110.0);
         let value_w = self.t.s(64.0).max(vw);
-        let bar_x = label_w + self.t.s(6.0);
-        let bar_w = self.w - bar_x - value_w - self.t.s(8.0);
+        let bar_x = self.x0 + label_w + self.t.s(6.0);
+        let bar_w = self.right() - bar_x - value_w - self.t.s(8.0);
         let bar_h = self.t.s(6.0);
         let by = self.y + (h - bar_h) / 2;
-        self.clipped(label, self.indent, self.y, label_w - self.indent, f, self.t.text);
+        self.clipped(label, self.x0 + self.indent, self.y, label_w - self.indent, f, self.t.text);
         self.c.fill_round_rect(bar_x, by, bar_w, bar_h, bar_h as f32 / 2.0, self.t.dim.alpha(0.18));
         let fw = (bar_w as f32 * frac.clamp(0.0, 1.0)).round() as i32;
         if fw > 0 {
             self.c.fill_round_rect(bar_x, by, fw.max(bar_h), bar_h, bar_h as f32 / 2.0, color);
         }
-        self.c.draw_text(value, self.w - vw, self.y, f, self.t.dim);
+        self.c.draw_text(value, self.right() - vw, self.y, f, self.t.dim);
         self.y += h + self.t.s(4.0);
     }
 
     fn chart_box(&mut self, h_dip: f32) -> (i32, i32, i32, i32) {
         let h = self.t.s(h_dip);
         let r = self.t.s(4.0) as f32;
-        self.c.fill_round_rect(0, self.y, self.w, h, r, self.t.dim.alpha(0.08));
-        self.c.stroke_round_rect_r(0, self.y, self.w, h, r, self.t.dim.alpha(0.25));
+        let x = self.x0;
+        self.c.fill_round_rect(x, self.y, self.w, h, r, self.t.dim.alpha(0.08));
+        self.c.stroke_round_rect_r(x, self.y, self.w, h, r, self.t.dim.alpha(0.25));
         for q in [0.25f32, 0.5, 0.75] {
             let gy = self.y + (h as f32 * q).round() as i32;
-            self.c.fill_rect(1, gy, self.w - 2, 1, self.t.dim.alpha(0.12));
+            self.c.fill_rect(x + 1, gy, self.w - 2, 1, self.t.dim.alpha(0.12));
         }
-        let rect = (1, self.y + 1, self.w - 2, h - 2);
+        let rect = (x + 1, self.y + 1, self.w - 2, h - 2);
         self.y += h + self.t.s(6.0);
         rect
     }
@@ -893,7 +936,7 @@ impl Ui<'_> {
 
     fn legend(&mut self, items: &[(&str, Color)]) {
         let f = self.font(9.5, FW_NORMAL);
-        let mut x = 0;
+        let mut x = self.x0;
         let mut h = 0;
         for (label, col) in items {
             let r = self.t.s(3.0) as f32;
@@ -981,7 +1024,7 @@ impl Ui<'_> {
         }
         let d = self.t.s(84.0);
         let r = d as f32 / 2.0;
-        let cx = r + self.t.s(2.0) as f32;
+        let cx = self.x0 as f32 + r + self.t.s(2.0) as f32;
         let cy = self.y as f32 + r + self.t.s(2.0) as f32;
         let tau = std::f32::consts::PI * 2.0;
         let mut a = 0.0f32;
@@ -1009,7 +1052,7 @@ impl Ui<'_> {
         }
         // legend
         let lf = self.font(10.0, FW_NORMAL);
-        let lx = d + self.t.s(16.0);
+        let lx = self.x0 + d + self.t.s(16.0);
         let mut ly = self.y + self.t.s(2.0);
         let sw = self.t.s(8.0);
         for (i, (label, v, col)) in slices.iter().enumerate() {
@@ -1019,15 +1062,15 @@ impl Ui<'_> {
             let value = format!("{} ({pct}%)", format_bytes(*v));
             let (vw, _) = self.c.measure_text(&value, lf);
             let colour = if self.hover == Some(i) { self.t.text } else { self.t.dim };
-            self.clipped(label, lx + sw + self.t.s(6.0), ly, self.w - lx - sw - self.t.s(6.0) - vw - self.t.s(6.0), lf, colour);
-            self.c.draw_text(&value, self.w - vw, ly, lf, self.t.text);
+            self.clipped(label, lx + sw + self.t.s(6.0), ly, self.right() - lx - sw - self.t.s(6.0) - vw - self.t.s(6.0), lf, colour);
+            self.c.draw_text(&value, self.right() - vw, ly, lf, self.t.text);
             ly += th + self.t.s(4.0);
         }
         self.y = (self.y + d + self.t.s(6.0)).max(ly + self.t.s(2.0));
         self.pie = Some(geom);
     }
 
-    /// Process list; always takes the room of `n` rows so the popup height stays stable. Local
+    /// Process list of up to `n` rows (only the rows there are: the popup height follows). Local
     /// lists get the executable's icon in front of the name; a click pins the row and turns the
     /// icon into a kill button (remote machines only send names).
     fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
@@ -1044,7 +1087,9 @@ impl Ui<'_> {
         self.locks.retain(|l| l.row < n);
         // while the mouse is over the list its rows stay where they are (values still update)
         let list_top = self.y - gap / 2;
-        let over_list = local && self.mouse.is_some_and(|(mx, my)| mx >= 0 && mx < self.w && my >= list_top && my < list_top + row_h * n as i32);
+        let (x0, right) = (self.x0, self.right());
+        let rows_shown = (list.len() + self.locks.len()).min(n).max(1) as i32;
+        let over_list = local && self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= list_top && my < list_top + row_h * rows_shown);
         let shown: Vec<crate::metrics::processes::ProcInfo> = if over_list {
             let mut shown = self.frozen.clone().unwrap_or_else(|| list.to_vec());
             for p in shown.iter_mut() {
@@ -1067,8 +1112,8 @@ impl Ui<'_> {
         if list.is_empty() && self.locks.is_empty() {
             let f = self.font(10.5, FW_NORMAL);
             let text = if mode == ProcMode::Io { t("popup.nothing_io") } else { t("popup.collecting") };
-            self.c.draw_text(&text, 0, self.y, f, self.t.dim);
-            self.y += row_h * n as i32 - (gap - self.t.s(3.0));
+            let (_, th) = self.c.draw_text(&text, x0, self.y, f, self.t.dim);
+            self.y += th + self.t.s(3.0);
             return;
         }
         let mut rest = list.iter().filter(|p| !pinned.contains(&p.pid));
@@ -1084,36 +1129,40 @@ impl Ui<'_> {
                 }
                 None => match rest.next() {
                     Some(p) => p.clone(),
-                    None => {
+                    // a pinned row further down still gets its place
+                    None if self.locks.iter().any(|l| l.row > row) => {
                         self.y += row_h;
                         continue;
                     }
+                    None => break,
                 },
             };
             let top = self.y - gap / 2;
             let locked = lock.is_some();
-            let hovered = local && self.mouse.is_some_and(|(mx, my)| mx >= 0 && mx < self.w && my >= top && my < top + row_h);
+            let hovered = local && self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= top && my < top + row_h);
             if locked || hovered {
                 let bg = self.t.text.alpha(if locked { 0.10 } else { 0.05 });
-                self.c.fill_round_rect(0, top, self.w, row_h, self.t.s(3.0) as f32, bg);
+                // a little wider than the column inside a group, so the highlight has air
+                let ex = if self.group_top.is_some() { self.t.s(4.0) } else { 0 };
+                self.c.fill_round_rect(x0 - ex, top, self.w + ex * 2, row_h, self.t.s(3.0) as f32, bg);
             }
             if icon > 0 {
                 let iy = self.y + (text_h - icon) / 2;
                 let box_w = inset * 2 + icon;
                 if locked && self.icons.can_kill(p.pid) {
                     // kill button in place of the icon
-                    let over = self.mouse.is_some_and(|(mx, my)| mx >= 0 && mx < box_w && my >= iy && my < iy + icon);
+                    let over = self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < x0 + box_w && my >= iy && my < iy + icon);
                     let col = if over { Color::rgb(0xE5, 0x48, 0x48) } else { self.t.text.alpha(0.75) };
-                    let (cx, cy) = ((inset + icon / 2) as f32, (iy + icon / 2) as f32);
+                    let (cx, cy) = ((x0 + inset + icon / 2) as f32, (iy + icon / 2) as f32);
                     let r = icon as f32 * 0.24;
                     let lw = (self.t.scale * 1.5).max(1.0);
                     self.c.draw_line(cx - r, cy - r, cx + r, cy + r, lw, col);
                     self.c.draw_line(cx - r, cy + r, cx + r, cy - r, lw, col);
                     let f = self.font(9.5, FW_NORMAL);
-                    self.tips.push(Tip { x: 0, y: iy, w: box_w, h: icon, font: f, text: t("popup.kill_process") });
-                    self.hits.push(Hit { x: 0, y: iy, w: box_w, h: icon, action: Action::KillProc(p.pid) });
+                    self.tips.push(Tip { x: x0, y: iy, w: box_w, h: icon, font: f, text: t("popup.kill_process") });
+                    self.hits.push(Hit { x: x0, y: iy, w: box_w, h: icon, action: Action::KillProc(p.pid) });
                 } else if let Some(img) = self.icons.get(p.pid, icon) {
-                    self.c.draw_image(&img.px, img.w, img.h, inset, iy, icon, icon);
+                    self.c.draw_image(&img.px, img.w, img.h, x0 + inset, iy, icon, icon);
                 }
                 self.indent = box_w + self.t.s(4.0);
             }
@@ -1129,7 +1178,7 @@ impl Ui<'_> {
             self.y = top + gap / 2 + row_h;
             self.indent = 0;
             if local {
-                self.hits.push(Hit { x: 0, y: top, w: self.w, h: row_h, action: Action::LockProc(row, p) });
+                self.hits.push(Hit { x: x0, y: top, w: self.w, h: row_h, action: Action::LockProc(row, p) });
             }
         }
         // the extra air between icon rows is not wanted below the last one
@@ -1194,67 +1243,279 @@ fn with_clock(value: String, mhz: Option<u32>) -> String {
     }
 }
 
-fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
-    let mut line = m.cpu_name.clone();
-    if let Some(c) = m.cpu_temp {
-        if !line.is_empty() {
-            line.push_str(" · ");
+/// One row of a small table: a label and right-aligned cells (text, colour, semibold).
+struct TableRow {
+    label: String,
+    label_color: Option<Color>,
+    cells: Vec<(String, Color, bool)>,
+}
+
+impl Ui<'_> {
+    /// Table with a dim header line and right-aligned columns sized to their widest cell.
+    fn table(&mut self, heads: &[String], rows: &[TableRow]) {
+        if rows.is_empty() {
+            return;
         }
-        line.push_str(&format!("{c:.0} \u{00B0}C"));
+        let f = self.font(11.0, FW_NORMAL);
+        let fb = self.font(11.0, FW_SEMIBOLD);
+        let fh = self.font(9.0, FW_NORMAL);
+        let n = heads.len();
+        let mut widths = vec![0i32; n];
+        for (c, h) in heads.iter().enumerate() {
+            widths[c] = self.c.measure_text(h, fh).0;
+        }
+        for r in rows {
+            for (c, (text, _, bold)) in r.cells.iter().enumerate().take(n) {
+                widths[c] = widths[c].max(self.c.measure_text(text, if *bold { fb } else { f }).0);
+            }
+        }
+        let gap = self.t.s(9.0);
+        let mut rights = vec![0i32; n];
+        let mut x = self.right();
+        for c in (0..n).rev() {
+            rights[c] = x;
+            x -= widths[c] + gap;
+        }
+        let label_w = (x - self.x0).max(self.t.s(20.0));
+        let hh = self.c.measure_text("X", fh).1;
+        for (c, h) in heads.iter().enumerate() {
+            let w = self.c.measure_text(h, fh).0;
+            self.c.draw_text(h, rights[c] - w, self.y, fh, self.t.dim.alpha(0.85));
+        }
+        self.y += hh + self.t.s(3.0);
+        for r in rows {
+            let h = self.c.measure_text("X", f).1;
+            let lc = r.label_color.unwrap_or(self.t.dim);
+            self.clipped(&r.label, self.x0, self.y, label_w, f, lc);
+            for (c, (text, col, bold)) in r.cells.iter().enumerate().take(n) {
+                let font = if *bold { fb } else { f };
+                let w = self.c.measure_text(text, font).0;
+                self.c.draw_text(text, rights[c] - w, self.y, font, *col);
+            }
+            self.y += h + self.t.s(3.0);
+        }
     }
-    ui.title(&t("popup.cpu"), &line);
+
+    /// Small dim note line (wrapped to the column).
+    fn note(&mut self, text: &str) {
+        let f = self.font(9.0, FW_NORMAL);
+        let mut line = String::new();
+        let mut lines = Vec::new();
+        for word in text.split(' ') {
+            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if line.is_empty() || self.c.measure_text(&cand, f).0 <= self.w {
+                line = cand;
+            } else {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            }
+        }
+        lines.push(line);
+        self.y += self.t.s(1.0);
+        for l in lines {
+            let (_, h) = self.c.draw_text(&l, self.x0, self.y, f, self.t.dim.alpha(0.85));
+            self.y += h + self.t.s(1.0);
+        }
+        self.y += self.t.s(2.0);
+    }
+
+    /// Label and a value that goes to the clipboard on a click (dotted underline, flashes).
+    fn copy_row(&mut self, label: &str, value: &str) {
+        let f = self.font(11.0, FW_NORMAL);
+        let (vw, h) = self.c.measure_text(value, f);
+        let vx = self.right() - vw;
+        let flash = match &self.copied {
+            Some((ct, p)) if ct == value => Some(*p),
+            _ => None,
+        };
+        if let Some(p) = flash {
+            let pad = self.t.s(3.0);
+            self.c.fill_round_rect(vx - pad, self.y, vw + pad * 2, h, pad as f32, self.t.accent.alpha(0.4 * (1.0 - p)));
+        }
+        self.clipped(label, self.x0, self.y, vx - self.x0 - self.t.s(8.0), f, self.t.dim);
+        self.c.draw_text(value, vx, self.y, f, self.t.text);
+        // dotted underline: it can be clicked
+        let uy = self.y + h - self.t.s(1.0).max(1);
+        let step = self.t.s(3.0).max(2);
+        let mut x = vx;
+        while x < vx + vw {
+            self.c.fill_rect(x, uy, self.t.s(1.0).max(1), 1, self.t.dim.alpha(0.7));
+            x += step;
+        }
+        let ft = self.font(9.5, FW_NORMAL);
+        let tip = if flash.is_some() { t("popup.copied") } else { t("popup.copy") };
+        self.hits.push(Hit { x: vx, y: self.y, w: vw, h, action: Action::Copy(value.to_string()) });
+        self.tips.push(Tip { x: vx, y: self.y, w: vw, h, font: ft, text: tip });
+        self.y += h + self.t.s(3.0);
+    }
+
+    /// Label and a small pill button on the right.
+    fn pill_row(&mut self, label: &str, button: &str, action: Action) {
+        let f = self.font(11.0, FW_NORMAL);
+        let fp = self.font(9.5, FW_SEMIBOLD);
+        let h = self.c.measure_text("X", f).1;
+        let (bw, bh) = self.c.measure_text(button, fp);
+        let px = self.t.s(7.0);
+        let pw = bw + px * 2;
+        let ph = bh + self.t.s(2.0);
+        let x = self.right() - pw;
+        let y = self.y + (h - ph) / 2;
+        let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + pw && my >= y && my < y + ph);
+        self.c.fill_round_rect(x, y, pw, ph, ph as f32 / 2.0, self.t.accent.alpha(if hovered { 0.35 } else { 0.2 }));
+        self.c.draw_text(button, x + px, y + (ph - bh) / 2, fp, self.t.text);
+        self.clipped(label, self.x0, self.y, x - self.x0 - self.t.s(8.0), f, self.t.dim);
+        self.hits.push(Hit { x, y, w: pw, h: ph, action });
+        self.y += h + self.t.s(3.0);
+    }
+
+    /// A button over the whole column: tinted field, text on the left, a chevron on the right.
+    fn button(&mut self, text: &str, action: Action) {
+        self.group_end();
+        self.space(6.0);
+        let f = self.font(11.0, FW_NORMAL);
+        let th = self.c.measure_text("X", f).1;
+        let h = th + self.t.s(12.0);
+        let (x, y, w) = (self.x0, self.y, self.w);
+        let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + w && my >= y && my < y + h);
+        let r = self.t.s(6.0) as f32;
+        self.c.fill_round_rect(x, y, w, h, r, self.t.accent.alpha(if hovered { 0.32 } else { 0.2 }));
+        self.c.stroke_round_rect_r(x, y, w, h, r, self.t.accent.alpha(0.5));
+        let pad = self.t.s(10.0);
+        self.c.draw_text(text, x + pad, y + (h - th) / 2, f, self.t.text);
+        let chev = "\u{203A}";
+        let cw = self.c.measure_text(chev, f).0;
+        self.c.draw_text(chev, x + w - pad - cw, y + (h - th) / 2, f, self.t.text);
+        self.hits.push(Hit { x, y, w, h, action });
+        self.y += h + self.t.s(2.0);
+    }
+}
+
+/// A row of the sensors panel by key: `prefix` names the hardware, `ends` the value.
+fn sensor_row<'a>(groups: &'a [crate::metrics::sensorview::Group], prefix: &str, ends: &[&str]) -> Option<&'a crate::metrics::sensorview::Row> {
+    groups.iter().flat_map(|g| g.rows.iter()).find(|r| r.key.starts_with(prefix) && ends.iter().any(|e| r.key.ends_with(e)))
+}
+
+/// Number formats of the usage and temperature tables: the current value in full, the running
+/// figures short.
+fn deg_now(v: f32) -> String {
+    format!("{v:.0} \u{00B0}C")
+}
+fn deg(v: f32) -> String {
+    format!("{v:.0}\u{00B0}")
+}
+fn watt_now(v: f32) -> String {
+    format!("{} W", crate::util::format_decimal(v as f64, 1))
+}
+fn watt(v: f32) -> String {
+    format!("{v:.0} W")
+}
+fn volt_now(v: f32) -> String {
+    format!("{} V", crate::util::format_decimal(v as f64, 3))
+}
+fn volt(v: f32) -> String {
+    format!("{} V", crate::util::format_decimal(v as f64, 2))
+}
+
+/// The table "Usage and temperature": one line per sensor row found (label, how the current
+/// value and the running figures read, whether it is a temperature).
+fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)]) {
+    if rows.is_empty() {
+        // without administrator rights the helper reads no CPU power or voltage
+        let why = if m.helper_enabled && !(m.helper.elevated && m.helper.pawnio) { t("popup.needs_admin") } else { t("popup.not_available") };
+        ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
+        return;
+    }
+    let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
+    let dim = ui.t.dim;
+    let table: Vec<TableRow> = rows
+        .iter()
+        .filter_map(|(label, r, now, short)| {
+            let v = r.number()?;
+            let col = match r.value {
+                crate::metrics::sensorview::Value::Temp(v) => temp_color(ui.t, v),
+                _ => ui.t.text,
+            };
+            let (a, lo, hi) = match m.sensor_stats.get(&r.key) {
+                Some(s) => (short(s.avg()), short(s.min), short(s.max)),
+                None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
+            };
+            Some(TableRow { label: label.clone(), label_color: None, cells: vec![(now(v), col, true), (a, dim, false), (lo, dim, false), (hi, dim, false)] })
+        })
+        .collect();
+    ui.table(&heads, &table);
+    let secs = crate::util::app_started().elapsed().as_secs().min(u32::MAX as u64) as u32;
+    ui.note(&tf("popup.since_app_start", &[("time", &format_duration(secs))]));
+}
+
+fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
+    let mut right = String::new();
+    if !m.cpu_cores.is_empty() {
+        let cores = m.cpu_smt.iter().filter(|s| !**s).count().max(1);
+        let threads = m.cpu_cores.len();
+        right = if threads > cores {
+            tf("popup.cores_threads", &[("c", &cores.to_string()), ("t", &threads.to_string())])
+        } else {
+            tf("popup.cores_only", &[("c", &cores.to_string())])
+        };
+    }
+    ui.title_r(&t("popup.cpu"), &m.cpu_name, &right);
     let hist: Vec<f32> = m.cpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
+    ui.group_begin();
     ui.row_colored(&t("popup.load"), &pct(m.cpu_total), ui.t.usage(m.cpu_total, ui.t.text));
     ui.row(&t("popup.system"), &pct(m.cpu_system));
     ui.row(&t("popup.user"), &pct(m.cpu_user));
     ui.row(&t("popup.idle"), &pct((1.0 - m.cpu_total).max(0.0)));
-    match m.cpu_temp {
-        Some(tc) => ui.row_colored(&t("popup.temperature"), &format!("{tc:.0} \u{00B0}C"), temp_color(ui.t, tc)),
-        None => ui.row_lv(&t("popup.temperature"), &t("popup.not_available"), ui.t.dim, ui.t.dim),
-    }
     if m.cpu_sockets > 1 {
         ui.row(&t("popup.sockets"), &m.cpu_sockets.to_string());
     }
     let sockets = if m.cpu_sockets > 1 { tf("popup.sockets_suffix", &[("n", &m.cpu_sockets.to_string())]) } else { String::new() };
-    if m.cpu_hybrid() {
+    let cores_title = if m.cpu_hybrid() {
         // load and current clock per core class
         let (pn, en, pl, el) = m.cpu_pe();
         let top = m.cpu_classes.iter().cloned().max().unwrap_or(0);
         let low = m.cpu_classes.iter().cloned().min().unwrap_or(0);
         ui.row(&tf("popup.p_cores", &[("n", &pn.to_string())]), &with_clock(pct(pl), m.cpu_clock(Some(top))));
         ui.row(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock(Some(low))));
-        ui.section(&tf("popup.cores_pe", &[("p", &pn.to_string()), ("e", &en.to_string()), ("sockets", &sockets)]));
+        tf("popup.cores_pe", &[("p", &pn.to_string()), ("e", &en.to_string()), ("sockets", &sockets)])
     } else {
         if let Some(mhz) = m.cpu_clock(None) {
             ui.row(&t("popup.clock"), &clock_text(mhz));
         }
-        ui.section(&tf("popup.cores", &[("n", &m.cpu_cores.len().to_string()), ("sockets", &sockets)]));
+        tf("popup.cores", &[("n", &m.cpu_cores.len().to_string()), ("sockets", &sockets)])
+    };
+    // usage and temperature with the running figures since the start
+    let groups = crate::metrics::sensorview::build(m);
+    let mut rows: Vec<(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)> = Vec::new();
+    if let Some(r) = sensor_row(&groups, "cpu|", &["|power"]) {
+        rows.push((t("popup.consumption"), r, watt_now, watt));
     }
+    if let Some(r) = sensor_row(&groups, "cpu|", &["|temp"]) {
+        rows.push((t("popup.temperature"), r, deg_now, deg));
+    }
+    if let Some(r) = sensor_row(&groups, "cpu|", &["|voltage"]) {
+        rows.push((t("popup.voltage"), r, volt_now, volt));
+    }
+    ui.group(&t("popup.usage_temp"));
+    usage_table(ui, m, &rows);
+    ui.section(&cores_title);
     let breaks = m.cpu_breaks();
     ui.cores(&m.cpu_cores, &m.cpu_classes, &breaks, &m.cpu_smt, &m.cpu_ids);
-    ui.section(&t("popup.top_processes"));
+    ui.group(&t("popup.top_processes"));
     ui.processes(&m.top_cpu, ProcMode::Cpu, m.top_n, true);
-}
-
-/// Filler text firmware puts into empty SMBIOS strings.
-fn smbios_placeholder(s: &str) -> bool {
-    let l = s.to_ascii_lowercase();
-    l.is_empty() || l == "unknown" || l == "not specified" || l == "undefined" || l == "none" || l.starts_with("0000") || l.contains("manufacturer") || l == "n/a"
+    ui.group_end();
 }
 
 fn draw_mem(ui: &mut Ui, m: &MetricsData) {
     let total = tf("popup.total", &[("size", &format_bytes(m.mem.total))]);
-    let mut line = match &m.mem_summary {
+    let line = match &m.mem_summary {
         Some(s) => format!("{total} · {s}"),
         None => total,
     };
-    if let Some(n) = m.mem_channels {
-        line.push_str(&format!(" · {}", tf("popup.channels", &[("n", &n.to_string())])));
-    }
-    ui.title(&t("popup.memory"), &line);
+    let channels = m.mem_channels.map(|n| tf("popup.channels", &[("n", &n.to_string())])).unwrap_or_default();
+    ui.title_r(&t("popup.memory"), &line, &channels);
     let hist: Vec<f32> = m.mem_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
+    ui.group_begin();
     ui.row_colored(&t("popup.usage"), &pct(m.mem.pct), ui.t.usage(m.mem.pct, ui.t.text));
     ui.row(&t("popup.used"), &format_bytes(m.mem.used));
     ui.row(&t("popup.free"), &format_bytes(m.mem.total.saturating_sub(m.mem.used)));
@@ -1266,7 +1527,7 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
         let kernel = m.mem_kernel_paged + m.mem_kernel_nonpaged;
         let other = m.mem.used.saturating_sub(m.mem_processes).saturating_sub(kernel);
         let available = m.mem.total.saturating_sub(m.mem.used);
-        ui.section(&t("popup.where_it_goes"));
+        ui.group(&t("popup.where_it_goes"));
         ui.pie(&[
             (t("popup.processes_private"), m.mem_processes, ui.t.accent),
             (t("popup.kernel_pools"), kernel, Color::rgb(0xAF, 0x52, 0xDE)),
@@ -1275,58 +1536,72 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
         ]);
         ui.row(&t("popup.file_cache"), &format_bytes(m.mem_cache));
     }
-    if !m.mem_modules.is_empty() {
-        // installed modules from SMBIOS: slot, size, type and speed, then maker and part number
-        ui.section(&t("popup.memory_modules"));
-        for md in &m.mem_modules {
-            let slot = if md.slot.trim().is_empty() { md.bank.trim().to_string() } else { md.slot.trim().to_string() };
-            let mut desc = vec![format_bytes(md.size)];
-            if !md.mem_type.is_empty() {
-                desc.push(md.mem_type.to_string());
-            }
-            let speed = if md.configured_speed > 0 { md.configured_speed } else { md.speed };
-            if speed > 0 {
-                desc.push(format!("{speed} MT/s"));
-            }
-            ui.row(&slot, &desc.join(" \u{00B7} "));
-            let maker: Vec<&str> = [md.manufacturer.trim(), md.part.trim()].into_iter().filter(|s| !smbios_placeholder(s)).collect();
-            if !maker.is_empty() {
-                let dim = ui.t.dim;
-                ui.info_row(&[(maker.join(" "), None)], "", dim);
-            }
-        }
-    }
-    ui.section(&t("popup.top_processes"));
+    ui.group(&t("popup.top_processes"));
     ui.processes(&m.top_mem, ProcMode::Mem, m.top_n, true);
+    ui.group_end();
 }
 
 fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
-    ui.title(&t("popup.gpu"), &m.gpu_name);
+    let size = if m.vram_total > 0 { format_bytes(m.vram_total) } else { String::new() };
+    ui.title_r(&t("popup.gpu"), &m.gpu_name, &size);
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
+    let groups = crate::metrics::sensorview::build(m);
+    // the sensors of this GPU: by name, else the only one there is
+    let named = format!("gpu|{}|", m.gpu_name);
+    let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) { named.as_str() } else { "gpu|" };
+    ui.group_begin();
     match m.gpu {
         Some(v) => ui.row_colored(&t("popup.load"), &pct(v), ui.t.usage(v, ui.t.text)),
         None => ui.row(&t("popup.load"), &t("popup.na")),
     }
-    // what the display driver reports; nothing invented when it does not
-    match m.gpu_temp {
-        Some(tc) => ui.row_colored(&t("popup.temperature"), &format!("{tc:.0} \u{00B0}C"), temp_color(ui.t, tc)),
-        None => ui.row_lv(&t("popup.temperature"), &t("popup.not_available"), ui.t.dim, ui.t.dim),
+    if let Some(r) = sensor_row(&groups, prefix, &["|clock"]).and_then(|r| r.number()) {
+        ui.row(&t("popup.clock"), &format!("{r:.0} MHz"));
     }
-    if let Some(rpm) = m.gpu_fan_rpm {
-        ui.row(&t("popup.fan"), &format!("{rpm} RPM"));
+    if let Some(r) = sensor_row(&groups, prefix, &["|memory_clock"]).and_then(|r| r.number()) {
+        ui.row(&t("popup.memory_clock"), &format!("{r:.0} MHz"));
     }
-    if m.vram_budget > 0 {
-        let frac = m.vram_used as f32 / m.vram_budget as f32;
-        ui.section(&t("popup.video_memory"));
-        ui.bar_row(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent);
-        ui.row(&t("popup.budget"), &format_bytes(m.vram_budget));
+    let fan = groups.iter().flat_map(|g| g.rows.iter()).find_map(|r| match r.value {
+        crate::metrics::sensorview::Value::Fan { rpm, control } if r.key.starts_with(prefix) => Some((rpm, control)),
+        _ => None,
+    });
+    match fan {
+        Some((rpm, Some(c))) => ui.row(&t("popup.fan"), &format!("{rpm:.0} RPM \u{00B7} {c:.0}%")),
+        Some((rpm, None)) => ui.row(&t("popup.fan"), &format!("{rpm:.0} RPM")),
+        None => {
+            if let Some(rpm) = m.gpu_fan_rpm {
+                ui.row(&t("popup.fan"), &format!("{rpm} RPM"));
+            }
+        }
     }
-    if m.vram_total > 0 {
-        ui.row(&t("popup.dedicated"), &format_bytes(m.vram_total));
+    let mut rows: Vec<(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)> = Vec::new();
+    if let Some(r) = sensor_row(&groups, prefix, &["|power"]) {
+        rows.push((t("popup.consumption"), r, watt_now, watt));
+    }
+    if let Some(r) = sensor_row(&groups, prefix, &["|popup.temperature", "gpu|builtin|temp"]) {
+        rows.push((t("popup.temperature"), r, deg_now, deg));
+    }
+    if let Some(r) = sensor_row(&groups, prefix, &["|popup.hotspot"]) {
+        rows.push((t("popup.hotspot"), r, deg_now, deg));
+    }
+    if let Some(r) = sensor_row(&groups, prefix, &["|popup.vram_temp"]) {
+        rows.push(("VRAM".into(), r, deg_now, deg));
+    }
+    ui.group(&t("popup.usage_temp"));
+    usage_table(ui, m, &rows);
+    if m.vram_budget > 0 || m.vram_total > 0 {
+        ui.group(&t("popup.video_memory"));
+        if m.vram_budget > 0 {
+            let frac = m.vram_used as f32 / m.vram_budget as f32;
+            ui.bar_row(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent);
+            ui.row(&t("popup.budget"), &format_bytes(m.vram_budget));
+        }
+        if m.vram_total > 0 {
+            ui.row(&t("popup.dedicated"), &format_bytes(m.vram_total));
+        }
     }
     if let Some(a) = &m.gpu_primary {
-        ui.section(&t("popup.adapter"));
+        ui.group(&t("popup.adapter"));
         let vendor = a.vendor();
         let ids = format!("{:04X}:{:04X}", a.vendor_id, a.device_id);
         ui.row(&t("popup.vendor_device"), &if vendor.is_empty() { ids } else { format!("{vendor} {ids}") });
@@ -1335,17 +1610,23 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
         }
     }
     if m.gpu_adapters.len() > 1 {
-        ui.section(&t("popup.all_adapters"));
+        ui.group(&t("popup.all_adapters"));
         for a in &m.gpu_adapters {
             ui.row(&a.name, &if a.dedicated > 0 { format_bytes(a.dedicated) } else { t("popup.shared") });
         }
     }
+    ui.group_end();
 }
 
 fn draw_net(ui: &mut Ui, m: &MetricsData) {
-    let line = if m.net_ip.is_empty() { m.net_iface.clone() } else { format!("{} · {}", m.net_iface, m.net_ip) };
+    let iface = m.net_ifaces.iter().find(|i| i.alias == m.net_iface);
+    let desc = iface.map(|i| i.description.clone()).filter(|d| !d.is_empty() && *d != m.net_iface);
+    let line = match desc {
+        Some(d) => format!("{} · {d}", m.net_iface),
+        None => m.net_iface.clone(),
+    };
     // link speed of the interface in the title, on the right
-    let speed = m.net_ifaces.iter().find(|i| i.alias == m.net_iface).map(|i| i.speed).filter(|s| *s > 0).map(link_speed).unwrap_or_default();
+    let speed = iface.map(|i| i.speed).filter(|s| *s > 0).map(link_speed).unwrap_or_default();
     ui.title_r(&t("popup.network"), &line, &speed);
     // the Download / Upload rows switch their series in the chart on and off
     let (show_rx, show_tx) = (ui.t.net_rx, ui.t.net_tx);
@@ -1354,25 +1635,66 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     let max = ui.chart2(&rx, &tx, 70.0, DOWN, UP, 10.0 * 1024.0);
     let (down, up) = (t("popup.download"), t("popup.upload"));
     ui.legend(&[(&down, ui.on_off(DOWN, show_rx)), (&up, ui.on_off(UP, show_tx)), (&tf("popup.scale", &[("rate", &format_bytes_rate(max as f64))]), ui.t.dim.alpha(0.0))]);
+    ui.group_begin();
     let start = ui.y;
     ui.row_lv(&down, &format_bytes_rate(m.net_rx), ui.on_off(ui.t.dim, show_rx), ui.on_off(DOWN, show_rx));
     ui.clickable(start, Action::ToggleNetSeries(true));
     let start = ui.y;
     ui.row_lv(&up, &format_bytes_rate(m.net_tx), ui.on_off(ui.t.dim, show_tx), ui.on_off(UP, show_tx));
     ui.clickable(start, Action::ToggleNetSeries(false));
+
+    // addresses: every one copies on a click; the external one only when the user wants it
+    ui.group(&t("popup.addresses"));
+    let internal = m.net_ip.split(", ").next().unwrap_or("").split('/').next().unwrap_or("").trim().to_string();
+    if internal.is_empty() {
+        ui.row_lv(&t("popup.internal_ip"), &t("popup.na"), ui.t.dim, ui.t.dim);
+    } else {
+        ui.copy_row(&t("popup.internal_ip"), &internal);
+    }
+    if !ui.t.external_ip {
+        ui.pill_row(&t("popup.external_ip"), &t("popup.fetch"), Action::FetchExternalIp);
+    } else {
+        let st = crate::extip::status();
+        match (&st.ip, st.fetching, st.failed) {
+            (Some(ip), _, _) => ui.copy_row(&t("popup.external_ip"), ip),
+            (None, true, _) => ui.row_lv(&t("popup.external_ip"), &t("popup.fetching"), ui.t.dim, ui.t.dim),
+            (None, false, true) => ui.pill_row(&t("popup.external_ip_failed"), &t("popup.retry"), Action::FetchExternalIp),
+            (None, false, false) => ui.row_lv(&t("popup.external_ip"), &t("popup.fetching"), ui.t.dim, ui.t.dim),
+        }
+    }
+    if !m.net_gateway.is_empty() {
+        ui.copy_row(&t("popup.gateway"), &m.net_gateway);
+    }
     if !m.net_ping_host.is_empty() {
         // ICMP probe to the configured host while the popup is open
         let ms = |v: Option<f32>| v.map(|v| format!("{v:.1} ms")).unwrap_or_else(|| t("popup.na"));
-        ui.section(&tf("popup.ping", &[("host", &m.net_ping_host)]));
+        ui.group(&tf("popup.ping", &[("host", &m.net_ping_host)]));
         ui.row(&t("popup.latency"), &ms(m.net_latency));
         ui.row(&t("popup.jitter"), &ms(m.net_jitter));
     }
-    ui.section(&t("popup.since_start"));
-    ui.row(&t("popup.received"), &format_bytes(m.net_total_rx));
-    ui.row(&t("popup.sent"), &format_bytes(m.net_total_tx));
+
+    // traffic: since the start, today, this month and everything counted so far
+    ui.group(&t("popup.traffic"));
+    let tr = &m.traffic;
+    let (text, dim) = (ui.t.text, ui.t.dim);
+    let cell = |v: u64, bold: bool| (format_bytes(v), if bold { text } else { dim }, bold);
+    let rows = vec![
+        TableRow { label: t("popup.since_start"), label_color: None, cells: vec![cell(m.net_total_rx, false), cell(m.net_total_tx, false)] },
+        TableRow { label: t("popup.today"), label_color: None, cells: vec![cell(tr.today.0, false), cell(tr.today.1, false)] },
+        TableRow { label: t("popup.this_month"), label_color: None, cells: vec![cell(tr.month.0, false), cell(tr.month.1, false)] },
+        TableRow { label: t("popup.total_all"), label_color: Some(text), cells: vec![cell(tr.total.0, true), cell(tr.total.1, true)] },
+    ];
+    ui.table(&[t("popup.received"), t("popup.sent")], &rows);
+    let since = tr.since.map(crate::traffic::date_text).unwrap_or_default();
+    ui.note(&tf("popup.traffic_note", &[("date", &since)]));
+    ui.button(&t("popup.open_stats"), Action::OpenTraffic);
+
     if !m.net_ifaces.is_empty() {
-        ui.section(&t("popup.interfaces"));
-        for i in &m.net_ifaces {
+        ui.group(&t("popup.interfaces"));
+        for (n, i) in m.net_ifaces.iter().enumerate() {
+            if n > 0 {
+                ui.space(4.0);
+            }
             let start = ui.y;
             // hardware name (the Windows alias when an agent sends none)
             let name = if i.description.is_empty() { i.alias.clone() } else { i.description.clone() };
@@ -1401,12 +1723,29 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             ui.clickable(start, Action::ToggleNet(i.alias.clone()));
         }
     }
+    ui.group_end();
+}
+
+/// "C: Windows", "D: Games, E: Data"; None for a disk without a drive letter.
+fn disk_label(d: &crate::metrics::disks::PhysicalDisk, drives: &[crate::metrics::drives::Drive]) -> Option<String> {
+    if d.letters.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = d
+        .letters
+        .iter()
+        .map(|l| match drives.iter().find(|v| v.name == *l).map(|v| v.label.trim()).filter(|s| !s.is_empty()) {
+            Some(label) => format!("{l} {label}"),
+            None => l.clone(),
+        })
+        .collect();
+    Some(parts.join(", "))
 }
 
 fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     let line = match m.disks.len() {
         0 => String::new(),
-        1 => m.disks[0].model.clone(),
+        1 => disk_label(&m.disks[0], &m.drives).unwrap_or_else(|| m.disks[0].model.clone()),
         n => tf("popup.physical_disks_n", &[("n", &n.to_string())]),
     };
     ui.title(&t("popup.disk"), &line);
@@ -1415,11 +1754,15 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     let max = ui.chart2(&r, &w, 70.0, READ, WRITE, 1024.0 * 1024.0);
     let (read, write) = (t("popup.read"), t("popup.write"));
     ui.legend(&[(&read, READ), (&write, WRITE), (&tf("popup.scale", &[("rate", &format_bytes_rate(max as f64))]), ui.t.dim.alpha(0.0))]);
+    ui.group_begin();
     ui.row_colored(&read, &format_bytes_rate(m.disk_read), READ);
     ui.row_colored(&write, &format_bytes_rate(m.disk_write), WRITE);
     if !m.disks.is_empty() {
-        ui.section(&t("popup.physical_disks"));
-        for d in &m.disks {
+        ui.group(&t("popup.physical_disks"));
+        for (n, d) in m.disks.iter().enumerate() {
+            if n > 0 {
+                ui.space(4.0);
+            }
             let mut parts: Vec<String> = Vec::new();
             if !d.bus.is_empty() {
                 parts.push(d.bus.to_string());
@@ -1438,32 +1781,39 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
             let desc = parts.join(" \u{00B7} ");
             let start = ui.y;
             let (lc, vc) = (ui.on_off(ui.t.text, d.enabled), ui.on_off(ui.t.dim, d.enabled));
-            ui.row_lv(&d.model, &desc, lc, vc);
+            // by drive letter and name; the model is in the sensors panel (and the tooltip)
+            let label = disk_label(d, &m.drives).unwrap_or_else(|| t("popup.no_drive"));
+            ui.row_lv(&label, &desc, lc, vc);
+            let ft = ui.font(9.5, FW_NORMAL);
+            ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w / 2, h: ui.y - start, font: ft, text: d.model.clone() });
             let rw = format!("{} / {}", format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
             ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, vc, ui.on_off(ui.t.text, d.enabled));
             ui.clickable(start, Action::ToggleDisk(d.key.clone()));
         }
     }
-    ui.section(&t("popup.top_processes"));
-    ui.processes(&m.top_io, ProcMode::Io, m.top_n, true);
-    ui.section(&t("popup.drives"));
-    for d in &m.drives {
-        let used = d.total.saturating_sub(d.free);
-        let frac = used as f32 / d.total.max(1) as f32;
-        let mut label = if d.label.is_empty() { d.name.clone() } else { format!("{} {}", d.name, d.label) };
-        // "(USB, exFAT)", "(NTFS)", "(DVD, UDF)"
-        let tags: Vec<&str> = [d.kind, d.fs.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
-        if !tags.is_empty() {
-            label.push_str(&format!(" ({})", tags.join(", ")));
+    if !m.drives.is_empty() {
+        ui.group(&t("popup.drives"));
+        for d in &m.drives {
+            let used = d.total.saturating_sub(d.free);
+            let frac = used as f32 / d.total.max(1) as f32;
+            let mut label = if d.label.is_empty() { d.name.clone() } else { format!("{} {}", d.name, d.label) };
+            // "(USB, exFAT)", "(NTFS)", "(DVD, UDF)"
+            let tags: Vec<&str> = [d.kind, d.fs.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+            if !tags.is_empty() {
+                label.push_str(&format!(" ({})", tags.join(", ")));
+            }
+            if d.readonly {
+                // nothing can be freed on read-only media: only the capacity
+                ui.row(&label, &tf("popup.total", &[("size", &format_bytes(d.total))]));
+                continue;
+            }
+            let col = if frac > 0.9 { RED } else if frac > 0.8 { YELLOW } else { ui.t.accent };
+            ui.bar_row(&label, frac, &format_bytes(d.free), col);
         }
-        if d.readonly {
-            // nothing can be freed on read-only media: only the capacity
-            ui.row(&label, &tf("popup.total", &[("size", &format_bytes(d.total))]));
-            continue;
-        }
-        let col = if frac > 0.9 { RED } else if frac > 0.8 { YELLOW } else { ui.t.accent };
-        ui.bar_row(&label, frac, &format_bytes(d.free), col);
     }
+    ui.group(&t("popup.top_processes"));
+    ui.processes(&m.top_io, ProcMode::Io, m.top_n, true);
+    ui.group_end();
 }
 
 fn draw_battery(ui: &mut Ui, m: &MetricsData) {
@@ -1488,12 +1838,15 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     } else {
         ui.t.accent
     };
+    ui.group_begin();
     ui.bar_row(&t("popup.level"), b.level, &pct(b.level), col);
     if let Some(s) = b.remaining_secs {
         ui.row(&t("popup.time_remaining"), &format_duration(s));
     }
     if let Some(d) = m.battery_detail {
-        ui.section(&t("popup.details"));
+        if d.rate_mw != 0 || d.max_mwh > 0 {
+            ui.group(&t("popup.details"));
+        }
         if d.rate_mw != 0 {
             ui.row(&t("popup.power"), &format!("{:.1} W", d.rate_mw.abs() as f32 / 1000.0));
         }
@@ -1501,6 +1854,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.row(&t("popup.capacity"), &format!("{:.1} / {:.1} Wh", d.remaining_mwh as f32 / 1000.0, d.max_mwh as f32 / 1000.0));
         }
     }
+    ui.group_end();
 }
 
 /// Value text and the short figure in front of it ("Ø 49° · max. 74°", "13%", "71%") of one
@@ -1518,32 +1872,34 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
         Value::Voltage(_) => format!("{} V", format_decimal(v as f64, 3)),
         _ => String::new(),
     };
-    let (value, tag) = match r.value {
+    let (value, tag) = match &r.value {
         Value::Temp(v) => (format!("{v:.0} \u{00B0}C"), None),
-        Value::Power(v) => (format!("{} W", format_decimal(v as f64, 1)), None),
-        Value::Voltage(v) => (format!("{} V", format_decimal(v as f64, 3)), None),
-        Value::ClockGhz(v) => (ghz(v), None),
+        Value::Power(v) => (format!("{} W", format_decimal(*v as f64, 1)), None),
+        Value::Voltage(v) => (format!("{} V", format_decimal(*v as f64, 3)), None),
+        Value::ClockGhz(v) => (ghz(*v), None),
         Value::ClockMhz(v) => (format!("{v:.0} MHz"), None),
         Value::Vram { used_mb, total_mb } => {
             const MB: f64 = 1024.0 * 1024.0;
-            let used = format_bytes((used_mb as f64 * MB) as u64);
-            let total = format_bytes((total_mb as f64 * MB) as u64);
+            let used = format_bytes((*used_mb as f64 * MB) as u64);
+            let total = format_bytes((*total_mb as f64 * MB) as u64);
             (format!("{used} / {total}"), Some(pct((used_mb / total_mb).clamp(0.0, 1.0))))
         }
         Value::Fan { rpm, control } => (format!("{rpm:.0} RPM"), control.map(|c| format!("{c:.0}%"))),
+        Value::Text(s) => (s.clone(), None),
     };
     let tag = tag.or_else(|| {
         let s = stats.get(&r.key)?;
         match r.track {
             Track::AvgPeak => Some(format!("{} \u{00B7} {}", tf("popup.avg", &[("v", &short(s.avg()))]), tf("popup.peak", &[("v", &short(s.max))]))),
             Track::Peak => Some(tf("popup.peak", &[("v", &short(s.max))])),
-            Track::None => None,
+            Track::None | Track::Quiet => None,
         }
     });
     (value, tag)
 }
 
 fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
+    use crate::metrics::sensorview::{Style, Value};
     let status = if !m.helper_enabled {
         t("popup.helper_off")
     } else if m.helper_restarting {
@@ -1564,14 +1920,39 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
         ui.row_lv(&t("popup.not_available"), "", ui.t.dim, ui.t.dim);
     }
     for g in &groups {
-        ui.section(&g.title);
-        for r in &g.rows {
-            let (value, tag) = sensor_texts(r, &m.sensor_stats);
-            let col = match r.value {
-                crate::metrics::sensorview::Value::Temp(v) => temp_color(ui.t, v),
-                _ => ui.t.text,
-            };
-            ui.tag_row(&r.label, tag.as_deref(), &value, col);
+        ui.group(&g.title);
+        for (i, r) in g.rows.iter().enumerate() {
+            match r.style {
+                Style::Head => {
+                    // a memory module: a little air above every one but the first
+                    if i > 0 {
+                        ui.space(6.0);
+                    }
+                    let value = match &r.value {
+                        Value::Text(s) => s.clone(),
+                        _ => String::new(),
+                    };
+                    ui.row_lv(&r.label, &value, ui.t.text, ui.t.text);
+                }
+                Style::Info => {
+                    let dim = ui.t.dim;
+                    ui.info_row(&[(r.label.clone(), None)], "", dim);
+                }
+                Style::Normal => {
+                    let (value, tag) = sensor_texts(r, &m.sensor_stats);
+                    let col = match r.value {
+                        Value::Temp(v) => temp_color(ui.t, v),
+                        Value::Text(_) if r.key.ends_with("|temp") => ui.t.dim,
+                        _ => ui.t.text,
+                    };
+                    // "Timings (aktiv)\t1T": the part after the tab is the small tag
+                    let (label, own_tag) = match r.label.split_once('\t') {
+                        Some((l, tag)) => (l.to_string(), Some(tag.to_string())),
+                        None => (r.label.clone(), None),
+                    };
+                    ui.tag_row(&label, own_tag.as_deref().or(tag.as_deref()), &value, col);
+                }
+            }
         }
     }
     if m.helper_enabled && m.helper.running && !(m.helper.elevated && m.helper.pawnio) {
@@ -1580,6 +1961,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
             ui.row_lv(&line, "", ui.t.dim, ui.t.dim);
         }
     }
+    ui.group_end();
 }
 
 /// Split a long note into lines that fit the popup width.

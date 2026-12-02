@@ -6,6 +6,8 @@
 //   H <version> <elevated 0|1> <pawnio 0|1>          once, first line
 //   B                                                  start of a batch
 //   S <hw type> <hw name> <sensor type> <name> <value> <identifier>
+//                                                      (MemoryController / UMC / MemTiming: the
+//                                                      timings the memory runs at, see MemTimings)
 //   E                                                  end of a batch
 //
 // Output goes to stdout only: Windows Stats starts the helper as its own child. It runs with the
@@ -52,6 +54,7 @@ static class Program
         // that uses it is compiled
         if (args.Length > 0 && args[0] == "--lhm-check") return LhmUpdate.Check();
         if (args.Length > 0 && args[0] == "--lhm-update") return LhmUpdate.Install(args.Length > 1 ? args[1] : null);
+        if (args.Length > 0 && args[0] == "--mem-timings") return MemTimings.Print();
         return RunSensors(args);
     }
 
@@ -114,6 +117,8 @@ static class Program
             computer.Open();
             output.WriteLine($"H\t{Version}\t{(elevated ? 1 : 0)}\t{(pawnio ? 1 : 0)}");
             output.Flush();
+            // the timings the memory controller runs: set at boot, read once
+            var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
             while (true)
             {
@@ -124,6 +129,7 @@ static class Program
                     // one device failing (a driver error) does not end the others
                     try { Emit(output, hw, ring0); } catch (IOException) { throw; } catch { }
                 }
+                foreach (var t in timings) EmitTimings(output, t);
                 output.WriteLine("E");
                 output.Flush();
                 if (parentProc != null)
@@ -186,7 +192,8 @@ static class Program
             case HardwareType.EmbeddedController:
                 return true;
             case HardwareType.Memory:
-                return s.SensorType == SensorType.Temperature;
+                // DIMM temperatures and SPD timings come over the SMBus
+                return s.SensorType == SensorType.Temperature || s.SensorType == SensorType.Timing;
             case HardwareType.GpuIntel:
                 return s.SensorType == SensorType.Power;
             default:
@@ -199,7 +206,7 @@ static class Program
         foreach (var s in hw.Sensors)
         {
             s.ValuesTimeWindow = TimeSpan.Zero; // no in-memory history in a long-running helper
-            if (Array.IndexOf(Wanted, s.SensorType) < 0) continue;
+            if (Array.IndexOf(Wanted, s.SensorType) < 0 && !SpdTiming(hw, s)) continue;
             if (!ring0 && NeedsRing0(hw, s)) continue;
             if (!s.Value.HasValue) continue;
             float v = s.Value.Value;
@@ -207,6 +214,22 @@ static class Program
             o.WriteLine(string.Join("\t", "S", hw.HardwareType.ToString(), Clean(hw.Name), s.SensorType.ToString(), Clean(s.Name), v.ToString("R", CultureInfo.InvariantCulture), s.Identifier.ToString()));
         }
         foreach (var sub in hw.SubHardware) Emit(o, sub, ring0);
+    }
+
+    /// The SPD timings the panel shows (module standard, in ns); the others are left out.
+    static readonly string[] SpdNames = { "tCKAVGmin", "tAA", "tRCD", "tRP", "tRAS" };
+
+    static bool SpdTiming(IHardware hw, ISensor s) =>
+        hw.HardwareType == HardwareType.Memory && s.SensorType == SensorType.Timing && SpdNames.Any(n => (s.Name ?? "").StartsWith(n + " "));
+
+    /// "M ch tCL tRCDRD tRCDWR tRP tRAS tRC cmd gdm" as readings "UMC0 tCL" ... of the memory controller.
+    static void EmitTimings(StreamWriter o, string line)
+    {
+        var f = line.Split('\t');
+        if (f.Length < 10) return;
+        string[] names = { "tCL", "tRCD", "tRCDWR", "tRP", "tRAS", "tRC", "CR", "GDM" };
+        for (int i = 0; i < names.Length; i++)
+            o.WriteLine(string.Join("\t", "S", "MemoryController", "UMC", "MemTiming", $"UMC{f[1]} {names[i]}", f[i + 2], $"/umc/{f[1]}/{names[i]}"));
     }
 
     static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Trim();

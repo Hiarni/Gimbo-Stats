@@ -12,6 +12,36 @@
 
 </div>
 
+## 1.1.0
+
+- No longer a beta: the first final version
+- Network panel with internal IP and gateway; the external IP only on request (one click on "Fetch", asks Cloudflare 1.1.1.1, only while the panel is open)
+- Traffic since start, today, this month and in total, stored locally
+- New traffic statistics window: day, week, month, year or all time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or table, monthly overview, records, split by adapter and CSV export
+- Optional data cap warning: monthly limit and reset day of your choice, notice at 80 and 100 %
+- CPU and GPU panels with a table Now · Avg · Min · Max since start for load, temperature, power and more
+- Memory modules under Sensors: slot and channel, maker, active timings (CL, tRCD, tRP, tRAS, command rate), JEDEC standard values and temperature
+- All detail panels regrouped and only as tall as their content
+- Disk panel named by drive letter, the model is in the tooltip
+- Two-line widgets in the taskbar have the same, calmer line spacing everywhere
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-7.svg" alt="7 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | A volume that spans several disks (spanned or striped) appears on each of its disks instead of on none |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | Slots with the same name ("DIMM 0") on several channels are told apart by their channel |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | Module sizes in whole gigabytes show as "32 GB" instead of "32.0 GB" |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | When the firmware gives no maker, it comes from the module's SPD chip |
+| <picture><img src="https://img.shields.io/badge/Detail_panels-EC4899?style=flat-square" alt="Detail panels"></picture> | Process lists no longer leave empty rows when fewer processes run |
+| <picture><img src="https://img.shields.io/badge/Detail_panels-EC4899?style=flat-square" alt="Detail panels"></picture> | Values that need administrator rights say so instead of staying empty |
+| <picture><img src="https://img.shields.io/badge/Windows-3B82F6?style=flat-square" alt="Windows"></picture> | The settings and statistics windows show the program icon in the title bar, in Alt+Tab and on the taskbar |
+
+</details>
+
 ## 1.0.0-beta
 
 - First own version, built on windows-stats 0.1.8 by husodrn46

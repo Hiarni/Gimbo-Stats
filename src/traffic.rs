@@ -1,0 +1,590 @@
+//! All-time network traffic: the bytes every hardware adapter received and sent, counted while
+//! Windows Stats runs (the adapters' own counters start again at every boot), per day for good and
+//! per hour for the last weeks. Kept in %APPDATA%\WindowsStats\traffic.csv: plain text, nothing
+//! leaves the machine. The collector thread adds every sample; the popup and the statistics window
+//! read the same store.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Instant;
+
+/// Days since 1970-01-01 in local time.
+pub type Day = i32;
+
+/// Hours kept per hour (the "day" view and its navigation); older ones live on as days.
+const HOURS_KEPT: i32 = 62;
+/// How often the store is written while counting.
+const SAVE_EVERY_SECS: u64 = 60;
+
+// ---------------------------------------------------------------- calendar
+
+/// Day number of a civil date (proleptic Gregorian).
+pub fn day_of(y: i32, m: u32, d: u32) -> Day {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m as i32 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i32 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// (year, month 1-12, day 1-31) of a day number.
+pub fn date_of(z: Day) -> (i32, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
+}
+
+/// 0 = Monday … 6 = Sunday.
+pub fn weekday(d: Day) -> u32 {
+    (d + 3).rem_euclid(7) as u32
+}
+
+pub fn days_in_month(y: i32, m: u32) -> u32 {
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    (day_of(ny, nm, 1) - day_of(y, m, 1)) as u32
+}
+
+/// First day of the month of `d`.
+pub fn month_start(d: Day) -> Day {
+    let (y, m, _) = date_of(d);
+    day_of(y, m, 1)
+}
+
+/// The same day `n` months later (clamped to the month's length).
+pub fn add_months(d: Day, n: i32) -> Day {
+    let (y, m, dd) = date_of(d);
+    let idx = y * 12 + (m as i32 - 1) + n;
+    let (ny, nm) = (idx.div_euclid(12), idx.rem_euclid(12) as u32 + 1);
+    day_of(ny, nm, dd.min(days_in_month(ny, nm)))
+}
+
+/// Start of the billing period that holds `today` when it begins on day `start` (1-28) of a month.
+pub fn cycle_start(today: Day, start: u32) -> Day {
+    let (y, m, d) = date_of(today);
+    let start = start.clamp(1, 28);
+    if d >= start {
+        day_of(y, m, start)
+    } else {
+        let p = add_months(day_of(y, m, 1), -1);
+        let (py, pm, _) = date_of(p);
+        day_of(py, pm, start)
+    }
+}
+
+/// Today and the hour, local time.
+pub fn now_local() -> (Day, u32, u32) {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    (day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32), t.wHour as u32, t.wMinute as u32)
+}
+
+/// "2026-12-02"
+pub fn iso(d: Day) -> String {
+    let (y, m, dd) = date_of(d);
+    format!("{y:04}-{m:02}-{dd:02}")
+}
+
+/// Name of month `m` (1..12) in the UI language; `short` gives the abbreviation.
+pub fn month_name(m: u32, short: bool) -> String {
+    let list = crate::i18n::t(if short { "traffic.months_short" } else { "traffic.months" });
+    list.split(',').nth(m.saturating_sub(1) as usize).map(|s| s.trim().to_string()).unwrap_or_else(|| m.to_string())
+}
+
+/// A date as the UI language writes it ("traffic.date" names the order): "02.12.2026" (d.m.y),
+/// "Dec 2, 2026" (mon d, y).
+pub fn date_text(d: Day) -> String {
+    let (y, m, dd) = date_of(d);
+    match crate::i18n::t("traffic.date").as_str() {
+        "d.m.y" => format!("{dd:02}.{m:02}.{y}"),
+        _ => format!("{} {dd}, {y}", month_name(m, true)),
+    }
+}
+
+fn parse_iso(s: &str) -> Option<Day> {
+    let mut it = s.split('-');
+    let y = it.next()?.parse().ok()?;
+    let m: u32 = it.next()?.parse().ok()?;
+    let d: u32 = it.next()?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some(day_of(y, m, d))
+}
+
+// ---------------------------------------------------------------- store
+
+/// Bytes of one adapter in one bucket.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cell {
+    pub adapter: u16,
+    pub rx: u64,
+    pub tx: u64,
+}
+
+/// The highest rate seen and when (day, minute of the day).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Peak {
+    pub bps: f64,
+    pub day: Day,
+    pub minute: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Store {
+    /// adapter names (the hardware name from the driver); a cell's `adapter` indexes this
+    pub adapters: Vec<String>,
+    pub days: BTreeMap<Day, Vec<Cell>>,
+    /// key: day * 24 + hour
+    pub hours: BTreeMap<i64, Vec<Cell>>,
+    /// first day counted (shown as "since")
+    pub since: Option<Day>,
+    pub peak_rx: Peak,
+    pub peak_tx: Peak,
+    /// data-cap warning already given: (period start, 80 or 100)
+    pub warned: (Day, u32),
+    total: (u64, u64),
+}
+
+fn add_cell(cells: &mut Vec<Cell>, adapter: u16, rx: u64, tx: u64) {
+    match cells.iter_mut().find(|c| c.adapter == adapter) {
+        Some(c) => {
+            c.rx += rx;
+            c.tx += tx;
+        }
+        None => cells.push(Cell { adapter, rx, tx }),
+    }
+}
+
+impl Store {
+    fn adapter_id(&mut self, name: &str) -> u16 {
+        if let Some(i) = self.adapters.iter().position(|a| a == name) {
+            return i as u16;
+        }
+        self.adapters.push(name.to_string());
+        (self.adapters.len() - 1) as u16
+    }
+
+    /// Count `rx` / `tx` bytes of `adapter` at `day`, `hour`.
+    pub fn add(&mut self, day: Day, hour: u32, adapter: &str, rx: u64, tx: u64) {
+        if rx == 0 && tx == 0 {
+            return;
+        }
+        let id = self.adapter_id(adapter);
+        add_cell(self.days.entry(day).or_default(), id, rx, tx);
+        add_cell(self.hours.entry(day as i64 * 24 + hour as i64).or_default(), id, rx, tx);
+        self.total.0 += rx;
+        self.total.1 += tx;
+        if self.since.is_none_or(|s| day < s) {
+            self.since = Some(day);
+        }
+    }
+
+    /// Note the current total rates (all adapters) for the records.
+    pub fn rates(&mut self, day: Day, minute: u32, rx_bps: f64, tx_bps: f64) {
+        if rx_bps > self.peak_rx.bps {
+            self.peak_rx = Peak { bps: rx_bps, day, minute };
+        }
+        if tx_bps > self.peak_tx.bps {
+            self.peak_tx = Peak { bps: tx_bps, day, minute };
+        }
+    }
+
+    /// Everything counted, all adapters.
+    pub fn total(&self) -> (u64, u64) {
+        self.total
+    }
+
+    fn recount(&mut self) {
+        self.total = self.days.values().flatten().fold((0, 0), |a, c| (a.0 + c.rx, a.1 + c.tx));
+        if self.days.is_empty() {
+            self.peak_rx = Peak::default();
+            self.peak_tx = Peak::default();
+        }
+    }
+
+    /// Sum over `from..=to` of the adapters `keep` lets through.
+    pub fn sum(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> (u64, u64) {
+        self.days.range(from..=to).flat_map(|(_, c)| c.iter()).filter(|c| keep(c.adapter)).fold((0, 0), |a, c| (a.0 + c.rx, a.1 + c.tx))
+    }
+
+    /// One entry per day of `from..=to` (empty days included).
+    pub fn per_day(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> Vec<(Day, u64, u64)> {
+        (from..=to)
+            .map(|d| {
+                let (rx, tx) = self.days.get(&d).map(|c| c.iter().filter(|c| keep(c.adapter)).fold((0, 0), |a, c| (a.0 + c.rx, a.1 + c.tx))).unwrap_or((0, 0));
+                (d, rx, tx)
+            })
+            .collect()
+    }
+
+    /// The 24 hours of `day`; None when that day is older than the hours kept.
+    pub fn per_hour(&self, day: Day, keep: &dyn Fn(u16) -> bool) -> Vec<(u32, u64, u64)> {
+        (0..24u32)
+            .map(|h| {
+                let key = day as i64 * 24 + h as i64;
+                let (rx, tx) = self.hours.get(&key).map(|c| c.iter().filter(|c| keep(c.adapter)).fold((0, 0), |a, c| (a.0 + c.rx, a.1 + c.tx))).unwrap_or((0, 0));
+                (h, rx, tx)
+            })
+            .collect()
+    }
+
+    /// Hours are kept for this day.
+    pub fn has_hours(&self, day: Day, today: Day) -> bool {
+        day > today - HOURS_KEPT
+    }
+
+    /// One entry per month from the month of `from` to the month of `to`: (first day, rx, tx).
+    pub fn per_month(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> Vec<(Day, u64, u64)> {
+        let mut out = Vec::new();
+        let mut m = month_start(from);
+        while m <= to {
+            let next = add_months(m, 1);
+            let (rx, tx) = self.sum(m.max(from), (next - 1).min(to), keep);
+            out.push((m, rx, tx));
+            m = next;
+        }
+        out
+    }
+
+    /// Per adapter over `from..=to`, largest first.
+    pub fn per_adapter(&self, from: Day, to: Day) -> Vec<(u16, u64, u64)> {
+        let mut out: Vec<(u16, u64, u64)> = Vec::new();
+        for c in self.days.range(from..=to).flat_map(|(_, c)| c.iter()) {
+            match out.iter_mut().find(|e| e.0 == c.adapter) {
+                Some(e) => {
+                    e.1 += c.rx;
+                    e.2 += c.tx;
+                }
+                None => out.push((c.adapter, c.rx, c.tx)),
+            }
+        }
+        out.sort_by(|a, b| (b.1 + b.2).cmp(&(a.1 + a.2)));
+        out
+    }
+
+    /// The busiest day of `from..=to`.
+    pub fn top_day(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> Option<(Day, u64)> {
+        self.per_day(from, to, keep).into_iter().map(|(d, rx, tx)| (d, rx + tx)).filter(|e| e.1 > 0).max_by_key(|e| e.1)
+    }
+
+    /// Forget `from..=to`; everything when None.
+    pub fn reset(&mut self, range: Option<(Day, Day)>) {
+        match range {
+            None => {
+                let adapters = std::mem::take(&mut self.adapters);
+                *self = Store { adapters, ..Store::default() };
+            }
+            Some((from, to)) => {
+                self.days.retain(|d, _| *d < from || *d > to);
+                self.hours.retain(|k, _| (k.div_euclid(24) as Day) < from || (k.div_euclid(24) as Day) > to);
+                self.since = self.days.keys().next().copied();
+                for p in [&mut self.peak_rx, &mut self.peak_tx] {
+                    if p.day >= from && p.day <= to {
+                        *p = Peak::default();
+                    }
+                }
+            }
+        }
+        self.recount();
+    }
+
+    /// Drop the hours older than the ones kept.
+    pub fn prune(&mut self, today: Day) {
+        let oldest = (today - HOURS_KEPT + 1) as i64 * 24;
+        self.hours.retain(|k, _| *k >= oldest);
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut s = String::from("# Windows Stats network traffic, bytes per adapter (d = day, h = hour)\nv,1\n");
+        if let Some(d) = self.since {
+            s.push_str(&format!("since,{}\n", iso(d)));
+        }
+        for (name, p) in [("rx", &self.peak_rx), ("tx", &self.peak_tx)] {
+            if p.bps > 0.0 {
+                s.push_str(&format!("peak,{name},{:.0},{},{}\n", p.bps, iso(p.day), p.minute));
+            }
+        }
+        if self.warned.1 > 0 {
+            s.push_str(&format!("warned,{},{}\n", iso(self.warned.0), self.warned.1));
+        }
+        for (d, cells) in &self.days {
+            for c in cells {
+                s.push_str(&format!("d,{},{},{},{}\n", iso(*d), c.rx, c.tx, self.adapters[c.adapter as usize]));
+            }
+        }
+        for (k, cells) in &self.hours {
+            let (d, h) = (k.div_euclid(24) as Day, k.rem_euclid(24));
+            for c in cells {
+                s.push_str(&format!("h,{} {h:02},{},{},{}\n", iso(d), c.rx, c.tx, self.adapters[c.adapter as usize]));
+            }
+        }
+        s
+    }
+
+    /// The store of a file; lines it does not understand are skipped.
+    pub fn parse(text: &str) -> Store {
+        let mut st = Store::default();
+        for line in text.lines() {
+            let f: Vec<&str> = line.splitn(5, ',').collect();
+            match f.as_slice() {
+                ["since", d] => st.since = parse_iso(d),
+                ["peak", which, bps, d, minute] => {
+                    if let (Ok(bps), Some(day), Ok(minute)) = (bps.parse::<f64>(), parse_iso(d), minute.parse::<u32>()) {
+                        let p = Peak { bps, day, minute };
+                        if *which == "rx" {
+                            st.peak_rx = p;
+                        } else {
+                            st.peak_tx = p;
+                        }
+                    }
+                }
+                ["warned", d, level] => {
+                    if let (Some(d), Ok(l)) = (parse_iso(d), level.parse()) {
+                        st.warned = (d, l);
+                    }
+                }
+                ["d", d, rx, tx, name] => {
+                    if let (Some(d), Ok(rx), Ok(tx)) = (parse_iso(d), rx.parse::<u64>(), tx.parse::<u64>()) {
+                        let id = st.adapter_id(name);
+                        add_cell(st.days.entry(d).or_default(), id, rx, tx);
+                    }
+                }
+                ["h", dh, rx, tx, name] => {
+                    let Some((d, h)) = dh.split_once(' ') else { continue };
+                    if let (Some(d), Ok(h), Ok(rx), Ok(tx)) = (parse_iso(d), h.parse::<u32>(), rx.parse::<u64>(), tx.parse::<u64>()) {
+                        if h < 24 {
+                            let id = st.adapter_id(name);
+                            add_cell(st.hours.entry(d as i64 * 24 + h as i64).or_default(), id, rx, tx);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if st.since.is_none() {
+            st.since = st.days.keys().next().copied();
+        }
+        st.recount();
+        st
+    }
+
+    /// The days of `from..=to` as CSV for a spreadsheet: one row per day and adapter.
+    pub fn csv(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool, sep: char, header: [&str; 4]) -> String {
+        let mut s = header.join(&sep.to_string());
+        s.push_str("\r\n");
+        for (d, cells) in self.days.range(from..=to) {
+            for c in cells.iter().filter(|c| keep(c.adapter)) {
+                let name = self.adapters[c.adapter as usize].replace(sep, " ");
+                s.push_str(&format!("{}{sep}{name}{sep}{}{sep}{}\r\n", iso(*d), c.rx, c.tx));
+            }
+        }
+        s
+    }
+}
+
+// ---------------------------------------------------------------- the shared store
+
+struct Shared {
+    store: Store,
+    dirty: bool,
+    saved: Instant,
+}
+
+static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
+
+fn path() -> std::path::PathBuf {
+    crate::util::config_dir().join("traffic.csv")
+}
+
+/// Run `f` on the store, loading it from the file on first use.
+pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
+    let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    let sh = g.get_or_insert_with(|| {
+        let store = if cfg!(test) { Store::default() } else { std::fs::read_to_string(path()).map(|t| Store::parse(&t)).unwrap_or_default() };
+        Shared { store, dirty: false, saved: Instant::now() }
+    });
+    f(&mut sh.store)
+}
+
+/// A change made through `with` that must reach the file soon (reset).
+pub fn changed() {
+    if let Ok(mut g) = SHARED.lock() {
+        if let Some(sh) = g.as_mut() {
+            sh.dirty = true;
+            sh.saved = Instant::now() - std::time::Duration::from_secs(SAVE_EVERY_SECS);
+        }
+    }
+    save_if_due();
+}
+
+/// One sample of the collector: the bytes per adapter since the last one, over `secs`.
+pub fn record(deltas: &[(String, u64, u64)], secs: f64) {
+    if deltas.is_empty() {
+        return;
+    }
+    let (day, hour, minute) = now_local();
+    with(|st| {
+        let (mut rx, mut tx) = (0u64, 0u64);
+        for (name, r, t) in deltas {
+            st.add(day, hour, name, *r, *t);
+            rx += r;
+            tx += t;
+        }
+        if secs > 0.2 {
+            st.rates(day, hour * 60 + minute, rx as f64 / secs, tx as f64 / secs);
+        }
+    });
+    if let Ok(mut g) = SHARED.lock() {
+        if let Some(sh) = g.as_mut() {
+            sh.dirty |= deltas.iter().any(|d| d.1 + d.2 > 0);
+        }
+    }
+    save_if_due();
+}
+
+/// Write the file when something changed and the last write is a minute ago.
+pub fn save_if_due() {
+    save_inner(false);
+}
+
+/// Write the file now if anything changed (exit, suspend).
+pub fn save() {
+    save_inner(true);
+}
+
+fn save_inner(force: bool) {
+    if cfg!(test) {
+        return;
+    }
+    let text = {
+        let Ok(mut g) = SHARED.lock() else { return };
+        let Some(sh) = g.as_mut() else { return };
+        if !sh.dirty || (!force && sh.saved.elapsed().as_secs() < SAVE_EVERY_SECS) {
+            return;
+        }
+        sh.store.prune(now_local().0);
+        sh.dirty = false;
+        sh.saved = Instant::now();
+        sh.store.to_text()
+    };
+    let p = path();
+    let tmp = p.with_extension("csv.tmp");
+    let _ = std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")));
+    if std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).is_err() {
+        crate::log!("traffic: could not write {}", p.display());
+    }
+}
+
+/// What the network popup shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Summary {
+    pub today: (u64, u64),
+    pub month: (u64, u64),
+    pub total: (u64, u64),
+    pub since: Option<Day>,
+}
+
+pub fn summary() -> Summary {
+    let today = now_local().0;
+    with(|st| Summary {
+        today: st.sum(today, today, &|_| true),
+        month: st.sum(month_start(today), today, &|_| true),
+        total: st.total(),
+        since: st.since,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_round_trips() {
+        assert_eq!(day_of(1970, 1, 1), 0);
+        assert_eq!(date_of(day_of(2026, 12, 2)), (2026, 12, 2));
+        assert_eq!(date_of(day_of(2024, 2, 29)), (2024, 2, 29));
+        // 2 December 2026 is a Wednesday
+        assert_eq!(weekday(day_of(2026, 12, 2)), 2);
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2026, 12), 31);
+        assert_eq!(date_of(add_months(day_of(2026, 1, 31), 1)), (2026, 2, 28));
+        assert_eq!(date_of(add_months(day_of(2026, 1, 15), -1)), (2025, 12, 15));
+    }
+
+    #[test]
+    fn billing_period_starts_on_its_day() {
+        assert_eq!(date_of(cycle_start(day_of(2026, 12, 2), 1)), (2026, 12, 1));
+        assert_eq!(date_of(cycle_start(day_of(2026, 12, 2), 15)), (2026, 11, 15));
+        assert_eq!(date_of(cycle_start(day_of(2026, 12, 20), 15)), (2026, 12, 15));
+        assert_eq!(date_of(cycle_start(day_of(2026, 1, 3), 10)), (2025, 12, 10));
+    }
+
+    fn sample() -> Store {
+        let mut s = Store::default();
+        let d = day_of(2026, 11, 30);
+        s.add(d, 10, "Realtek PCIe GbE", 1000, 100);
+        s.add(d, 11, "Realtek PCIe GbE", 500, 50);
+        s.add(d + 1, 9, "Intel(R) Wi-Fi 6, AX201", 300, 30);
+        s.add(d + 2, 23, "Realtek PCIe GbE", 7, 0);
+        s.rates(d, 600, 1e6, 2e5);
+        s.warned = (d, 80);
+        s
+    }
+
+    #[test]
+    fn sums_per_day_month_and_adapter() {
+        let s = sample();
+        let d = day_of(2026, 11, 30);
+        assert_eq!(s.total(), (1807, 180));
+        assert_eq!(s.sum(d, d, &|_| true), (1500, 150));
+        assert_eq!(s.sum(d, d + 2, &|a| a == 1), (300, 30));
+        let months = s.per_month(d, d + 2, &|_| true);
+        assert_eq!(months, vec![(day_of(2026, 11, 1), 1500, 150), (day_of(2026, 12, 1), 307, 30)]);
+        assert_eq!(s.per_hour(d, &|_| true)[11], (11, 500, 50));
+        assert_eq!(s.per_adapter(d, d + 2)[0], (0, 1507, 150));
+        assert_eq!(s.top_day(d, d + 2, &|_| true), Some((d, 1650)));
+        assert_eq!(s.since, Some(d));
+    }
+
+    #[test]
+    fn file_round_trips_with_commas_in_names() {
+        let s = sample();
+        let back = Store::parse(&s.to_text());
+        assert_eq!(back, s);
+        assert_eq!(back.adapters[1], "Intel(R) Wi-Fi 6, AX201");
+    }
+
+    #[test]
+    fn reset_a_month_or_everything() {
+        let mut s = sample();
+        s.reset(Some((day_of(2026, 12, 1), day_of(2026, 12, 31))));
+        assert_eq!(s.total(), (1500, 150));
+        assert!(s.hours.keys().all(|k| (k / 24) as Day == day_of(2026, 11, 30)));
+        s.reset(None);
+        assert_eq!(s.total(), (0, 0));
+        assert!(s.days.is_empty() && s.since.is_none());
+    }
+
+    #[test]
+    fn old_hours_are_dropped_days_kept() {
+        let mut s = sample();
+        s.prune(day_of(2026, 11, 30) + 70);
+        assert!(s.hours.is_empty());
+        assert_eq!(s.total(), (1807, 180));
+    }
+
+    #[test]
+    fn csv_lists_days_and_adapters() {
+        let s = sample();
+        let d = day_of(2026, 11, 30);
+        let csv = s.csv(d, d + 1, &|_| true, ';', ["Datum", "Adapter", "Empfangen", "Gesendet"]);
+        assert_eq!(csv, "Datum;Adapter;Empfangen;Gesendet\r\n2026-11-30;Realtek PCIe GbE;1500;150\r\n2026-12-01;Intel(R) Wi-Fi 6, AX201;300;30\r\n");
+    }
+}

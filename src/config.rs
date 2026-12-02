@@ -65,6 +65,13 @@ pub struct Config {
     /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
     pub net_chart_rx: bool,
     pub net_chart_tx: bool,
+    /// Show the external IP in the network popup: asked from Cloudflare (1.1.1.1) while the popup
+    /// is open. Off by default; the first click on "Fetch" turns it on.
+    pub external_ip: bool,
+    /// Monthly data volume in GB for the traffic warning (80 % and 100 %); 0 = off.
+    pub traffic_cap_gb: u32,
+    /// Day of the month the data volume starts again (billing day), 1..28.
+    pub traffic_cap_day: u32,
     /// Host the network popup pings for the latency and jitter rows. Empty (the default) keeps
     /// the probe off: Windows Stats sends nothing to the network unless asked to.
     pub ping_host: String,
@@ -126,6 +133,9 @@ impl Default for Config {
             net_chart_rx: true,
             net_chart_tx: true,
             ping_host: String::new(),
+            external_ip: false,
+            traffic_cap_gb: 0,
+            traffic_cap_day: 1,
             alerts: crate::alerts::default_rules(),
             lhm_sensors: true,
             animations: true,
@@ -247,6 +257,7 @@ impl Config {
         if !matches!(self.popup_opacity.as_str(), "more" | "system" | "less" | "solid") {
             self.popup_opacity = "system".into();
         }
+        self.traffic_cap_day = self.traffic_cap_day.clamp(1, 28);
         if !self.net_chart_rx && !self.net_chart_tx {
             self.net_chart_rx = true;
         }
