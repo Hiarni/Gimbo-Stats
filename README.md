@@ -141,9 +141,9 @@ Wie die Bilder entstehen, steht in der [Anleitung für Screenshots](docs/screens
 
 **Mit Administratorrechten (alle Sensoren):** CPU-Temperatur, Leistung, Lüfter und
 Mainboard-Spannungen brauchen den Treiber [PawnIO](https://pawnio.eu) und ein mit
-Administratorrechten laufendes Windows Stats. Dafür unter Einstellungen > Allgemein **Als
-Administrator starten** einschalten: Windows fragt einmal nach, dann läuft Windows Stats mit
-Administratorrechten und öffnet die Einstellungen wieder.
+Administratorrechten laufendes Windows Stats. Dafür ist unter Einstellungen > Allgemein **Als
+Administrator starten** ab Werk an: Windows fragt beim Start nach, dann läuft Windows Stats mit
+Administratorrechten. Wer das nicht will, schaltet die Option dort aus.
 
 - Ist **Mit Windows starten** an, startet es über eine Aufgabe in der Aufgabenplanung
   (`WindowsStats`, bei der Anmeldung, höchste Rechte), damit beim Anmelden keine Nachfrage kommt; der
@@ -206,8 +206,8 @@ Administratorrechten laufendes Windows Stats).
 - **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Nur ein Klick
   auf **Nach Updates suchen** (Einstellungen > Sensoren) fragt nuget.org nach einer neueren
   LibreHardwareMonitor-Version.
-- **Die externe IP ist ab Werk aus.** Erst ein Klick auf **Abrufen** im Netzwerk-Fenster schaltet sie
-  ein (abschaltbar unter Einstellungen > Datenschutz). Dann fragt Windows Stats, nur solange das
+- **Die externe IP ist ab Werk an** (abschaltbar unter Einstellungen > Datenschutz; ausgeschaltet
+  schaltet sie erst ein Klick auf **Abrufen** im Netzwerk-Fenster wieder ein). Windows Stats fragt, nur solange das
   Netzwerk-Fenster offen ist und etwa alle 5 Minuten sowie nach einem Netzwechsel, `https://1.1.1.1/cdn-cgi/trace` von
   Cloudflare nach der Adresse; dabei sieht Cloudflare deine IP.
 - Die Statistik zum Datenverkehr bleibt auf dem Gerät: empfangene und gesendete Bytes je Adapter und Tag (die letzten Wochen
@@ -221,7 +221,8 @@ Administratorrechten laufendes Windows Stats).
   Sekunden, welche Programme einen Aufnahmekanal am Mikrofon offen haben, und liest die
   Nutzungseinträge, die Windows für seine eigene Datenschutzseite führt. Es hört nie mit: Kein Ton und
   kein Bild wird gelesen, aufgenommen, gespeichert oder gesendet.
-- Fordert Administratorrechte nur an, wenn **Als Administrator starten** an ist (sonst `asInvoker`);
+- Fordert Administratorrechte nur an, wenn **Als Administrator starten** an ist (ab Werk an; ein Nein
+  bei der Nachfrage von Windows lässt es ohne laufen; ausgeschaltet `asInvoker`);
   die eigenen Einstellungen nutzen nur Benutzerschlüssel (`HKCU`), dazu mit der Option die Aufgabe
   `WindowsStats` in der Aufgabenplanung.
 - Gemessen wird in einem eigenen Thread: Das in die Taskleiste eingebettete Fenster wartet nie darauf

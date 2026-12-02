@@ -12,6 +12,11 @@
 
 </div>
 
+## 1.4.1
+
+- Neue Standardeinstellungen für frische Installationen: größere Texte (Taskleiste 120 %, Detail- und Statistikfenster 115 %), mehr Abstand in der Taskleiste, breitere Diagramme und Nebenwerte in Orange
+- „Als Administrator starten“ und die externe IP sind ab Werk an; beides lässt sich in den Einstellungen abschalten
+
 ## 1.4.0
 
 - Detailfenster anpassen: über „Anpassen“ oben rechts jeden Teil einzeln aus- und wieder einblenden, ob Abschnitt, Zeile, Diagramm, Tabellenzeile oder Hinweis

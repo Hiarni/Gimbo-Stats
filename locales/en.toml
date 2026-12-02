@@ -402,7 +402,7 @@ files = "Files"
 open_folder = "Open the settings folder"
 open_log = "Open the log"
 external_ip = "External IP in the network popup"
-external_ip_desc = "Off by default. When on, Windows Stats asks Cloudflare for the public IPv4 address (https://1.1.1.1/cdn-cgi/trace), only while the network popup is open and at most every 5 minutes. Cloudflare sees your IP address, as with any page you open."
+external_ip_desc = "On by default. Windows Stats then asks Cloudflare for the public IPv4 address (https://1.1.1.1/cdn-cgi/trace), only while the network popup is open and at most every 5 minutes. Cloudflare sees your IP address, as with any page you open."
 alert_charged = "while charging, at {limit}"
 
 [install]

@@ -133,9 +133,9 @@ The [capture guide](docs/screenshots.md) shows how these images are made.
 You can also just run `WindowsStats.exe` from the unzipped folder.
 
 **With administrator rights (all sensors):** CPU temperature, power, fans and motherboard voltages
-need the [PawnIO](https://pawnio.eu) driver and Windows Stats running with administrator rights. Turn
-on **Run as administrator** in Settings > General: Windows asks once, then Windows Stats runs with
-administrator rights and opens the settings again.
+need the [PawnIO](https://pawnio.eu) driver and Windows Stats running with administrator rights. For
+this, **Run as administrator** in Settings > General is on by default: Windows asks at start, then
+Windows Stats runs with administrator rights. If you do not want that, switch the option off there.
 
 - With **Start with Windows** on, a task in Task Scheduler starts it (`WindowsStats`, at sign-in,
   highest privileges), so signing in brings no prompt; the normal autostart entry goes away.
@@ -196,8 +196,8 @@ previous files are put back. Writing to the program folder needs the rights the 
 
 - **No** telemetry. No network ports, no internet connection needed. Only a click on **Check for
   updates** (Settings > Sensors) asks nuget.org for a newer LibreHardwareMonitor.
-- **The external IP is off by default.** Only a click on **Fetch** in the network panel turns it on
-  (it can be switched off in Settings > Privacy). Then, only while the network panel is open and about
+- **The external IP is on by default** (it can be switched off in Settings > Privacy; once off, only a
+  click on **Fetch** in the network panel turns it on again). Only while the network panel is open and about
   every 5 minutes and after a network change, Windows Stats asks Cloudflare's `https://1.1.1.1/cdn-cgi/trace` for the
   address; Cloudflare sees your IP doing so.
 - The traffic statistics stay on the device: received and sent bytes per adapter and day (the last weeks also per
@@ -211,7 +211,8 @@ previous files are put back. Writing to the program folder needs the rights the 
   few seconds, at which programs have a recording stream open on a microphone and at the usage
   records Windows keeps for its own privacy page. It never listens: no sound or image is read,
   recorded, stored or sent.
-- Asks for administrator rights only with **Run as administrator** on (otherwise `asInvoker`); its own
+- Asks for administrator rights only with **Run as administrator** on (on by default; saying no to
+  the Windows prompt lets it run without them; when off, `asInvoker`); its own
   settings use only per-user keys (`HKCU`), plus the `WindowsStats` task in Task Scheduler with the
   option.
 - Measuring runs on its own thread, so the window embedded in the taskbar never waits for it and

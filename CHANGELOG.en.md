@@ -12,6 +12,11 @@
 
 </div>
 
+## 1.4.1
+
+- New default settings for fresh installs: larger text (taskbar 120 %, detail and statistics windows 115 %), more spacing in the taskbar, wider charts and secondary values in orange
+- “Run as administrator” and the external IP are on by default; both can be switched off in the settings
+
 ## 1.4.0
 
 - Customise the detail windows: with “Customise” at the top right, hide and show every part on its own, be it a section, row, chart, table row or note

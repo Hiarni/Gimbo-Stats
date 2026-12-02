@@ -140,8 +140,8 @@ impl Default for Config {
                 "gpu".into(),
                 "gpu_line".into(),
                 "mem".into(),
-                "mem_line".into(),
                 "mem_text".into(),
+                "mem_line".into(),
                 "disk".into(),
                 "net".into(),
             ],
@@ -153,27 +153,27 @@ impl Default for Config {
             colors: BTreeMap::from([("sensors".to_string(), "orange".to_string())]),
             theme: "auto".into(),
             popup_opacity: "solid".into(),
-            font_scale: 1.15,
-            popup_font_scale: 1.0,
-            traffic_font_scale: 1.0,
-            toast_font_scale: 1.0,
-            small_font_scale: 1.0,
+            font_scale: 1.2,
+            popup_font_scale: 1.15,
+            traffic_font_scale: 1.15,
+            toast_font_scale: 1.1,
+            small_font_scale: 1.1,
             title_font_scale: 1.0,
-            widget_gap: 6,
-            edge_left: 6,
+            widget_gap: 12,
+            edge_left: 10,
             edge_right: 6,
             cpu_name: String::new(),
             gpu_name: String::new(),
             text_color: String::new(),
-            small_text_color: String::new(),
+            small_text_color: "#F19C2E".into(),
             rx_color: String::new(),
             tx_color: String::new(),
-            recent_colors: Vec::new(),
+            recent_colors: vec!["#F19C2E".into(), "#2E9AAC".into()],
             font_family: String::new(),
             cpu_utility: true,
             group_pe_cores: false,
             split_pe_cores: true,
-            chart_width: 48,
+            chart_width: 64,
             bar_width: "large".into(),
             mode: "auto".into(),
             top_processes: 10,
@@ -185,13 +185,13 @@ impl Default for Config {
             net_chart_rx: true,
             net_chart_tx: true,
             ping_host: String::new(),
-            external_ip: false,
+            external_ip: true,
             traffic_cap_gb: 0,
             traffic_cap_day: 1,
             alerts: crate::alerts::default_rules(),
             lhm_sensors: true,
             animations: true,
-            run_as_admin: false,
+            run_as_admin: true,
         }
     }
 }
@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn text_sizes_and_names_are_kept_in_range() {
         let c = Config::default();
-        assert_eq!((c.popup_font_scale, c.small_font_scale, c.title_font_scale), (1.0, 1.0, 1.0));
+        assert_eq!((c.popup_font_scale, c.small_font_scale, c.title_font_scale), (1.15, 1.1, 1.0));
         assert!(c.cpu_name.is_empty() && c.gpu_name.is_empty());
         let c = Config::parse("popup_font_scale = 1.5
 traffic_font_scale = 9.0
@@ -558,7 +558,7 @@ hidden_items = [\" cpu/popup.history \", \"cpu/popup.history\", \"\"]
         assert_eq!((c.widget_gap, c.edge_left, c.edge_right), (0, EDGE_MAX, 12));
         assert_eq!(c.hidden_items, vec!["cpu/popup.history".to_string()]);
         let d = Config::default();
-        assert_eq!((d.widget_gap, d.edge_left, d.edge_right), (6, 6, 6));
+        assert_eq!((d.widget_gap, d.edge_left, d.edge_right), (12, 10, 6));
     }
 
     #[test]
