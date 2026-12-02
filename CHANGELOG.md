@@ -1,0 +1,66 @@
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="CHANGELOG.en.md">English</a>
+
+<img src="docs/icon.png" width="72" alt="Windows Stats">
+
+# Änderungen
+
+**Alle Neuerungen in Windows Stats, die neueste Version zuerst.**
+
+[Download](../../releases) · [README](README.md)
+
+</div>
+
+## 1.0.0-beta
+
+- Erste eigene Version, aufgebaut auf windows-stats 0.1.8 von husodrn46
+- Neues Sensoren-Fenster: CPU, GPU, Mainboard, Speichermodule und Laufwerke in Gruppen, jeder Wert mit Durchschnitt und Höchstwert seit dem Start
+- LibreHardwareMonitor lässt sich in den Einstellungen aktualisieren: nur auf Knopfdruck, mit SHA-512-Prüfung, Selbsttest und automatischem Zurückrollen
+- Schlanker: Update-Prüfung, KI-Funktionen und das Über-Fenster sind entfernt, nur noch Deutsch und Englisch
+- Neue Option „Als Administrator starten“ für alle Sensoren; mit Windows startet es dann über die Aufgabenplanung, ohne Nachfrage; liegt es in einem für das Konto beschreibbaren Ordner, warnt es vorher
+- Neue Grundeinstellung: Widgets links mit Temperatur, CPU, GPU, Arbeitsspeicher, Datenträger und Netzwerk, Akzent Lila, größere Schrift und Balken, erweiterte Sensoren an
+- Neues Programmsymbol und eigene Versionsinfo
+- Benachrichtigungen warten, solange ein Vollbildspiel, eine Präsentation oder „Nicht stören“ läuft
+- Mit Administratorrechten über die Aufgabenplanung gestartet, liefert das Sensor-Hilfsprogramm CPU-Temperatur, Leistung und Mainboard-Werte; die Hinweistexte erklären das jetzt richtig
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm endet immer zusammen mit Windows Stats, auch nach einem Absturz |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Ein hängendes Sensor-Hilfsprogramm wird erkannt und neu gestartet, statt alte Werte als aktuell zu zeigen |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Fällt ein einzelnes Gerät aus, liefern die übrigen Sensoren weiter |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Ein neues Aktualisierungsintervall übernimmt das Sensor-Hilfsprogramm sofort |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Ohne .NET Framework 4.8 wird das Hilfsprogramm nicht gestartet, statt bei jedem Start einen Download anzubieten |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Taskleiste und Sensoren-Fenster zeigen denselben CPU-Fühler; der rückwärts zählende Abstand zu TjMax gilt nie als Temperatur |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Fehlt der GPU im Hilfsprogramm die Kerntemperatur, erscheint die des Grafiktreibers |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Detailfenster werden nie höher als der Bildschirm und öffnen auf dem Monitor des angeklickten Widgets |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Angeheftete Prozesse verschwinden nicht mehr, wenn die Prozessliste kürzer wird |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Kerntakte stehen bei den richtigen Kernen |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Nach einem Neustart des Explorers bleibt keine alte Leiste zurück, Zeigen und Ziehen beginnen sauber |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein Vollbildprogramm auf einem anderen Monitor blendet die Leiste nicht mehr aus |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Die Leiste auf der linken Seite sitzt wieder an der richtigen Stelle |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Zwei baugleiche Laufwerke lassen sich getrennt ein- und ausschalten |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Festplatten im Ruhezustand werden für die Temperatur nicht mehr aufgeweckt |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Ein entferntes Laufwerk zeigt keine alten Zahlen, ein Laufwerkswechsel misst ohne Neuaufbau weiter |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Die GPU-Last wird je Engine richtig zusammengezählt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein ungültiger Wert in der Konfiguration verwirft nur sich selbst, nicht alle Einstellungen; eine gerade gesperrte Datei wird nicht überschrieben |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Konfiguration übersteht einen Stromausfall beim Speichern |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Das Einstellungsfenster passt auf kleine Bildschirme, und zu schmal gezogen überlappen die Benachrichtigungs-Zeilen nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Touchpads scrollen in den Einstellungen gleichmäßig |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Während das Sprachmenü offen ist, laufen die Messwerte weiter |
+| <picture><img src="https://img.shields.io/badge/Benachrichtigungen-E5A00D?style=flat-square" alt="Benachrichtigungen"></picture> | Eine gemeldete Warnung kommt nicht erneut, nur weil ein Wert kurz fehlte |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Installieren wartet, bis die laufende Instanz wirklich beendet ist, und versucht gesperrte Dateien erneut |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren entfernt den Programmordner zuverlässig, auch wenn die Meldung länger offen bleibt |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Texte, Formen und Programmsymbole werden zwischengespeichert: weniger CPU beim Zeichnen |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Die Protokolldatei bleibt auch im Dauerbetrieb klein |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Akku: Eine unbekannte Lade- oder Entladerate zeigt keinen Unsinn mehr |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Latenzmessung: Ein Host, der anfangs nicht auflösbar war, wird regelmäßig neu gesucht |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Nach dem Standby wird nur einmal neu gemessen |
+
+</details>
+

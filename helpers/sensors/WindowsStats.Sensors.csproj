@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional sensor helper of Windows Stats: reads hardware sensors through
+       LibreHardwareMonitorLib (MPL-2.0, used unmodified) and prints them to stdout, read by
+       Windows Stats as its parent. Targets .NET Framework 4.8 (Windows 10 1903+ and Windows 11). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>WindowsStats.Sensors</AssemblyName>
+    <RootNamespace>WindowsStats.Sensors</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <BaseOutputPath>..\..\target\sensors\bin\</BaseOutputPath>
+    <!-- scripts/build.ps1 passes the release version from Cargo.toml (-p:Version) -->
+    <Version>1.0.0-beta</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Company>Windows Stats</Company>
+    <Product>Windows Stats</Product>
+    <Description>Windows Stats sensor helper (LibreHardwareMonitorLib)</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the library update (LhmUpdate.cs): zip packages, nuget.org's JSON answers -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>

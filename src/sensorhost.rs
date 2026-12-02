@@ -1,0 +1,263 @@
+//! The optional sensor helper (`WindowsStats.Sensors.exe`, LibreHardwareMonitorLib): started as
+//! a hidden child process when the user switches "advanced sensors" on, read line by line on
+//! its own thread. It talks only through its stdout pipe: no port, no shared files. It sits in a
+//! job object that ends it together with Windows Stats (also after a crash), watches its parent
+//! (`--parent`) as well, and is killed when switched off.
+
+use std::os::windows::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+mod stream;
+pub use stream::{HelperInfo, Reading};
+use stream::Shared;
+
+/// Set while the LibreHardwareMonitor update replaces the helper's files: the helper is stopped.
+pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A helper process is running (kept current by the supervisor).
+pub static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The sensor helper is always a child process of the same user, with piped stdout.
+/// The unsigned per-user package must never elevate executable bytes that the user can replace.
+pub struct SensorHost {
+    child: Child,
+    shared: Arc<Mutex<Shared>>,
+    /// kill-on-close job holding the helper: closing it (or this process ending) ends the helper
+    job: Option<windows::Win32::Foundation::HANDLE>,
+    spawned: std::time::Instant,
+    /// the update interval the helper was started with, ms
+    interval: u32,
+}
+
+/// A job object that kills its processes when its last handle closes.
+fn kill_on_close_job(child: &Child) -> Option<windows::Win32::Foundation::HANDLE> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::*;
+    unsafe {
+        let job = CreateJobObjectW(None, None).ok()?;
+        let mut li = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let set = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li as *const _ as *const _, std::mem::size_of_val(&li) as u32);
+        if set.is_err() || AssignProcessToJobObject(job, HANDLE(child.as_raw_handle() as _)).is_err() {
+            crate::log!("sensor helper: no job object, it relies on watching its parent");
+            let _ = CloseHandle(job);
+            return None;
+        }
+        Some(job)
+    }
+}
+
+/// .NET Framework 4.8 is installed (the helper is built for it). Older Windows 10 releases
+/// ship 4.7.2: the helper would only make Windows offer a .NET download on every start.
+fn dotnet48() -> bool {
+    crate::util::reg_dword_hklm(r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release").is_some_and(|r| r >= 528_040)
+}
+
+/// Production builds use only the packaged helper. Development builds can also use the
+/// separate sensor build output. Never search parent or sibling paths in a release.
+fn helper_candidates(exe: &std::path::Path, development: bool) -> Vec<std::path::PathBuf> {
+    let Some(dir) = exe.parent() else { return Vec::new() };
+    let mut candidates = vec![dir.join("sensors").join("WindowsStats.Sensors.exe")];
+    if development {
+        candidates.push(dir.join("..").join("sensors").join("bin").join("Release").join("net48").join("WindowsStats.Sensors.exe"));
+    }
+    candidates
+}
+
+pub fn helper_path() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    helper_candidates(&exe, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
+}
+
+/// Read the helper's lines on a thread into `shared`.
+fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<Shared>>) {
+    let _ = std::thread::Builder::new().name("sensor-helper".into()).spawn(move || {
+        stream::read_stream(reader, shared, |message| crate::log!("{message}"));
+    });
+}
+
+impl SensorHost {
+    /// The unsigned sensor helper always runs with the caller's user privileges.
+    /// Do not introduce UAC elevation without a protected, authenticated deployment.
+    pub fn start(interval_ms: u32) -> Option<SensorHost> {
+        let path = helper_path()?;
+        if !dotnet48() {
+            crate::log!("sensor helper not started: it needs .NET Framework 4.8");
+            return None;
+        }
+        // x64 code: Windows 10 on ARM cannot run it (Windows 11 on ARM emulates x64)
+        if cfg!(target_arch = "aarch64") && !crate::util::is_windows11() {
+            crate::log!("sensor helper not started: x64 helper on Windows 10 on ARM");
+            return None;
+        }
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let interval = interval_ms.clamp(1000, 10_000);
+        let mut child = Command::new(&path)
+            .args(["--interval", &interval.to_string(), "--parent", &std::process::id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .current_dir(path.parent().unwrap_or(std::path::Path::new(".")))
+            .spawn()
+            .map_err(|e| crate::log!("sensor helper failed to start: {e}"))
+            .ok()?;
+        let job = kill_on_close_job(&child);
+        let Some(stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        };
+        let shared: Arc<Mutex<Shared>> = Arc::default();
+        spawn_reader(stdout, shared.clone());
+        crate::log!("sensor helper started: {}", path.display());
+        Some(SensorHost { child, shared, job, spawned: std::time::Instant::now(), interval })
+    }
+
+    pub fn readings(&self) -> (Vec<Reading>, HelperInfo) {
+        self.shared.lock().map(|g| (g.readings.clone(), g.info)).unwrap_or_default()
+    }
+
+    /// The helper is no longer useful: the process ended (crashed, killed, gave up), its output
+    /// ended, or it stopped sending batches (hanging in a driver call). Old readings would
+    /// otherwise be shown, and alerted on, as if they were live.
+    pub fn exited(&mut self) -> bool {
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            return true;
+        }
+        // the first batch can take a while (hardware detection); later ones come every interval
+        let max_age = std::time::Duration::from_millis(self.interval as u64 * 10).max(std::time::Duration::from_secs(30));
+        let first = std::time::Duration::from_secs(120);
+        self.shared.lock().map_or(true, |g| {
+            g.ended
+                || match g.last_batch {
+                    Some(t) => t.elapsed() > max_age,
+                    None => self.spawned.elapsed() > first,
+                }
+        })
+    }
+}
+
+/// How long to wait before starting the helper again after its `n`th stop in a row (1-based):
+/// 10 s, 20 s, 40 s … at most 10 minutes, so a helper that keeps failing costs next to nothing.
+pub fn restart_delay(n: u32) -> std::time::Duration {
+    let shift = n.saturating_sub(1).min(6);
+    std::time::Duration::from_secs((10u64 << shift).min(600))
+}
+
+/// A helper that ran this long before stopping counts as a fresh failure, not a repeated one.
+const STABLE: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Keeps the helper running while advanced sensors are on: starts it, notices when it stops by
+/// itself and starts it again, waiting longer while it keeps failing. Lives on the collector
+/// thread; `sync` is called on every configuration change and every sample.
+#[derive(Default)]
+pub struct Supervisor {
+    host: Option<SensorHost>,
+    started: Option<std::time::Instant>,
+    retry_at: Option<std::time::Instant>,
+    failures: u32,
+    /// the helper stopped by itself and is waiting to be started again
+    stopped: bool,
+}
+
+impl Supervisor {
+    pub fn sync(&mut self, on: bool, interval_ms: u32) {
+        use std::sync::atomic::Ordering;
+        self.sync_inner(on && !PAUSED.load(Ordering::SeqCst), interval_ms);
+        RUNNING.store(self.host.is_some(), Ordering::SeqCst);
+    }
+
+    fn sync_inner(&mut self, on: bool, interval_ms: u32) {
+        if !on {
+            *self = Supervisor::default();
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self.host.as_ref().is_some_and(|h| h.interval != interval_ms.clamp(1000, 10_000)) {
+            // a new update interval: the helper takes it only at start
+            self.host = None;
+            self.retry_at = None;
+        }
+        if let Some(h) = self.host.as_mut() {
+            if !h.exited() {
+                return;
+            }
+            let long_run = self.started.is_some_and(|t| now.duration_since(t) >= STABLE);
+            self.failures = if long_run { 1 } else { self.failures + 1 };
+            let wait = restart_delay(self.failures);
+            crate::log!("sensor helper stopped or stopped answering; starting it again in {} s", wait.as_secs());
+            self.host = None;
+            self.stopped = true;
+            self.retry_at = Some(now + wait);
+            return;
+        }
+        if self.retry_at.is_some_and(|t| now < t) {
+            return;
+        }
+        self.host = SensorHost::start(interval_ms);
+        self.started = Some(now);
+        if self.host.is_some() {
+            self.stopped = false;
+            self.retry_at = None;
+        } else {
+            // missing or failing to start: try again later instead of on every sample
+            self.failures += 1;
+            self.retry_at = Some(now + restart_delay(self.failures));
+        }
+    }
+
+    pub fn host(&self) -> Option<&SensorHost> {
+        self.host.as_ref()
+    }
+
+    /// Switched on, but the helper stopped and is waiting to be started again.
+    pub fn restarting(&self) -> bool {
+        self.stopped && self.host.is_none()
+    }
+}
+
+impl Drop for SensorHost {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(job) = self.job.take() {
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(job);
+            }
+        }
+        crate::log!("sensor helper stopped");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restarts_back_off_up_to_ten_minutes() {
+        let secs: Vec<u64> = (0..=9).map(|n| restart_delay(n).as_secs()).collect();
+        assert_eq!(secs, vec![10, 10, 20, 40, 80, 160, 320, 600, 600, 600]);
+        assert_eq!(restart_delay(u32::MAX).as_secs(), 600);
+    }
+
+    #[test]
+    fn switched_off_helper_is_not_restarting() {
+        let mut s = Supervisor::default();
+        s.sync(false, 2000);
+        assert!(s.host().is_none());
+        assert!(!s.restarting());
+    }
+
+    #[test]
+    fn release_only_uses_packaged_sensor_helper() {
+        let exe = std::path::Path::new(r"C:\Windows Stats\WindowsStats.exe");
+        let expected = exe.parent().unwrap().join("sensors").join("WindowsStats.Sensors.exe");
+        assert_eq!(helper_candidates(exe, false), vec![expected.clone()]);
+        let debug = helper_candidates(exe, true);
+        assert_eq!(debug[0], expected);
+        assert_eq!(debug.len(), 2);
+        assert!(debug[1].ends_with(std::path::Path::new(r"sensors\bin\Release\net48\WindowsStats.Sensors.exe")));
+    }
+}

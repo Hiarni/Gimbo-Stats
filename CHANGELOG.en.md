@@ -1,0 +1,66 @@
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="CHANGELOG.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
+
+<img src="docs/icon.png" width="72" alt="Windows Stats">
+
+# Changelog
+
+**Everything new in Windows Stats, newest version first.**
+
+[Download](../../releases) · [README](README.en.md)
+
+</div>
+
+## 1.0.0-beta
+
+- First own version, built on windows-stats 0.1.8 by husodrn46
+- New sensors panel: CPU, GPU, motherboard, memory modules and drives in groups, each value with its average and peak since start
+- LibreHardwareMonitor can be updated in the settings: only on a click, with SHA-512 check, self-test and automatic rollback
+- Leaner: update check, AI features and the About window are removed, German and English only
+- New option "Run as administrator" for all sensors; it then starts with Windows through Task Scheduler, without a prompt; it warns first when it sits in a folder the account can write to
+- New defaults: widgets on the left with temperature, CPU, GPU, memory, disk and network, purple accent, larger text and bars, advanced sensors on
+- New program icon and own version information
+- Notifications wait while a full-screen game, a presentation or Focus is on
+- Started with administrator rights through Task Scheduler, the sensor helper delivers CPU temperature, power and motherboard values; the hints now explain this correctly
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | The sensor helper always ends together with Windows Stats, also after a crash |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | A hanging sensor helper is detected and restarted instead of showing old values as current |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | When one device fails, the other sensors keep reporting |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | The sensor helper takes a new update interval right away |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | Without .NET Framework 4.8 the helper is not started, instead of offering a download on every start |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | Taskbar and sensors panel show the same CPU sensor; the counting-down distance to TjMax is never taken as a temperature |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | When the helper reports no core temperature for the GPU, the display driver's one is shown |
+| <picture><img src="https://img.shields.io/badge/Panels-EC4899?style=flat-square" alt="Panels"></picture> | Detail panels are never taller than the screen and open on the monitor of the clicked widget |
+| <picture><img src="https://img.shields.io/badge/Panels-EC4899?style=flat-square" alt="Panels"></picture> | Pinned processes no longer vanish when the process list gets shorter |
+| <picture><img src="https://img.shields.io/badge/Panels-EC4899?style=flat-square" alt="Panels"></picture> | Core clocks are shown at the right cores |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | After Explorer restarts no old strip is left behind, hovering and dragging start clean |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | A full-screen program on another monitor no longer hides the strip |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: the strip on the left side sits in the right place again |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | Two identical drives can be switched on and off separately |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | Sleeping hard disks are no longer woken up for their temperature |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | A removed drive shows no old figures, switching drives keeps measuring without a rebuild |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | GPU load is added up correctly per engine |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | An invalid value in the configuration drops only itself, not all settings; a file locked at the moment is not overwritten |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The configuration survives a power cut while saving |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The settings window fits small screens, and narrowed down the notification rows no longer overlap |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Touchpads scroll the settings smoothly |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Readings keep coming while the language menu is open |
+| <picture><img src="https://img.shields.io/badge/Notifications-E5A00D?style=flat-square" alt="Notifications"></picture> | A warning already shown does not come again just because a value was missing for a moment |
+| <picture><img src="https://img.shields.io/badge/Install-0EA5E9?style=flat-square" alt="Install"></picture> | Installing waits until the running instance has really ended and retries locked files |
+| <picture><img src="https://img.shields.io/badge/Install-0EA5E9?style=flat-square" alt="Install"></picture> | Uninstalling removes the program folder reliably, also when its message stays open for a while |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | Text, shapes and program icons are cached: less CPU for drawing |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | The log file stays small also when the app runs for weeks |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Battery: an unknown charge or discharge rate no longer shows nonsense |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Latency: a host that could not be resolved at first is looked up again regularly |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | After sleep the measurement restarts only once |
+
+</details>
+

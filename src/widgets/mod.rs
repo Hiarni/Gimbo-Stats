@@ -1,0 +1,863 @@
+//! Taskbar widgets: BarChart, LineChart, Mini, Speed, DualChart, Battery.
+//! Every widget draws into a horizontal strip of height `Theme::inner_h`.
+
+use crate::canvas::{ramp, Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD, usage_color, GREEN, ORANGE, RED, YELLOW};
+use crate::metrics::MetricsData;
+use crate::util::{format_bytes_rate, format_size};
+
+/// How a module is coloured: accent, by utilisation, monochrome, or a fixed colour.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ColorMode {
+    /// charts in the accent colour, text values in the plain text colour
+    Accent,
+    /// green -> yellow -> orange -> red by value
+    Utilization,
+    /// everything in the text colour
+    Mono,
+    Fixed(Color),
+}
+
+impl ColorMode {
+    pub fn parse(s: &str) -> ColorMode {
+        match s {
+            "accent" | "" => ColorMode::Accent,
+            "utilization" => ColorMode::Utilization,
+            "mono" => ColorMode::Mono,
+            other => named_color(other).map(ColorMode::Fixed).unwrap_or(ColorMode::Accent),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Theme {
+    pub text: Color,
+    pub dim: Color,
+    pub accent: Color,
+    pub light: bool,
+    pub scale: f32,
+    pub inner_h: i32,
+    pub labels: bool,
+    /// multiplier for widget text (Font size menu)
+    pub font_scale: f32,
+    /// draw a gap + divider between P and E cores
+    pub split_pe: bool,
+    /// width of chart widgets in DIP
+    pub chart_w: f32,
+    /// width of one core bar in DIP (Bar width in the menu)
+    pub bar_w: f32,
+    /// colour mode per module, indexed like MODULES
+    pub modes: [ColorMode; 7],
+    /// series shown in the network popup chart
+    pub net_rx: bool,
+    pub net_tx: bool,
+}
+
+impl Theme {
+    /// DIP -> physical pixels
+    pub fn s(&self, dip: f32) -> i32 {
+        (dip * self.scale).round().max(1.0) as i32
+    }
+    /// Widget text font, scaled by the Font size setting.
+    fn font(&self, dip: f32, weight: i32) -> FontSpec {
+        FontSpec { px: self.s(dip * self.font_scale), weight }
+    }
+    /// Fixed-size font (vertical labels).
+    fn font_fixed(&self, dip: f32, weight: i32) -> FontSpec {
+        FontSpec { px: self.s(dip), weight }
+    }
+
+    /// Vertical label of a widget: the module's three letters.
+    pub fn label(&self, k: Kind) -> String {
+        short_label(k).to_string()
+    }
+
+    pub fn mode(&self, k: Kind) -> ColorMode {
+        self.modes[MODULES.iter().position(|m| *m == k).unwrap_or(0)]
+    }
+
+    /// Utilisation colour flowing from `base` to yellow, orange and red (see `usage_color`),
+    /// darker shades on a light taskbar so yellow/orange stay readable.
+    pub fn usage(&self, v: f32, base: Color) -> Color {
+        if self.light {
+            ramp(v, &[(0.5, base), (0.6, Color::rgb(0xB8, 0x86, 0x00)), (0.75, Color::rgb(0xE0, 0x5A, 0x00)), (0.9, Color::rgb(0xD3, 0x2F, 0x2F))])
+        } else {
+            usage_color(v, base)
+        }
+    }
+
+    /// Colour for chart geometry (bars, lines) of a module at value `v` (0..1).
+    pub fn chart_color(&self, k: Kind, v: f32) -> Color {
+        match self.mode(k) {
+            ColorMode::Accent => self.accent,
+            ColorMode::Utilization => self.usage(v, self.accent),
+            ColorMode::Mono => self.text,
+            ColorMode::Fixed(c) => c,
+        }
+    }
+
+    /// Width of chart lines: a little over one pixel, crisp at every scale.
+    pub fn line_w(&self) -> f32 {
+        (1.25 * self.scale).max(1.0)
+    }
+
+    /// The frame of a chart or of the core bars: a faint rounded panel instead of a hard outline.
+    pub fn chart_frame(&self, c: &mut Canvas, x: i32, y: i32, w: i32, h: i32) {
+        let r = self.s(3.0) as f32;
+        c.fill_round_rect(x, y, w, h, r, self.text.alpha(if self.light { 0.05 } else { 0.06 }));
+        c.stroke_round_rect_r(x, y, w, h, r, self.text.alpha(if self.light { 0.22 } else { 0.20 }));
+    }
+
+    /// Colour for a text value of a module.
+    pub fn value_color(&self, k: Kind, v: f32) -> Color {
+        match self.mode(k) {
+            ColorMode::Accent | ColorMode::Mono => self.text,
+            ColorMode::Utilization => self.usage(v, self.text),
+            ColorMode::Fixed(c) => c,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- palette
+
+pub const BLUE: Color = Color::rgb(0x2E, 0x7C, 0xF6);
+
+/// (config name, i18n key of the menu title, colour). "system" is resolved from the Windows accent colour.
+pub const PALETTE: &[(&str, &str, Color)] = &[
+    ("system", "colour.system", BLUE),
+    ("blue", "colour.blue", BLUE),
+    ("green", "colour.green", Color::rgb(0x34, 0xC7, 0x59)),
+    ("red", "colour.red", Color::rgb(0xFF, 0x3B, 0x30)),
+    ("orange", "colour.orange", Color::rgb(0xFF, 0x95, 0x00)),
+    ("yellow", "colour.yellow", Color::rgb(0xFF, 0xCC, 0x00)),
+    ("purple", "colour.purple", Color::rgb(0xAF, 0x52, 0xDE)),
+    ("pink", "colour.pink", Color::rgb(0xFF, 0x2D, 0x55)),
+    ("teal", "colour.teal", Color::rgb(0x30, 0xB0, 0xC7)),
+    ("cyan", "colour.cyan", Color::rgb(0x32, 0xAD, 0xE6)),
+    ("indigo", "colour.indigo", Color::rgb(0x58, 0x56, 0xD6)),
+    ("white", "colour.white", Color::rgb(0xFF, 0xFF, 0xFF)),
+    ("black", "colour.black", Color::rgb(0x00, 0x00, 0x00)),
+];
+
+/// Palette name or "#RRGGBB" -> colour.
+pub fn named_color(name: &str) -> Option<Color> {
+    if name == "system" {
+        return Some(crate::util::system_accent_color().unwrap_or(BLUE));
+    }
+    if let Some((_, _, c)) = PALETTE.iter().find(|(n, _, _)| *n == name) {
+        return Some(*c);
+    }
+    Color::from_hex(name)
+}
+
+/// Module a widget belongs to (one popup per kind).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Cpu,
+    Gpu,
+    Mem,
+    Disk,
+    Net,
+    Battery,
+    Sensors,
+}
+
+impl Kind {
+    /// Translated module name for the menu.
+    pub fn title(self) -> String {
+        crate::i18n::t(match self {
+            Kind::Cpu => "module.cpu",
+            Kind::Gpu => "module.gpu",
+            Kind::Mem => "module.ram",
+            Kind::Disk => "module.disk",
+            Kind::Net => "module.network",
+            Kind::Battery => "module.battery",
+            Kind::Sensors => "module.sensors",
+        })
+    }
+}
+
+/// Every available widget, in module order. (kind, config name, i18n key of the menu title)
+pub const CATALOG: &[(Kind, &str, &str)] = &[
+    (Kind::Cpu, "cpu_bars", "widget.bar_chart"),
+    (Kind::Cpu, "cpu_line", "widget.line_chart"),
+    (Kind::Cpu, "cpu_mini", "widget.mini"),
+    (Kind::Cpu, "cpu_ring", "widget.ring"),
+    (Kind::Gpu, "gpu", "widget.mini"),
+    (Kind::Gpu, "gpu_line", "widget.line_chart"),
+    (Kind::Gpu, "gpu_ring", "widget.ring"),
+    (Kind::Mem, "mem", "widget.mini"),
+    (Kind::Mem, "mem_line", "widget.line_chart"),
+    (Kind::Mem, "mem_ring", "widget.ring"),
+    (Kind::Mem, "mem_text", "widget.used_free"),
+    (Kind::Disk, "disk", "widget.speed"),
+    (Kind::Disk, "disk_chart", "widget.chart"),
+    (Kind::Net, "net", "widget.speed"),
+    (Kind::Net, "net_chart", "widget.chart"),
+    (Kind::Battery, "battery", "widget.battery"),
+    (Kind::Sensors, "temp", "widget.temperature"),
+];
+
+pub const MODULES: &[Kind] = &[Kind::Cpu, Kind::Gpu, Kind::Mem, Kind::Disk, Kind::Net, Kind::Battery, Kind::Sensors];
+
+/// True for the history-chart widgets (the ones that can be stretched on a vertical taskbar).
+pub fn is_chart(name: &str) -> bool {
+    let n = split_name(name).1;
+    n.ends_with("_line") || n.ends_with("_chart")
+}
+
+/// "machine/cpu_line" -> ("machine", "cpu_line") (winstats remote names); "cpu_line" -> ("", "cpu_line").
+pub fn split_name(name: &str) -> (&str, &str) {
+    match name.find('/') {
+        Some(p) => (&name[..p], &name[p + 1..]),
+        None => ("", name),
+    }
+}
+
+fn catalog_index(name: &str) -> Option<usize> {
+    let (_, base) = split_name(name);
+    CATALOG.iter().position(|(_, n, _)| *n == base)
+}
+
+/// (source, module) a config name belongs to; None for unknown widgets.
+fn block_key(name: &str) -> Option<(String, Kind)> {
+    let (src, _) = split_name(name);
+    catalog_index(name).map(|i| (src.to_string(), CATALOG[i].0))
+}
+
+/// Enable or disable a widget in the config list, keeping widgets of one module together.
+pub fn toggle_widget(list: &mut Vec<String>, name: &str) {
+    if let Some(i) = list.iter().position(|n| n == name) {
+        list.remove(i);
+        return;
+    }
+    let Some(idx) = catalog_index(name) else { return };
+    let Some(key) = block_key(name) else { return };
+    if let Some(pos) = list.iter().rposition(|n| block_key(n).as_ref() == Some(&key)) {
+        list.insert(pos + 1, name.to_string());
+        return;
+    }
+    // first widget of its module: in the module order of the catalog
+    let pos = list.iter().position(|n| catalog_index(n).map(|j| j > idx).unwrap_or(false)).unwrap_or(list.len());
+    list.insert(pos, name.to_string());
+}
+
+/// True for a name the builder understands.
+pub fn is_known(name: &str) -> bool {
+    split_name(name).0.is_empty() && catalog_index(name).is_some()
+}
+
+/// Drop unknown names (and "machine/widget" names of the remote machines winstats had) and
+/// duplicates, so config indices line up with the built widget list.
+pub fn normalize(list: &mut Vec<String>) {
+    let mut seen: Vec<String> = Vec::new();
+    list.retain(|n| {
+        let ok = is_known(n) && !seen.contains(n);
+        if ok {
+            seen.push(n.clone());
+        } else {
+            crate::log!("unknown or repeated widget '{n}' in config, dropped");
+        }
+        ok
+    });
+}
+
+/// Move every local widget of `kind` one block to the left (-1) or right (+1).
+pub fn move_module(list: &mut Vec<String>, kind: Kind, dir: i32) {
+    move_block(list, &(String::new(), kind), dir)
+}
+
+fn move_block(list: &mut Vec<String>, which: &(String, Kind), dir: i32) {
+    move_by(list, which, dir, block_key)
+}
+
+fn move_by(list: &mut Vec<String>, which: &(String, Kind), dir: i32, key: impl Fn(&str) -> Option<(String, Kind)>) {
+    // blocks of consecutive entries, in list order
+    let mut blocks: Vec<((String, Kind), Vec<String>)> = Vec::new();
+    for n in list.iter() {
+        let Some(k) = key(n) else { continue };
+        match blocks.last_mut() {
+            Some((bk, names)) if *bk == k => names.push(n.clone()),
+            _ => blocks.push((k, vec![n.clone()])),
+        }
+    }
+    // merge scattered blocks of the same key into the first one so the move is predictable
+    let mut merged: Vec<((String, Kind), Vec<String>)> = Vec::new();
+    for (k, names) in blocks {
+        if let Some((_, existing)) = merged.iter_mut().find(|(bk, _)| *bk == k) {
+            existing.extend(names);
+        } else {
+            merged.push((k, names));
+        }
+    }
+    let Some(pos) = merged.iter().position(|(k, _)| k == which) else { return };
+    let target = pos as i32 + dir;
+    if target < 0 || target >= merged.len() as i32 {
+        return;
+    }
+    merged.swap(pos, target as usize);
+    *list = merged.into_iter().flat_map(|(_, names)| names).collect();
+}
+
+pub trait Widget {
+    fn kind(&self) -> Kind;
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32;
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData);
+}
+
+pub fn build(names: &[String]) -> Vec<Box<dyn Widget>> {
+    let mut out: Vec<Box<dyn Widget>> = Vec::new();
+    for n in names {
+        match n.as_str() {
+            "cpu_bars" => out.push(Box::new(CpuBars)),
+            "cpu_line" => out.push(Box::new(Line(Kind::Cpu))),
+            "cpu_mini" => out.push(Box::new(Mini(Kind::Cpu))),
+            "cpu_ring" => out.push(Box::new(Ring(Kind::Cpu))),
+            "gpu_ring" => out.push(Box::new(Ring(Kind::Gpu))),
+            "mem_ring" => out.push(Box::new(Ring(Kind::Mem))),
+            "gpu" => out.push(Box::new(Mini(Kind::Gpu))),
+            "gpu_line" => out.push(Box::new(Line(Kind::Gpu))),
+            "mem" => out.push(Box::new(Mini(Kind::Mem))),
+            "mem_line" => out.push(Box::new(Line(Kind::Mem))),
+            "mem_text" => out.push(Box::new(MemText)),
+            "disk" => out.push(Box::new(Speed(Kind::Disk))),
+            "disk_chart" => out.push(Box::new(DualChart(Kind::Disk))),
+            "net" => out.push(Box::new(Speed(Kind::Net))),
+            "net_chart" => out.push(Box::new(DualChart(Kind::Net))),
+            "battery" => out.push(Box::new(BatteryWidget)),
+            "temp" => out.push(Box::new(TempWidget)),
+            other => crate::log!("unknown widget '{other}' in config"),
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- label column
+
+const LABEL_DIP: f32 = 6.0;
+
+pub fn label_width(t: &Theme) -> i32 {
+    if t.labels { t.s(LABEL_DIP) + t.s(2.0) } else { 0 }
+}
+
+/// Three letters stacked vertically in a narrow column.
+fn draw_label(c: &mut Canvas, x: i32, y: i32, t: &Theme, label: &str) {
+    if !t.labels {
+        return;
+    }
+    let f = t.font_fixed(7.0, FW_SEMIBOLD);
+    let chars: Vec<char> = label.chars().take(3).collect();
+    let slot = t.inner_h as f32 / chars.len().max(1) as f32;
+    for (i, ch) in chars.iter().enumerate() {
+        let s = ch.to_string();
+        let (w, h) = c.measure_text(&s, f);
+        let cx = x + (t.s(LABEL_DIP) - w) / 2;
+        let cy = y + (slot * i as f32 + (slot - h as f32) / 2.0).round() as i32;
+        c.draw_text(&s, cx, cy, f, t.dim);
+    }
+}
+
+fn short_label(k: Kind) -> &'static str {
+    match k {
+        Kind::Cpu => "CPU",
+        Kind::Gpu => "GPU",
+        Kind::Mem => "RAM",
+        Kind::Disk => "DSK",
+        Kind::Net => "NET",
+        Kind::Battery => "BAT",
+        Kind::Sensors => "TMP",
+    }
+}
+
+/// 0..1 value of a module, if it has one.
+fn value(k: Kind, m: &MetricsData) -> Option<f32> {
+    match k {
+        Kind::Cpu => Some(m.cpu_total),
+        Kind::Gpu => m.gpu,
+        Kind::Mem => Some(m.mem.pct),
+        _ => None,
+    }
+}
+
+fn history(k: Kind, m: &MetricsData) -> Vec<f32> {
+    match k {
+        Kind::Cpu => m.cpu_history.iter().cloned().collect(),
+        Kind::Gpu => m.gpu_history.iter().cloned().collect(),
+        Kind::Mem => m.mem_history.iter().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+// ---------------------------------------------------------------- CPU bar chart
+
+pub struct CpuBars;
+
+/// (config name, bar width in DIP, i18n key) for the Bar width menu; "small" is the default.
+pub const BAR_WIDTHS: &[(&str, f32, &str)] = &[("small", 3.0, "menu.small"), ("medium", 4.0, "menu.medium"), ("large", 5.0, "menu.large")];
+
+pub fn bar_width_dip(name: &str) -> f32 {
+    BAR_WIDTHS.iter().find(|(n, _, _)| *n == name).map(|b| b.1).unwrap_or(3.0)
+}
+
+fn bar_geometry(t: &Theme, n: usize) -> (i32, i32, i32) {
+    // (bar width, gap, padding) in px: one width for every machine so bars line up across the
+    // strip; only very wide parts (more than 32 cores) get thinner bars
+    let bw_dip = if n > 32 { 1.0 } else { t.bar_w };
+    (t.s(bw_dip), t.s(1.0), t.s(2.0))
+}
+
+
+impl Widget for CpuBars {
+    fn kind(&self) -> Kind {
+        Kind::Cpu
+    }
+    fn width(&self, _c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        let n = m.cpu_cores.len().max(1);
+        let (bw, gap, pad) = bar_geometry(t, n);
+        // each P|E boundary adds: extra space, 1px divider, extra space, plus a normal gap after it
+        let extra = t.s(2.0);
+        let breaks = if t.split_pe { m.cpu_breaks().iter().filter(|b| **b).count() as i32 } else { 0 };
+        label_width(t) + pad * 2 + n as i32 * bw + (n as i32 - 1) * gap + breaks * (2 * extra + 1 + gap) + 2
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, &t.label(Kind::Cpu));
+        let x = x + label_width(t);
+        let n = m.cpu_cores.len().max(1);
+        let (bw, gap, pad) = bar_geometry(t, n);
+        let box_w = self.width(c, t, m) - label_width(t);
+        t.chart_frame(c, x, y, box_w, t.inner_h);
+        let bottom = y + t.inner_h - 1 - pad;
+        let max_h = (t.inner_h - 2 - pad * 2) as f32;
+        let top_class = m.cpu_classes.iter().cloned().max().unwrap_or(0);
+        let breaks_at = m.cpu_breaks();
+        let mut bx = x + 1 + pad;
+        for (i, v) in m.cpu_cores.iter().enumerate() {
+            let class = m.cpu_classes.get(i).cloned().unwrap_or(top_class);
+            if t.split_pe && breaks_at.get(i).cloned().unwrap_or(false) {
+                // P|E boundary: gap, extra, divider, extra, gap (symmetric around the line)
+                let extra = t.s(2.0);
+                c.fill_rect(bx + extra, y + 1 + pad, 1, max_h as i32, t.dim.alpha(0.35));
+                bx += extra + 1 + extra + gap;
+            }
+            let mut col = t.chart_color(Kind::Cpu, *v);
+            if class != top_class {
+                col = col.alpha(0.6); // E-cores lighter
+            }
+            // faint track so idle cores stay visible
+            c.fill_rect(bx, y + 1 + pad, bw, max_h as i32, t.dim.alpha(0.12));
+            c.fill_bar(bx, bottom, bw, (v * max_h).max(1.0), col);
+            bx += bw + gap;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- line chart (CPU / GPU / RAM)
+
+pub struct Line(pub Kind);
+
+impl Widget for Line {
+    fn kind(&self) -> Kind {
+        self.0
+    }
+    fn width(&self, _c: &mut Canvas, t: &Theme, _m: &MetricsData) -> i32 {
+        label_width(t) + t.s(t.chart_w)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, &t.label(self.0));
+        let x = x + label_width(t);
+        let w = t.s(t.chart_w);
+        t.chart_frame(c, x, y, w, t.inner_h);
+        let vals = history(self.0, m);
+        let col = t.chart_color(self.0, vals.last().cloned().unwrap_or(0.0));
+        let pad = t.s(1.0);
+        c.area_chart(x + pad, y + pad, w - pad * 2, t.inner_h - pad * 2, &vals, col, col.alpha(0.45), t.line_w(), false);
+    }
+}
+
+// ---------------------------------------------------------------- Mini (label above value)
+
+// ---------------------------------------------------------------- ring gauge
+
+/// A ring that fills clockwise with the module's load, the percentage inside it and the
+/// vertical label beside it (CPU, memory, GPU).
+pub struct Ring(pub Kind);
+
+impl Ring {
+    /// A little more than the content row, so the number inside stays readable.
+    fn diameter(t: &Theme) -> i32 {
+        ((t.inner_h as f32) * 1.15).round() as i32
+    }
+}
+
+impl Widget for Ring {
+    fn kind(&self) -> Kind {
+        self.0
+    }
+    fn width(&self, _c: &mut Canvas, t: &Theme, _m: &MetricsData) -> i32 {
+        label_width(t) + Ring::diameter(t)
+    }
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, &t.label(self.0));
+        let d = Ring::diameter(t) as f32;
+        let stroke = (d * 0.11).max(2.0);
+        let r = (d - stroke) / 2.0;
+        let cx = (x + label_width(t)) as f32 + d / 2.0;
+        let cy = y as f32 + t.inner_h as f32 / 2.0;
+        let tau = std::f32::consts::PI * 2.0;
+        c.stroke_arc(cx, cy, r, stroke, 0.0, tau, t.text.alpha(if t.light { 0.14 } else { 0.16 }));
+        let v = value(self.0, m).map(|v| v.clamp(0.0, 1.0));
+        if let Some(v) = v.filter(|v| *v > 0.005) {
+            c.stroke_arc(cx, cy, r, stroke, 0.0, tau * v, t.chart_color(self.0, v));
+        }
+        let text = match v {
+            Some(v) => format!("{}", (v * 100.0).round() as i32),
+            None => "--".into(),
+        };
+        // sized to the ring, not to the Font size setting, so "100" always fits inside
+        let f = FontSpec { px: (d * 0.37).round() as i32, weight: FW_SEMIBOLD };
+        let (tw, th) = c.measure_text(&text, f);
+        let col = match v {
+            Some(v) => t.value_color(self.0, v),
+            None => t.dim,
+        };
+        c.draw_text(&text, (cx - tw as f32 / 2.0).round() as i32, (cy - th as f32 / 2.0).round() as i32, f, col);
+    }
+}
+
+pub struct Mini(pub Kind);
+
+fn pct_text(v: Option<f32>) -> String {
+    match v {
+        Some(v) => format!("{}%", (v * 100.0).round() as i32),
+        None => "--".into(),
+    }
+}
+
+impl Widget for Mini {
+    fn kind(&self) -> Kind {
+        self.0
+    }
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        let label = t.label(self.0);
+        let v = value(self.0, m);
+        let lw = c.measure_text(&label, t.font(7.5, FW_NORMAL)).0;
+        let vw = c.measure_text(&pct_text(v), t.font(11.0, FW_SEMIBOLD)).0;
+        let reserve = c.measure_text("100%", t.font(11.0, FW_SEMIBOLD)).0;
+        lw.max(vw).max(reserve)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        let label = t.label(self.0);
+        let v = value(self.0, m);
+        let w = self.width(c, t, m);
+        let lf = t.font(7.5, FW_NORMAL);
+        let vf = t.font(11.0, FW_SEMIBOLD);
+        let (lw, lh) = c.measure_text(&label, lf);
+        let text = pct_text(v);
+        let (vw, vh) = c.measure_text(&text, vf);
+        let total = lh + vh - t.s(2.0);
+        let top = y + (t.inner_h - total) / 2;
+        c.draw_text(&label, x + (w - lw) / 2, top, lf, t.dim);
+        let col = match v {
+            Some(v) => t.value_color(self.0, v),
+            None => t.dim,
+        };
+        c.draw_text(&text, x + (w - vw) / 2, top + lh - t.s(2.0), vf, col);
+    }
+}
+
+// ---------------------------------------------------------------- Speed (two rows with dots)
+
+pub struct Speed(pub Kind);
+
+pub const DOWN: Color = Color::rgb(0x2E, 0x9C, 0xF6);
+pub const UP: Color = Color::rgb(0xF4, 0x43, 0x36);
+pub const READ: Color = Color::rgb(0x9C, 0x6A, 0xF6);
+pub const WRITE: Color = Color::rgb(0xFF, 0x98, 0x00);
+
+/// Colours of the two series (download/upload, read/write) under the module colour mode.
+fn pair_colors(k: Kind, t: &Theme) -> (Color, Color) {
+    let default = if k == Kind::Disk { (READ, WRITE) } else { (DOWN, UP) };
+    match t.mode(k) {
+        ColorMode::Accent | ColorMode::Utilization => default,
+        ColorMode::Mono => (t.text, t.dim),
+        ColorMode::Fixed(c) => (c, default.1),
+    }
+}
+
+fn pair_now(k: Kind, m: &MetricsData, t: &Theme) -> [(f64, Color); 2] {
+    let (a, b) = pair_colors(k, t);
+    match k {
+        Kind::Disk => [(m.disk_read, a), (m.disk_write, b)],
+        _ => [(m.net_rx, a), (m.net_tx, b)],
+    }
+}
+
+fn pair_history(k: Kind, m: &MetricsData, t: &Theme) -> (Vec<f32>, Vec<f32>, Color, Color, f32) {
+    let (a, b) = pair_colors(k, t);
+    match k {
+        Kind::Disk => (
+            m.disk_history.iter().map(|v| v.0).collect(),
+            m.disk_history.iter().map(|v| v.1).collect(),
+            a,
+            b,
+            1024.0 * 1024.0,
+        ),
+        _ => (
+            m.net_history.iter().map(|v| v.0).collect(),
+            m.net_history.iter().map(|v| v.1).collect(),
+            a,
+            b,
+            10.0 * 1024.0,
+        ),
+    }
+}
+
+impl Widget for Speed {
+    fn kind(&self) -> Kind {
+        self.0
+    }
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        let f = t.font(9.0, FW_NORMAL);
+        let reserve = c.measure_text(&format_bytes_rate(88.8 * 1024.0 * 1024.0), f).0;
+        let cur = pair_now(self.0, m, t).iter().map(|(v, _)| c.measure_text(&format_bytes_rate(*v), f).0).max().unwrap_or(0);
+        label_width(t) + t.s(4.0) + t.s(3.0) + reserve.max(cur)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, &t.label(self.0));
+        let x = x + label_width(t);
+        let f = t.font(9.0, FW_NORMAL);
+        let rows = pair_now(self.0, m, t);
+        let row_h = t.inner_h as f32 / 2.0;
+        let dot_r = t.s(4.0) as f32 / 2.0;
+        let text_x = x + t.s(4.0) + t.s(3.0);
+        for (i, (v, col)) in rows.iter().enumerate() {
+            let cy = y as f32 + row_h * i as f32 + row_h / 2.0;
+            let active = *v > 1024.0;
+            c.fill_circle(x as f32 + dot_r, cy, dot_r, if active { *col } else { t.dim.alpha(0.35) });
+            let s = format_bytes_rate(*v);
+            let (_, th) = c.measure_text(&s, f);
+            c.draw_text(&s, text_x, (cy - th as f32 / 2.0).round() as i32, f, t.text);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Memory text (used over free)
+
+pub struct MemText;
+
+impl MemText {
+    fn rows(m: &MetricsData) -> [String; 2] {
+        [format_size(m.mem.used), format_size(m.mem.total.saturating_sub(m.mem.used))]
+    }
+}
+
+impl Widget for MemText {
+    fn kind(&self) -> Kind {
+        Kind::Mem
+    }
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        let f = t.font(10.0, FW_SEMIBOLD);
+        let reserve = c.measure_text(&format_size(88 * 1024 * 1024 * 1024 + 900 * 1024 * 1024), f).0;
+        let cur = Self::rows(m).iter().map(|v| c.measure_text(v, f).0).max().unwrap_or(0);
+        label_width(t) + reserve.max(cur)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, "RAM");
+        let x = x + label_width(t);
+        let f = t.font(10.0, FW_SEMIBOLD);
+        let w = self.width(c, t, m) - label_width(t);
+        let row_h = t.inner_h as f32 / 2.0;
+        for (i, v) in Self::rows(m).iter().enumerate() {
+            let cy = y as f32 + row_h * i as f32 + row_h / 2.0;
+            let (vw, vh) = c.measure_text(v, f);
+            let col = if i == 0 { t.value_color(Kind::Mem, m.mem.pct) } else { t.text };
+            c.draw_text(v, x + (w - vw), (cy - vh as f32 / 2.0).round() as i32, f, col);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- dual chart (network / disk)
+
+pub struct DualChart(pub Kind);
+
+impl Widget for DualChart {
+    fn kind(&self) -> Kind {
+        self.0
+    }
+    fn width(&self, _c: &mut Canvas, t: &Theme, _m: &MetricsData) -> i32 {
+        label_width(t) + t.s(t.chart_w)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        draw_label(c, x, y, t, &t.label(self.0));
+        let x = x + label_width(t);
+        let w = t.s(t.chart_w);
+        t.chart_frame(c, x, y, w, t.inner_h);
+        // Stats' network chart: upload / write above the middle, download / read below,
+        // each half scaled to its own peak
+        let (a, b, ca, cb, floor) = pair_history(self.0, m, t);
+        let pad = t.s(1.0);
+        c.mirror_chart(x + pad, y + pad, w - pad * 2, t.inner_h - pad * 2, &b, &a, cb, ca, floor, t.line_w());
+    }
+}
+
+// ---------------------------------------------------------------- Battery
+
+pub struct BatteryWidget;
+
+impl Widget for BatteryWidget {
+    fn kind(&self) -> Kind {
+        Kind::Battery
+    }
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        if m.battery.is_none() {
+            return 0;
+        }
+        let f = t.font(9.5, FW_NORMAL);
+        c.measure_text("100%", f).0 + t.s(3.0) + t.s(22.0)
+    }
+
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        let Some(b) = m.battery else { return };
+        let f = t.font(9.5, FW_NORMAL);
+        let text = format!("{}%", (b.level * 100.0).round() as i32);
+        let (tw, th) = c.measure_text(&text, f);
+        c.draw_text(&text, x, y + (t.inner_h - th) / 2, f, t.text);
+        let bx = x + tw + t.s(3.0);
+        let bw = t.s(20.0);
+        let bh = t.s(10.0);
+        let by = y + (t.inner_h - bh) / 2;
+        c.stroke_round_rect(bx, by, bw, bh, t.dim);
+        c.fill_rect(bx + bw, by + bh / 2 - t.s(1.5), t.s(1.5), t.s(3.0), t.dim); // nub
+        let fill_col = if b.charging || b.on_ac {
+            GREEN
+        } else if b.level < 0.15 {
+            RED
+        } else if b.level < 0.3 {
+            YELLOW
+        } else {
+            t.text
+        };
+        let inner = bw - 4;
+        let fw = ((inner as f32) * b.level).round().max(1.0) as i32;
+        c.fill_rect(bx + 2, by + 2, fw, bh - 4, fill_col);
+    }
+}
+
+// ---------------------------------------------------------------- temperature (Sensors module)
+
+/// The CPU and GPU temperatures side by side, each with where it comes from above it, like the
+/// Mini widget (a lone SSD value when neither reports); takes no room on a machine that reports
+/// no temperature at all.
+pub struct TempWidget;
+
+impl TempWidget {
+    /// Width of one label-over-value column; the same for every column so the strip stays
+    /// steady as values change.
+    fn column_w(&self, c: &mut Canvas, t: &Theme) -> i32 {
+        let reserve = c.measure_text("100\u{00B0}", t.font(11.0, FW_SEMIBOLD)).0;
+        let lw = c.measure_text("CPU", t.font(7.5, FW_NORMAL)).0;
+        reserve.max(lw)
+    }
+}
+
+fn temp_text(v: f32) -> String {
+    format!("{v:.0}\u{00B0}")
+}
+
+/// Plain up to 70 °C, then yellow, orange from 80, red from 90.
+/// Colour of a temperature (°C): the text colour up to 65, flowing to yellow at 70, orange at
+/// 80 and red at 90 (the old steps' thresholds).
+pub fn temp_color(t: &Theme, c: f32) -> Color {
+    ramp(c, &[(65.0, t.text), (70.0, YELLOW), (80.0, ORANGE), (90.0, RED)])
+}
+
+impl Widget for TempWidget {
+    fn kind(&self) -> Kind {
+        Kind::Sensors
+    }
+    fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
+        let n = m.strip_temps().len() as i32;
+        if n == 0 {
+            return 0;
+        }
+        n * self.column_w(c, t) + (n - 1) * t.s(4.0)
+    }
+    fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
+        let temps = m.strip_temps();
+        if temps.is_empty() {
+            return;
+        }
+        let w = self.column_w(c, t);
+        let gap = t.s(4.0);
+        let lf = t.font(7.5, FW_NORMAL);
+        let vf = t.font(11.0, FW_SEMIBOLD);
+        let mut cx = x;
+        for (src, v) in temps {
+            let (lw, lh) = c.measure_text(src, lf);
+            let text = temp_text(v);
+            let (vw, vh) = c.measure_text(&text, vf);
+            let total = lh + vh - t.s(2.0);
+            let top = y + (t.inner_h - total) / 2;
+            c.draw_text(src, cx + (w - lw) / 2, top, lf, t.dim);
+            let col = match t.mode(Kind::Sensors) {
+                ColorMode::Mono => t.text,
+                ColorMode::Fixed(f) => f,
+                _ => temp_color(t, v),
+            };
+            c.draw_text(&text, cx + (w - vw) / 2, top + lh - t.s(2.0), vf, col);
+            cx += w + gap;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn theme() -> Theme {
+        Theme {
+            text: Color::rgb(240, 240, 240),
+            dim: Color::rgb(150, 150, 150),
+            accent: BLUE,
+            light: false,
+            scale: 1.0,
+            inner_h: 26,
+            labels: true,
+            font_scale: 1.0,
+            split_pe: true,
+            chart_w: 34.0,
+            bar_w: 3.0,
+            modes: [ColorMode::Accent; 7],
+            net_rx: true,
+            net_tx: true,
+        }
+    }
+
+    #[test]
+    fn temperatures_flow_from_text_to_red() {
+        let t = theme();
+        assert_eq!(temp_color(&t, 40.0), t.text);
+        assert_eq!(temp_color(&t, 65.0), t.text);
+        assert_eq!(temp_color(&t, 70.0), YELLOW);
+        assert_eq!(temp_color(&t, 80.0), ORANGE);
+        assert_eq!(temp_color(&t, 90.0), RED);
+        assert_eq!(temp_color(&t, 75.0), YELLOW.mix(ORANGE, 0.5));
+    }
+
+    #[test]
+    fn ring_widgets_exist_for_cpu_memory_and_gpu() {
+        for name in ["cpu_ring", "mem_ring", "gpu_ring"] {
+            assert!(CATALOG.iter().any(|(_, n, label)| *n == name && *label == "widget.ring"), "{name}");
+            assert_eq!(build(&[name.to_string()]).len(), 1, "{name}");
+        }
+        let t = theme();
+        let mut c = Canvas::new();
+        let w = Ring(Kind::Mem).width(&mut c, &t, &MetricsData::default());
+        assert_eq!(w, label_width(&t) + 30, "a 26 px row gets a 30 px ring");
+    }
+}

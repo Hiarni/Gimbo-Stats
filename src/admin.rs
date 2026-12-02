@@ -1,0 +1,461 @@
+//! Running with administrator rights (option "Run as administrator").
+//!
+//! * A normal start of a non-elevated copy restarts itself through UAC (`runas`).
+//! * Starting with Windows cannot go through the HKCU Run value then (Windows would ask at
+//!   every sign-in, or not start it at all): a logon task in Task Scheduler with the highest
+//!   privileges starts it instead, without a prompt.
+//! * Creating or removing that task needs administrator rights: an elevated copy does it
+//!   itself, a non-elevated one asks Windows once (`--autostart-task on|off`).
+//!
+//! The elevated copy runs as the same user, which holds for administrator accounts (UAC
+//! split token). With a standard account Windows asks for another account's password, and that
+//! account would get the task; the settings text says the option needs an administrator account.
+
+use crate::util::{pcwstr, wide};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use windows::core::PWSTR;
+use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, WAIT_OBJECT_0};
+use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Security::{GetTokenInformation, TokenElevation, TokenUser, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER};
+use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+use windows::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+/// The logon task exists (as far as this process could see; refreshed by `refresh_task`).
+static TASK: AtomicBool = AtomicBool::new(false);
+
+const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
+const SEE_MASK_NOASYNC: u32 = 0x100;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// True when this process runs with full administrator rights (does not change while it runs).
+pub fn is_elevated() -> bool {
+    static ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ELEVATED.get_or_init(query_elevated)
+}
+
+fn query_elevated() -> bool {
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut e = TOKEN_ELEVATION::default();
+        let mut len = 0u32;
+        let ok = GetTokenInformation(token, TokenElevation, Some(&mut e as *mut _ as *mut _), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len).is_ok();
+        let _ = CloseHandle(token);
+        ok && e.TokenIsElevated != 0
+    }
+}
+
+/// SID of the user this process runs as ("S-1-5-21-..."), for the task's trigger and principal.
+fn user_sid() -> Option<String> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let mut buf = vec![0u64; 64]; // aligned room for TOKEN_USER and the SID behind it
+        let mut len = 0u32;
+        let ok = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut _), (buf.len() * 8) as u32, &mut len).is_ok();
+        let _ = CloseHandle(token);
+        if !ok {
+            return None;
+        }
+        let tu = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut s = PWSTR::null();
+        ConvertSidToStringSidW(tu.User.Sid, &mut s).ok()?;
+        let out = s.to_string().ok();
+        let _ = LocalFree(HLOCAL(s.0 as *mut _));
+        out
+    }
+}
+
+/// Name of the logon task: "WindowsStats"; a separate settings home (tests) gets its own.
+pub fn task_name() -> String {
+    match crate::util::instance_tag() {
+        Some(tag) => format!("WindowsStats-{tag}"),
+        None => "WindowsStats".to_string(),
+    }
+}
+
+fn schtasks() -> PathBuf {
+    let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    system.join(r"System32\schtasks.exe")
+}
+
+fn run_schtasks(args: &[&str]) -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new(schtasks())
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Whether the logon task is there (the cached answer; see `refresh_task`).
+pub fn task_present() -> bool {
+    TASK.load(Ordering::Relaxed)
+}
+
+/// Ask Task Scheduler whether the logon task exists. Takes a moment (a process): at start-up on
+/// a thread of its own. Without administrator rights the task may not be visible.
+pub fn refresh_task() {
+    TASK.store(run_schtasks(&["/Query", "/TN", &task_name()]), Ordering::Relaxed);
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The command line arguments every copy started for this one gets: the settings home, when it
+/// is not the default one (an elevated process does not inherit the environment).
+pub fn home_args() -> Vec<String> {
+    match std::env::var_os("WINDOWS_STATS_HOME") {
+        Some(h) => vec!["--home".into(), h.to_string_lossy().into_owned()],
+        None => Vec::new(),
+    }
+}
+
+/// Task Scheduler XML: at the user's sign-in (after a short delay, so the taskbar is there),
+/// start `exe` with the highest privileges, without a time limit, also on battery.
+pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
+    let dir = exe.parent().map(|p| p.display().to_string()).unwrap_or_default();
+    let args = args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Windows Stats: starts with administrator rights at sign-in (Settings &gt; General).</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{sid}</UserId>
+      <Delay>PT10S</Delay>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{sid}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>5</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{}</Command>
+      <Arguments>{}</Arguments>
+      <WorkingDirectory>{}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
+"#,
+        xml_escape(&exe.display().to_string()),
+        xml_escape(&args),
+        xml_escape(&dir),
+        sid = xml_escape(sid),
+    )
+}
+
+/// Create (or replace) the logon task for `exe`. Needs administrator rights.
+fn create_task(exe: &Path) -> bool {
+    let Some(sid) = user_sid() else {
+        crate::log!("autostart task: no user SID");
+        return false;
+    };
+    let xml = task_xml(exe, &sid, &home_args());
+    // schtasks reads the file as UTF-16 (with byte order mark), as the declaration says
+    let mut bytes = vec![0xFF, 0xFE];
+    for u in xml.encode_utf16() {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    let file = std::env::temp_dir().join(format!("WindowsStats-task-{}.xml", std::process::id()));
+    if let Err(e) = std::fs::write(&file, bytes) {
+        crate::log!("autostart task: {e}");
+        return false;
+    }
+    let ok = run_schtasks(&["/Create", "/TN", &task_name(), "/XML", &file.to_string_lossy(), "/F"]);
+    let _ = std::fs::remove_file(&file);
+    crate::log!("autostart task for {}: {}", exe.display(), if ok { "created" } else { "failed" });
+    ok
+}
+
+fn delete_task() -> bool {
+    let ok = run_schtasks(&["/Delete", "/TN", &task_name(), "/F"]);
+    crate::log!("autostart task: {}", if ok { "removed" } else { "remove failed" });
+    ok
+}
+
+/// Windows quotes for one command-line argument (the parser of `std::env::args`).
+fn quote(a: &str) -> String {
+    if !a.is_empty() && !a.contains([' ', '\t', '"']) {
+        return a.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut slashes = 0;
+    for c in a.chars() {
+        if c == '\\' {
+            slashes += 1;
+            continue;
+        }
+        if c == '"' {
+            // backslashes before a quote are doubled, the quote escaped
+            out.push_str(&"\\".repeat(slashes * 2 + 1));
+        } else {
+            out.push_str(&"\\".repeat(slashes));
+        }
+        out.push(c);
+        slashes = 0;
+    }
+    out.push_str(&"\\".repeat(slashes * 2));
+    out.push('"');
+    out
+}
+
+/// Why starting with administrator rights did not happen.
+#[derive(Debug, PartialEq)]
+pub enum Refused {
+    /// the user said no in the UAC prompt
+    Cancelled,
+    Failed,
+}
+
+/// Start `exe` with administrator rights (UAC prompt). The process handle, if `wait` wants it.
+fn runas(exe: &Path, args: &[String], hwnd: HWND, wait: bool) -> Result<Option<HANDLE>, Refused> {
+    let file = wide(&exe.display().to_string());
+    let params = wide(&args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
+    let dir = wide(&exe.parent().map(|p| p.display().to_string()).unwrap_or_default());
+    let verb = wide("runas");
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | if wait { SEE_MASK_NOCLOSEPROCESS } else { 0 },
+        hwnd,
+        lpVerb: pcwstr(&verb),
+        lpFile: pcwstr(&file),
+        lpParameters: pcwstr(&params),
+        lpDirectory: pcwstr(&dir),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    match unsafe { ShellExecuteExW(&mut info) } {
+        Ok(()) => Ok((wait && !info.hProcess.is_invalid()).then_some(info.hProcess)),
+        // ERROR_CANCELLED
+        Err(e) if e.code().0 as u32 == 0x8007_04C7 => Err(Refused::Cancelled),
+        Err(e) => {
+            crate::log!("runas failed: {e}");
+            Err(Refused::Failed)
+        }
+    }
+}
+
+/// Start this program again with administrator rights; `extra` are its arguments (the settings
+/// home is added). Ok when the elevated copy runs: this one should then end.
+pub fn restart_elevated(extra: &[&str], hwnd: HWND) -> Result<(), Refused> {
+    let exe = std::env::current_exe().map_err(|_| Refused::Failed)?;
+    let mut args = home_args();
+    args.extend(extra.iter().map(|s| s.to_string()));
+    runas(&exe, &args, hwnd, false).map(|_| ())
+}
+
+/// Run `exe --autostart-task on|off` with administrator rights and wait for it.
+fn task_through_uac(exe: &Path, on: bool, hwnd: HWND) -> bool {
+    let mut args = home_args();
+    args.push("--autostart-task".into());
+    args.push(if on { "on" } else { "off" }.into());
+    match runas(exe, &args, hwnd, true) {
+        Ok(Some(h)) => unsafe {
+            let mut code = 1u32;
+            if WaitForSingleObject(h, 60_000) == WAIT_OBJECT_0 {
+                let _ = GetExitCodeProcess(h, &mut code);
+            }
+            let _ = CloseHandle(h);
+            code == 0
+        },
+        Ok(None) => false,
+        Err(r) => {
+            crate::log!("autostart task: elevation {:?}", r);
+            false
+        }
+    }
+}
+
+/// `--autostart-task on|off` (started elevated by `task_through_uac`): exit code 0 on success.
+pub fn autostart_task_cli(on: bool) -> i32 {
+    if !is_elevated() {
+        return 2;
+    }
+    let ok = if on {
+        let ok = std::env::current_exe().is_ok_and(|exe| create_task(&exe));
+        if ok {
+            // one way of starting with Windows only
+            crate::util::set_run_entry(None, false);
+        }
+        ok
+    } else {
+        delete_task()
+    };
+    if ok {
+        0
+    } else {
+        1
+    }
+}
+
+/// Turn starting with Windows on or off. With `admin` (the option is on) through the logon task,
+/// otherwise through the HKCU Run value; whatever the other way left behind is removed. `exe`:
+/// the copy to start (None: this one). Without administrator rights Windows asks once.
+pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> bool {
+    let current = std::env::current_exe().ok();
+    let Some(exe) = exe.map(Path::to_path_buf).or(current.clone()) else { return false };
+    let this = current.as_deref() == Some(exe.as_path());
+    let elevated = is_elevated();
+    // the task part, directly when allowed, otherwise through a UAC prompt
+    let task = |want: bool| -> bool {
+        if elevated && this {
+            if want {
+                create_task(&exe)
+            } else {
+                delete_task()
+            }
+        } else {
+            task_through_uac(&exe, want, hwnd)
+        }
+    };
+    let ok = if admin {
+        if on {
+            let ok = task(true);
+            if ok {
+                crate::util::set_run_entry(None, false);
+            }
+            ok
+        } else {
+            let ok = !task_present() || task(false);
+            crate::util::set_run_entry(None, false);
+            ok
+        }
+    } else {
+        if task_present() && !task(false) {
+            crate::log!("autostart: the logon task could not be removed");
+        }
+        crate::util::set_run_entry(Some(&exe), on)
+    };
+    if admin && ok {
+        TASK.store(on, Ordering::Relaxed);
+    } else if !admin {
+        refresh_task();
+    }
+    ok
+}
+
+/// Starting with Windows is on: the Run value or the logon task.
+pub fn autostart_enabled() -> bool {
+    crate::util::run_entry_exists() || task_present()
+}
+
+/// The program folder when this user account can change it (then a copy started with
+/// administrator rights could be swapped by any program running under the account), else None.
+/// Without administrator rights a write test answers exactly; with them every folder is writable,
+/// so only the folders that only administrators can change by default count as safe.
+pub fn unsafe_location() -> Option<PathBuf> {
+    static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    UNSAFE
+        .get_or_init(|| {
+            let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+            if !is_elevated() {
+                let probe = dir.join(format!(".write-test-{}", std::process::id()));
+                return match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+                    Ok(f) => {
+                        drop(f);
+                        let _ = std::fs::remove_file(&probe);
+                        Some(dir)
+                    }
+                    Err(_) => None,
+                };
+            }
+            let lower = |p: &Path| {
+                let mut s = p.display().to_string().to_lowercase();
+                if !s.ends_with('\\') {
+                    s.push('\\');
+                }
+                s
+            };
+            let d = lower(&dir);
+            let safe = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .any(|base| d.starts_with(&lower(Path::new(&base))));
+            (!safe).then_some(dir)
+        })
+        .clone()
+}
+
+/// Wait (up to 15 s) for process `pid` to end: the copy that restarted this one elevated
+/// still holds the single-instance lock for a moment.
+pub fn wait_for_pid(pid: u32) {
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            let _ = WaitForSingleObject(h, 15_000);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_are_quoted_like_the_parser_expects() {
+        assert_eq!(quote("--settings"), "--settings");
+        assert_eq!(quote(r"C:\Users\a b\x"), r#""C:\Users\a b\x""#);
+        assert_eq!(quote(r"C:\a b\"), r#""C:\a b\\""#);
+        assert_eq!(quote(r#"say "hi""#), r#""say \"hi\"""#);
+        assert_eq!(quote(""), r#""""#);
+    }
+
+    #[test]
+    fn task_xml_escapes_and_runs_with_highest_privileges() {
+        let x = task_xml(Path::new(r"C:\Program Files\A&B\WindowsStats.exe"), "S-1-5-21-1", &["--home".into(), r"C:\t m".into()]);
+        assert!(x.contains(r"<Command>C:\Program Files\A&amp;B\WindowsStats.exe</Command>"));
+        assert!(x.contains(r"<WorkingDirectory>C:\Program Files\A&amp;B</WorkingDirectory>"));
+        assert!(x.contains(r#"<Arguments>--home &quot;C:\t m&quot;</Arguments>"#));
+        assert!(x.contains("<RunLevel>HighestAvailable</RunLevel>"));
+        assert!(x.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert_eq!(x.matches("<UserId>S-1-5-21-1</UserId>").count(), 2);
+    }
+
+    /// Manual check: writes the task for this user to WINDOWS_STATS_TASK_XML, for
+    /// `schtasks /Create /XML` (run with `--ignored`).
+    #[test]
+    #[ignore]
+    fn write_task_xml_for_a_manual_check() {
+        let Some(path) = std::env::var_os("WINDOWS_STATS_TASK_XML") else { return };
+        let xml = task_xml(&std::env::current_exe().unwrap(), &user_sid().expect("sid"), &["--home".into(), r"C:\t m".into()]);
+        let mut bytes = vec![0xFF, 0xFE];
+        for u in xml.encode_utf16() {
+            bytes.extend_from_slice(&u.to_le_bytes());
+        }
+        std::fs::write(path, bytes).unwrap();
+    }
+}

@@ -1,0 +1,401 @@
+//! User configuration: %APPDATA%\WindowsStats\config.toml
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// Bumped when a stored value changes meaning; `load` migrates older files.
+pub const CONFIG_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    /// absent in files written before versioning (winstats): 0, so `sanitize` migrates them
+    #[serde(default)]
+    pub config_version: u32,
+    /// Where the strip goes: "right" (left of the system tray), "left" (left edge of the taskbar)
+    pub position: String,
+    /// Extra pixels (DIP) to shift the strip away from the edge it is attached to.
+    pub offset: i32,
+    /// Widgets in display order.
+    pub widgets: Vec<String>,
+    /// Refresh interval in milliseconds.
+    pub update_ms: u32,
+    /// Draw a 3-letter vertical label next to chart widgets.
+    pub labels: bool,
+    /// Colour cpu bars by utilisation (green/yellow/red) instead of a single accent colour.
+    pub utilization_colors: bool,
+    /// Drive letter for the disk widget free-space readout.
+    pub disk: String,
+    /// Accent colour: palette name ("system", "blue", "green", ...) or hex like "#2E7CF6".
+    pub accent: String,
+    /// Per-module colour mode: module (cpu, gpu, mem, disk, net) -> "accent" | "utilization" | "mono" | palette name | hex.
+    pub colors: BTreeMap<String, String>,
+    /// Force theme: "auto" | "dark" | "light"
+    pub theme: String,
+    /// Popup background: "more" (thinner than the system material) | "system" | "less" | "solid"
+    pub popup_opacity: String,
+    /// Text size multiplier for widgets, 0.5 to 2.0 (the settings offer 0.8 to 2.0).
+    pub font_scale: f32,
+    /// Font family for all text, e.g. "Bahnschrift"; empty = Segoe UI Variable (Segoe UI on
+    /// Windows 10). A family that is not installed falls back to the default.
+    pub font_family: String,
+    /// CPU load the way Task Manager shows it (% Processor Utility: busy time scaled by the
+    /// current clock); false = plain busy time (% Processor Time).
+    pub cpu_utility: bool,
+    /// Show P-cores first, then E-cores, instead of the hardware order Windows uses.
+    pub group_pe_cores: bool,
+    /// Draw a divider between P and E cores in the bar chart and the popup.
+    pub split_pe_cores: bool,
+    /// Width of line/network/disk chart widgets in DIP: 34 | 48 | 64 | 96
+    pub chart_width: u32,
+    /// Width of one core bar in the CPU bar chart: "small" | "medium" | "large"
+    pub bar_width: String,
+    /// Rows in the popup process lists: 5 | 8 | 10 | 15 | 20
+    pub top_processes: u32,
+    /// Vertical taskbar: chart widgets (by name, e.g. "cpu_line") drawn across the full width
+    /// of the taskbar, which shows a longer history.
+    pub stretched: Vec<String>,
+    /// UI language: "auto" (Windows UI language) or a locale code ("de", "en").
+    pub language: String,
+    /// Network interfaces (by alias, e.g. "Wi-Fi") left out of the widget and the chart.
+    pub net_disabled: Vec<String>,
+    /// Physical disks (by model) left out of the widget and the chart.
+    pub disks_disabled: Vec<String>,
+    /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
+    pub net_chart_rx: bool,
+    pub net_chart_tx: bool,
+    /// Host the network popup pings for the latency and jitter rows. Empty (the default) keeps
+    /// the probe off: Windows Stats sends nothing to the network unless asked to.
+    pub ping_host: String,
+    /// How the strip is hosted: "auto" (embedded in the taskbar), "embedded" (child of the
+    /// taskbar) or "floating" (always-on-top window over the taskbar).
+    pub mode: String,
+    /// Threshold notifications ("[[alerts]]"); the presets are all off.
+    pub alerts: Vec<crate::alerts::Rule>,
+    /// Advanced sensors through the LibreHardwareMonitor helper process (on by default).
+    pub lhm_sensors: bool,
+    /// Motion: values glide between samples, panels slide in. Also off while Windows'
+    /// animation effects are off.
+    pub animations: bool,
+    /// Run with administrator rights (the sensor helper then reads CPU temperature, power and
+    /// mainboard values): a normal start asks Windows for them, starting with Windows goes through
+    /// a logon task in Task Scheduler.
+    pub run_as_admin: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            config_version: CONFIG_VERSION,
+            position: "left".into(),
+            offset: 0,
+            widgets: vec![
+                "temp".into(),
+                "cpu_mini".into(),
+                "cpu_bars".into(),
+                "gpu".into(),
+                "gpu_line".into(),
+                "mem".into(),
+                "mem_line".into(),
+                "mem_text".into(),
+                "disk".into(),
+                "net".into(),
+            ],
+            update_ms: 1000,
+            labels: false,
+            utilization_colors: false,
+            disk: "C:".into(),
+            accent: "purple".into(),
+            colors: BTreeMap::from([("sensors".to_string(), "orange".to_string())]),
+            theme: "auto".into(),
+            popup_opacity: "solid".into(),
+            font_scale: 1.15,
+            font_family: String::new(),
+            cpu_utility: true,
+            group_pe_cores: false,
+            split_pe_cores: true,
+            chart_width: 48,
+            bar_width: "large".into(),
+            mode: "auto".into(),
+            top_processes: 10,
+            stretched: Vec::new(),
+            language: "auto".into(),
+            net_disabled: Vec::new(),
+            disks_disabled: Vec::new(),
+            net_chart_rx: true,
+            net_chart_tx: true,
+            ping_host: String::new(),
+            alerts: crate::alerts::default_rules(),
+            lhm_sensors: true,
+            animations: true,
+            run_as_admin: false,
+        }
+    }
+}
+
+/// Update intervals offered in the settings, ms.
+pub const INTERVALS: &[u32] = &[500, 1000, 2000, 5000];
+
+impl Config {
+    pub fn path() -> PathBuf {
+        crate::util::config_dir().join("config.toml")
+    }
+
+    /// Load the config; write a default file if none exists. A file that does not parse at all
+    /// is kept as config.toml.bad (so a typo does not silently wipe the user's settings) and the
+    /// defaults are used. A file that cannot be read right now (in use by a backup or sync tool,
+    /// not UTF-8) is left alone: the defaults are used without overwriting it.
+    pub fn load() -> Config {
+        let path = Self::path();
+        match std::fs::read_to_string(&path) {
+            Ok(s) => match Self::parse(&s) {
+                Ok(c) => c,
+                Err(e) => {
+                    crate::log!("config parse error: {e}; keeping the file as config.toml.bad, using defaults");
+                    if std::fs::rename(&path, path.with_extension("toml.bad")).is_ok() {
+                        Config::default().save();
+                    }
+                    Config::default()
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let c = Config::default();
+                c.save();
+                c
+            }
+            Err(e) => {
+                crate::log!("config read error: {e}; using defaults, the file is left as it is");
+                if e.kind() == std::io::ErrorKind::InvalidData {
+                    let _ = std::fs::copy(&path, path.with_extension("toml.bad"));
+                }
+                Config::default()
+            }
+        }
+    }
+
+    /// The stored config, or the defaults; never writes anything (command-line modes).
+    pub fn load_readonly() -> Config {
+        std::fs::read_to_string(Self::path()).ok().and_then(|s| Self::parse(&s).ok()).unwrap_or_default()
+    }
+
+    /// Parse a config document and bring the values into range. Only a syntax error fails: a
+    /// value of the wrong type (`font_scale = "big"`, a negative width) or an alert rule this version
+    /// does not know (written by a newer one) is dropped on its own, the rest is kept.
+    pub fn parse(s: &str) -> Result<Config, toml::de::Error> {
+        let user: toml::Table = toml::from_str(s)?;
+        let mut c = match toml::Value::Table(user.clone()).try_into::<Config>() {
+            Ok(c) => c,
+            Err(_) => Self::merge_valid(user),
+        };
+        c.sanitize();
+        Ok(c)
+    }
+
+    /// The defaults with every key of `user` that is valid on its own.
+    fn merge_valid(user: toml::Table) -> Config {
+        let Ok(toml::Value::Table(mut base)) = toml::Value::try_from(Config::default()) else { return Config::default() };
+        for (key, mut value) in user {
+            if key == "alerts" {
+                if let toml::Value::Array(rules) = &mut value {
+                    rules.retain(|r| r.clone().try_into::<crate::alerts::Rule>().is_ok());
+                }
+            }
+            let mut trial = base.clone();
+            trial.insert(key.clone(), value);
+            if toml::Value::Table(trial.clone()).try_into::<Config>().is_ok() {
+                base = trial;
+            } else {
+                crate::log!("config: ignoring the invalid value of {key}");
+            }
+        }
+        toml::Value::Table(base).try_into().unwrap_or_default()
+    }
+
+    /// Clamp values a hand-edited file may have put out of range.
+    pub fn sanitize(&mut self) {
+        if self.config_version < CONFIG_VERSION {
+            // version 0 = winstats-era files: the ping went to 1.1.1.1 by default; Windows Stats
+            // only pings when the user sets a host
+            if self.ping_host == "1.1.1.1" {
+                self.ping_host.clear();
+            }
+            self.config_version = CONFIG_VERSION;
+        }
+        if !INTERVALS.contains(&self.update_ms) {
+            self.update_ms = INTERVALS.iter().copied().min_by_key(|v| v.abs_diff(self.update_ms)).unwrap_or(1000);
+        }
+        if !(0.5..=2.0).contains(&self.font_scale) {
+            self.font_scale = 1.0;
+        }
+        self.font_family = self.font_family.trim().chars().take(64).collect();
+        self.chart_width = self.chart_width.clamp(20, 200);
+        self.top_processes = self.top_processes.clamp(1, 30);
+        self.offset = self.offset.clamp(-2000, 2000);
+        if !matches!(self.theme.as_str(), "auto" | "dark" | "light") {
+            self.theme = "auto".into();
+        }
+        if !matches!(self.mode.as_str(), "auto" | "embedded" | "floating") {
+            self.mode = "auto".into();
+        }
+        if !matches!(self.position.as_str(), "right" | "left") {
+            self.position = "right".into();
+        }
+        if !matches!(self.bar_width.as_str(), "small" | "medium" | "large") {
+            self.bar_width = "small".into();
+        }
+        if !matches!(self.popup_opacity.as_str(), "more" | "system" | "less" | "solid") {
+            self.popup_opacity = "system".into();
+        }
+        if !self.net_chart_rx && !self.net_chart_tx {
+            self.net_chart_rx = true;
+        }
+        for r in self.alerts.iter_mut() {
+            if !r.threshold.is_finite() {
+                r.threshold = 0.0;
+            }
+            r.seconds = r.seconds.min(86_400);
+        }
+        // presets added in later versions (microphone, camera) appear, switched off
+        for preset in crate::alerts::default_rules() {
+            if !self.alerts.iter().any(|r| r.metric == preset.metric) {
+                self.alerts.push(preset);
+            }
+        }
+    }
+
+    /// The config as stored on disk, with a short header.
+    pub fn to_document(&self) -> Result<String, toml::ser::Error> {
+        let body = toml::to_string_pretty(self)?;
+        let header = "# Windows Stats Konfiguration / configuration\n# widgets: cpu_bars, cpu_line, cpu_mini, cpu_ring, gpu, gpu_line, gpu_ring, mem, mem_line,\n#          mem_ring, mem_text, disk, disk_chart, net, net_chart, battery, temp\n\n";
+        Ok(format!("{header}{body}"))
+    }
+
+    /// Write the config back (comments in the file are not preserved). Written to a temporary
+    /// file first and moved over the old one, so a crash or power loss never leaves half a file.
+    pub fn save(&self) {
+        let path = Self::path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        match self.to_document() {
+            Ok(doc) => {
+                let tmp = path.with_extension("toml.tmp");
+                // flushed to the disk before the rename: after a power cut the file is either
+                // the old or the new one, never an empty one
+                let result = std::fs::File::create(&tmp)
+                    .and_then(|mut f| {
+                        use std::io::Write;
+                        f.write_all(doc.as_bytes())?;
+                        f.sync_all()
+                    })
+                    .and_then(|_| std::fs::rename(&tmp, &path));
+                if let Err(e) = result {
+                    crate::log!("config save failed: {e}");
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            }
+            Err(e) => crate::log!("config serialize failed: {e}"),
+        }
+    }
+
+    pub fn accent_color(&self) -> crate::canvas::Color {
+        crate::widgets::named_color(&self.accent).unwrap_or(crate::widgets::BLUE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_files_get_new_alert_presets_switched_off() {
+        let old = "[[alerts]]\nenabled = true\nmetric = \"cpu_temp\"\nabove = true\nthreshold = 80.0\nseconds = 30\n";
+        let c = Config::parse(old).unwrap();
+        assert!(c.alerts[0].enabled && c.alerts[0].threshold == 80.0);
+        let mic = c.alerts.iter().find(|r| r.metric == crate::alerts::Metric::MicInUse).unwrap();
+        assert!(!mic.enabled);
+        let disk = c.alerts.iter().find(|r| r.metric == crate::alerts::Metric::DiskFree).unwrap();
+        assert!(!disk.enabled && !disk.above);
+        assert_eq!(c.alerts.iter().filter(|r| r.metric == crate::alerts::Metric::CpuTemp).count(), 1);
+    }
+
+    #[test]
+    fn defaults_round_trip() {
+        let c = Config::default();
+        let doc = c.to_document().unwrap();
+        let back = Config::parse(&doc).unwrap();
+        assert_eq!(c, back);
+    }
+
+    #[test]
+    fn defaults_are_private() {
+        // nothing in the defaults talks to the network
+        let c = Config::default();
+        assert!(c.ping_host.is_empty());
+        assert_eq!(c.update_ms, 1000);
+    }
+
+    #[test]
+    fn old_ping_default_is_dropped() {
+        let c = Config::parse("ping_host = \"1.1.1.1\"\n").unwrap();
+        assert!(c.ping_host.is_empty());
+        // a host chosen by the user in a current file stays
+        let c = Config::parse("config_version = 1\nping_host = \"1.1.1.1\"\n").unwrap();
+        assert_eq!(c.ping_host, "1.1.1.1");
+    }
+
+    #[test]
+    fn out_of_range_values_are_clamped() {
+        let c = Config::parse("update_ms = 1300\nfont_scale = 9.0\ntheme = \"purple\"\nchart_width = 5000\n").unwrap();
+        assert_eq!(c.update_ms, 1000);
+        assert_eq!(c.font_scale, 1.0);
+        assert_eq!(c.theme, "auto");
+        assert_eq!(c.chart_width, 200);
+        let c = Config::parse("update_ms = 4000\n").unwrap();
+        assert_eq!(c.update_ms, 5000);
+    }
+
+    #[test]
+    fn font_settings_round_trip() {
+        assert!(Config::default().font_family.is_empty());
+        let c = Config::parse("font_scale = 1.75\nfont_family = \"  Bahnschrift  \"\n").unwrap();
+        assert_eq!(c.font_scale, 1.75);
+        assert_eq!(c.font_family, "Bahnschrift");
+        let again = Config::parse(&c.to_document().unwrap()).unwrap();
+        assert_eq!(again.font_family, "Bahnschrift");
+        assert_eq!(again.font_scale, 1.75);
+    }
+
+    #[test]
+    fn legacy_elevated_sensor_flag_is_not_persisted() {
+        // Older versions offered an unsafe elevation switch. Loading that saved value
+        // must not restore an administrator launch capability.
+        let c = Config::parse("lhm_sensors = true\nlhm_elevated = true\n").unwrap();
+        assert!(c.lhm_sensors);
+        assert!(!c.to_document().unwrap().contains("lhm_elevated"));
+    }
+
+    #[test]
+    fn a_bad_value_drops_only_itself() {
+        // wrong types and a rule of a newer version: the rest of the file stays
+        let c = Config::parse("theme = \"light\"\nfont_scale = \"big\"\nchart_width = -5\n[[alerts]]\nmetric = \"from_the_future\"\nenabled = true\n[[alerts]]\nmetric = \"cpu_temp\"\nenabled = true\nthreshold = 90.0\n").unwrap();
+        assert_eq!(c.theme, "light");
+        assert_eq!(c.font_scale, Config::default().font_scale);
+        // a whole number is a valid size
+        assert_eq!(Config::parse("font_scale = 1\n").unwrap().font_scale, 1.0);
+        assert_eq!(c.chart_width, Config::default().chart_width);
+        let cpu = c.alerts.iter().find(|r| r.metric == crate::alerts::Metric::CpuTemp).unwrap();
+        assert!(cpu.enabled);
+        assert_eq!(cpu.threshold, 90.0);
+        // a syntax error still fails
+        assert!(Config::parse("theme = ").is_err());
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored() {
+        // winstats-era remote machine settings in an old file do not break loading
+        let c = Config::parse("discovery = true\nshare = false\n[remotes.pi]\nid = \"x\"\n").unwrap();
+        assert_eq!(c.widgets, Config::default().widgets);
+    }
+}

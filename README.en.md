@@ -1,0 +1,270 @@
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="README.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
+
+<img src="docs/icon.png" width="112" alt="Windows Stats">
+
+# Windows Stats
+
+**A lightweight system monitor right inside the Windows taskbar.**
+
+For Windows 10 and 11 · free · no telemetry, no account, no network ports
+
+[Download](../../releases) · [Install](#install) · [Features](#features) · [Sensors](#sensors) · [Privacy](#privacy-and-security) · [Changelog](CHANGELOG.en.md)
+
+</div>
+
+<p align="center"><img src="docs/images/en/windows-stats.png" width="420" alt="Windows Stats in the taskbar with the CPU detail panel open"></p>
+
+## Features
+
+- **A strip inside the taskbar**: CPU (a bar per core, P-core / E-core split, history chart), GPU,
+  RAM, disk, network, battery and temperature widgets, and ring gauges for CPU, RAM and GPU. When
+  Windows does not allow embedding, the strip floats over the taskbar in the same place.
+- **Click a widget for a detail panel**: history charts, top processes, cores and clocks, memory
+  modules, physical disks (SSD/HDD, temperature), drives, network adapters (Wi-Fi network, IP, MAC,
+  link speed), battery.
+- **Sensors panel**: CPU, GPU, motherboard, memory modules and drives in groups, each value with its
+  average and peak since start (temperatures, clocks, fans, voltages, power).
+- **Settings window** (right click > Settings…): widgets and their order, colours, theme
+  (system / dark / light), text and chart sizes, update interval (0.5 / 1 / 2 / 5 s), position,
+  start with Windows, notifications, sensors, privacy.
+- **Notifications**, e.g. "warn when CPU usage stays above 90% for 60 seconds". Values the device
+  cannot measure never raise a notification. A CPU or memory warning names the program using the
+  most; a click opens the matching panel, where it can be ended. Optional rules warn when one program
+  has been using the microphone or the camera for longer than you set, when one program's memory
+  keeps growing for hours, and when a local drive is almost full. Notifications wait while a
+  full-screen game or presentation runs or Focus is on.
+- **LibreHardwareMonitor update on request**: Settings > Sensors shows the version of the sensor
+  library; a click looks for a newer one, a second click installs it (details under [Sensors](#sensors)).
+- **German and English.** The Windows display language is picked automatically; Settings > General
+  changes it.
+
+## Screenshots
+
+Captures of the application's own canvas from an isolated test instance without administrator rights
+(so without CPU temperature), dark theme. Process names and IP and MAC addresses are redacted.
+
+| CPU | Memory |
+|---|---|
+| ![CPU detail panel](docs/images/en/popup-cpu.png) | ![Memory detail panel](docs/images/en/popup-mem.png) |
+| **Network** | **Disk** |
+| ![Network detail panel](docs/images/en/popup-net.png) | ![Disk detail panel](docs/images/en/popup-disk.png) |
+
+**Sensors**
+
+![Sensors panel](docs/images/en/popup-sensors.png)
+
+**Settings**
+
+![General settings](docs/images/en/settings-0.png)
+
+<details>
+<summary>More settings pages</summary>
+
+**Appearance**
+
+![Appearance settings](docs/images/en/settings-1.png)
+
+**Widgets**
+
+![Widget settings](docs/images/en/settings-2.png)
+
+**Sensors**
+
+![Sensor settings with the LibreHardwareMonitor update](docs/images/en/settings-3.png)
+
+**Notifications**
+
+![Notification settings](docs/images/en/settings-4.png)
+
+**Privacy**
+
+![Privacy settings](docs/images/en/settings-5.png)
+
+</details>
+
+The [capture guide](docs/screenshots.md) shows how these images are made.
+
+## Install
+
+**For your user account (no administrator rights):**
+
+1. Download `WindowsStats-<version>-x64.zip` from [Releases](../../releases) and unzip it.
+2. Double-click `Install.cmd`. The program is copied to `%LOCALAPPDATA%\Programs\Windows Stats`, added
+   to the Start menu and, if you like, started with Windows.
+3. **Uninstall:** Settings > Apps > Windows Stats > Uninstall. The taskbar is left as it was; you are
+   asked whether to delete your settings as well.
+
+You can also just run `WindowsStats.exe` from the unzipped folder.
+
+**With administrator rights (all sensors):** CPU temperature, power, fans and motherboard voltages
+need the [PawnIO](https://pawnio.eu) driver and Windows Stats running with administrator rights. Turn
+on **Run as administrator** in Settings > General: Windows asks once, then Windows Stats runs with
+administrator rights and opens the settings again.
+
+- With **Start with Windows** on, a task in Task Scheduler starts it (`WindowsStats`, at sign-in,
+  highest privileges), so signing in brings no prompt; the normal autostart entry goes away.
+- A normal start (Start menu, double-click) asks Windows for the rights every time. Saying no lets
+  Windows Stats run without administrator rights.
+- Turning it off brings the normal autostart back; the rights last until the next start.
+- Your account needs administrator rights.
+
+**Security:** a copy that starts with administrator rights belongs in a folder only administrators
+can change. In your user profile (where `Install.cmd` puts it), a program running under your account
+could swap the file, and it would run with administrator rights at your next sign-in. Windows Stats warns when the option is turned on in such a folder. Safer:
+in an **administrator** PowerShell inside the unzipped folder, copy it to `C:\Program Files\WindowsStats`,
+start it from there and turn the option on:
+
+```powershell
+$dir = 'C:\Program Files\WindowsStats'
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item -Recurse -Force .\* $dir
+```
+
+> The executable is not code-signed. Some antivirus products flag new unsigned programs by
+> heuristics; the source is here, and you can build it yourself (see [Build](#build)).
+
+## Usage
+
+- **Left click:** the widget's detail panel. **Right click:** quick settings menu (*Settings…* at
+  the top).
+- **Drag and drop:** reorder the widgets on the strip.
+- **Double click:** Task Manager.
+- On Windows 11 the strip never covers the task list buttons: if the chosen side has no room it
+  moves to the other side, and if that is not enough either, the trailing widgets are hidden until
+  there is space again.
+
+## Sensors
+
+| Value | Source | Administrator rights / driver |
+|---|---|---|
+| Disk temperature, SSD/HDD | Windows storage queries | Not needed |
+| GPU temperature, fan | Display driver (what Task Manager shows) | Not needed (dedicated GPUs) |
+| GPU clock, voltage, hot spot, memory | LibreHardwareMonitor helper | Not needed |
+| CPU temperature, power, fans, motherboard voltages | LibreHardwareMonitor + PawnIO driver | **Required** (see [Install](#install)) |
+
+Advanced sensors are on by default (they can be switched off in **Settings > Sensors**). A separate process,
+`sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 80–100 MB of memory)
+and ends together with it. Windows Stats **never installs a driver**. Unsupported readings stay empty
+instead of showing made-up values.
+
+**Updating LibreHardwareMonitor:** Settings > Sensors shows the installed version. **Check for
+updates** asks nuget.org for the newest stable release; if there is one, **Update to …** installs it:
+the sensor helper is stopped, every package is checked against the SHA-512 that nuget.org publishes,
+the files are replaced, the helper is tested with them and started again. If the test fails, the
+previous files are put back. Writing to the program folder needs the rights the folder demands (for
+`C:\Program Files` an elevated Windows Stats).
+
+## Privacy and security
+
+- **No** telemetry or analytics. No network ports, no internet connection needed. Only a click on
+  **Check for updates** (Settings > Sensors) asks nuget.org for a newer LibreHardwareMonitor.
+- The network panel offers optional latency measurement. It is off by default. While the network
+  panel is open, it sends ICMP echo requests only to the address you choose. Hostnames may require a
+  DNS lookup. It never falls back to TCP or probes adapter DNS servers or gateways.
+- **Microphone and camera warnings are off by default.** When switched on, Windows Stats looks, every
+  few seconds, at which programs have a recording stream open on a microphone and at the usage
+  records Windows keeps for its own privacy page. It never listens: no sound or image is read,
+  recorded, stored or sent.
+- Asks for administrator rights only with **Run as administrator** on (otherwise `asInvoker`); its own
+  settings use only per-user keys (`HKCU`), plus the `WindowsStats` task in Task Scheduler with the
+  option.
+- Measuring runs on its own thread, so the window embedded in the taskbar never waits for it and
+  cannot make Explorer hang. When Explorer restarts, the strip reattaches by itself.
+- Settings live in `%APPDATA%\WindowsStats\config.toml`, the log in `WindowsStats.log`. A setting
+  with an invalid value is dropped on its own; the rest of the file is kept.
+
+## Performance
+
+Measured on an Intel Core 7 240H (16 logical cores) with the version this fork is based on: about
+**0.05% of the machine's CPU** (0.8% of one core) and about **16 MB** of private memory; CPU load
+matches Task Manager within 2 points (`scripts\compare-taskmgr.ps1`, details in [REPORT.md](REPORT.md)).
+Animations redraw the strip a few times after each update while the values glide; they can be turned
+off in Settings > Appearance and stay off while animation effects are off in Windows.
+
+## Build
+
+- Rust 1.99, `x86_64-pc-windows-gnu` (`rust-toolchain.toml`); a project-local toolchain in
+  `.toolchain` is used when present.
+- .NET SDK 8 or newer, only for the optional sensor helper (.NET Framework 4.8).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
+```
+
+Output: `target\release\WindowsStats.exe` and `dist\WindowsStats-<version>-x64.zip` (app, sensor
+helper, licences, `Install.cmd`). Icon, version information and manifest are embedded by `build.rs`.
+
+## Command line
+
+```
+WindowsStats.exe                   start
+WindowsStats.exe --settings        open the settings window
+WindowsStats.exe --install         install for this user (--quiet: no questions)
+WindowsStats.exe --uninstall       uninstall (--quiet: no questions, settings kept)
+WindowsStats.exe --quit            close the running app cleanly
+WindowsStats.exe --dump 10 1000    print 10 samples as JSON lines
+WindowsStats.exe --taskbar-items   list the taskbar's items (diagnostics)
+WindowsStats.exe --version
+```
+
+## Tests
+
+```powershell
+cargo test --release                                                   # unit tests
+powershell -ExecutionPolicy Bypass -File scripts\compare-taskmgr.ps1   # compare with Windows' own counters
+```
+
+`tools\uitest` is a screen-capture and mouse helper for UI tests (not part of the release). Taskbar
+integration and real sensors can only be checked on Windows 10/11 hardware.
+
+## FAQ and known limitations
+
+**Why do SmartScreen or antivirus products warn about the download?** The executable is unsigned.
+SmartScreen can warn about an unrecognized publisher, and antivirus heuristics may flag a new
+release. Download only from this repository's Releases page.
+
+**Why is CPU temperature unavailable?** It needs the sensor helper, the PawnIO driver and Windows
+Stats running with administrator rights (see [Install](#install)). Hardware support varies;
+unavailable values stay unavailable.
+
+**Can I show the strip on every monitor?** Not yet: the strip appears on the primary monitor's
+taskbar.
+
+**Why does the strip float or hide some widgets?** When Windows refuses taskbar embedding, it floats
+in the same area. On Windows 11 it may move sides or hide trailing widgets to avoid covering task
+buttons. It hides over a full-screen application.
+
+**Where do I report a problem?** Open an issue with the Windows version/build, the Windows Stats
+version and steps to reproduce. Remove private information from
+`%APPDATA%\WindowsStats\WindowsStats.log` before attaching it.
+
+## Code signing policy
+
+Releases are currently unsigned. See the [code signing and privacy policy](CODE_SIGNING.md).
+
+## Acknowledgements
+
+Windows Stats stands on the work of others. Thank you:
+
+- **[husodrn46](https://github.com/husodrn46)** for **[windows-stats](https://github.com/husodrn46/windows-stats)**
+  (MIT), the project this one continues.
+- **[Oleksandr Zhabotynskyi](https://github.com/mgvs)** for **[winstats](https://github.com/mgvs/winstats)**
+  (MIT): the taskbar embedding, the collectors, the panels and the context menu started there.
+- **[Serhiy Mytrovtsiy](https://github.com/exelban)** for **[Stats](https://github.com/exelban/stats)**
+  (MIT), the model for the look and behaviour (no code from it is used).
+- **The [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+  contributors** (MPL-2.0) for the library behind the optional sensor helper, and
+  **[Blacktempel](https://github.com/Blacktempel)** for DiskInfoToolkit, RAMSPDToolkit and
+  BlackSharp.
+- **[namazso](https://github.com/namazso)** for **[PawnIO](https://pawnio.eu)** and PawnIO.Modules.
+- **James F. Bellinger** for [HidSharp](https://www.zer7.com/software/hidsharp) (Apache-2.0).
+- **Microsoft and the [windows-rs](https://github.com/microsoft/windows-rs) contributors**, the
+  **.NET Foundation**, the **[serde](https://serde.rs) and [toml](https://github.com/toml-rs/toml)
+  maintainers** and **the Rust project**.
+
+## Licence
+
+MIT. Details and the third-party components used: [LICENSE](LICENSE),
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`.
