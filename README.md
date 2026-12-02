@@ -170,7 +170,8 @@ Copy-Item -Recurse -Force .\* $dir
 
 ## Bedienung
 
-- **Linksklick:** Detailfenster des Widgets. **Rechtsklick:** Schnellmenü (*Einstellungen…* oben).
+- **Linksklick:** Detailfenster des Widgets. **Rechtsklick:** kurzes Menü mit *Einstellungen…*,
+  *Datenstatistik…*, den Widgets je Modul, Konfiguration öffnen/neu laden und Beenden.
 - **Ziehen und Ablegen:** Widgets in der Leiste umsortieren.
 - **Doppelklick:** Task-Manager.
 - Unter Windows 11 verdeckt die Leiste nie die Programmsymbole: Ist auf der gewählten Seite kein

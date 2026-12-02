@@ -12,6 +12,10 @@
 
 </div>
 
+## 1.4.2
+
+- Aufgeräumtes Rechtsklick-Menü: nur noch Einstellungen, die neue Datenstatistik, die Widgets je Modul, Konfiguration öffnen oder neu laden und Beenden; alles andere steht in den Einstellungen
+
 ## 1.4.1
 
 - Neue Standardeinstellungen für frische Installationen: größere Texte (Taskleiste 120 %, Detail- und Statistikfenster 115 %), mehr Abstand in der Taskleiste, breitere Diagramme und Nebenwerte in Orange

@@ -23,6 +23,7 @@ battery = "Battery"
 
 [menu]
 settings = "Settings…"
+traffic_stats = "Traffic statistics…"
 colour = "Colour"
 accent = "Accent"
 by_utilisation = "By utilisation"

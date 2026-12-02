@@ -81,7 +81,8 @@ const EMBED_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 const MENU_EXIT: usize = 1;
 const MENU_CONFIG: usize = 2;
 const MENU_RELOAD: usize = 3;
-const MENU_TASKMGR: usize = 4;
+/// open the traffic statistics window
+const MENU_TRAFFIC: usize = 4;
 const MENU_SETTINGS: usize = 8;
 /// posted by `WindowsStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
@@ -2294,7 +2295,6 @@ fn open_taskmgr() {
 
 const MENU_WIDGET_BASE: usize = 100;
 const MENU_LABELS: usize = 200;
-const MENU_AUTOSTART: usize = 202;
 const MENU_GROUP_PE: usize = 203;
 const MENU_SPLIT_PE: usize = 204;
 /// vertical taskbar only: stretch one chart widget (+ CATALOG index)
@@ -2451,6 +2451,7 @@ unsafe fn build_menu(st: &MenuState) -> Option<HMENU> {
     unsafe {
         let menu = CreatePopupMenu().ok()?;
         menu_item(menu, MENU_SETTINGS, &t("menu.settings"), false);
+        menu_item(menu, MENU_TRAFFIC, &t("menu.traffic_stats"), false);
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         for (mi, kind) in widgets::MODULES.iter().enumerate() {
             let sub = CreatePopupMenu().ok()?;
@@ -2495,73 +2496,6 @@ unsafe fn build_menu(st: &MenuState) -> Option<HMENU> {
             menu_submenu_ex(menu, sub, &title, available);
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        menu_item(menu, MENU_LABELS, &t("menu.labels"), cfg.labels);
-
-        let accent = CreatePopupMenu().ok()?;
-        for (i, (name, title, c)) in widgets::PALETTE.iter().enumerate() {
-            menu_color_item(accent, MENU_ACCENT_BASE + i, &t(title), cfg.accent == *name, palette_color(name, *c), dpi);
-        }
-        menu_submenu(menu, accent, &t("menu.accent_colour"));
-
-        let font = CreatePopupMenu().ok()?;
-        for (i, scale) in FONT_SIZES.iter().enumerate() {
-            menu_item(font, MENU_FONT_BASE + i, &font_size_label(*scale), (cfg.font_scale - scale).abs() < 0.01);
-        }
-        menu_submenu(menu, font, &t("menu.font_size"));
-
-        let chart = CreatePopupMenu().ok()?;
-        for (i, (w, title)) in CHART_WIDTHS.iter().enumerate() {
-            menu_item(chart, MENU_CHART_BASE + i, &t(title), cfg.chart_width == *w);
-        }
-        menu_submenu(menu, chart, &t("menu.chart_width"));
-
-        let bars = CreatePopupMenu().ok()?;
-        for (i, (name, _, title)) in widgets::BAR_WIDTHS.iter().enumerate() {
-            menu_item(bars, MENU_BAR_BASE + i, &t(title), cfg.bar_width == *name);
-        }
-        menu_submenu(menu, bars, &t("menu.bar_width"));
-
-        let top = CreatePopupMenu().ok()?;
-        for (i, n) in TOP_COUNTS.iter().enumerate() {
-            menu_item(top, MENU_TOP_BASE + i, &n.to_string(), cfg.top_processes == *n);
-        }
-        menu_submenu(menu, top, &t("menu.top_processes"));
-
-        let pos = CreatePopupMenu().ok()?;
-        menu_item(pos, MENU_POS_RIGHT, &t("menu.pos_right"), cfg.position != "left");
-        menu_item(pos, MENU_POS_LEFT, &t("menu.pos_left"), cfg.position == "left");
-        menu_submenu(menu, pos, &t("menu.position"));
-
-        let interval = CreatePopupMenu().ok()?;
-        for (i, ms) in config::INTERVALS.iter().enumerate() {
-            menu_item(interval, MENU_INTERVAL_BASE + i, &interval_title(*ms), cfg.update_ms == *ms);
-        }
-        menu_submenu(menu, interval, &t("menu.update_interval"));
-
-        let theme = CreatePopupMenu().ok()?;
-        menu_item(theme, MENU_THEME_AUTO, &t("menu.theme_auto"), cfg.theme == "auto");
-        menu_item(theme, MENU_THEME_DARK, &t("menu.theme_dark"), cfg.theme == "dark");
-        menu_item(theme, MENU_THEME_LIGHT, &t("menu.theme_light"), cfg.theme == "light");
-        menu_submenu(menu, theme, &t("menu.theme"));
-
-        let opacity = CreatePopupMenu().ok()?;
-        for (i, (value, key)) in POPUP_OPACITY.iter().enumerate() {
-            menu_item(opacity, MENU_OPACITY_BASE + i, &t(key), cfg.popup_opacity == *value);
-        }
-        menu_submenu(menu, opacity, &t("menu.popup_opacity"));
-
-        let lang = CreatePopupMenu().ok()?;
-        menu_item(lang, MENU_LANG_BASE, &t("menu.lang_system"), cfg.language == "auto");
-        let _ = AppendMenuW(lang, MF_SEPARATOR, 0, PCWSTR::null());
-        for (i, (code, name, _)) in i18n::LOCALES.iter().enumerate() {
-            menu_item(lang, MENU_LANG_BASE + 1 + i, name, cfg.language == *code);
-        }
-        menu_submenu(menu, lang, &t("menu.language"));
-
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        menu_item(menu, MENU_AUTOSTART, &t("menu.start_with_windows"), admin::autostart_enabled());
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        menu_item(menu, MENU_TASKMGR, &t("menu.task_manager"), false);
         menu_item(menu, MENU_CONFIG, &t("menu.open_config"), false);
         menu_item(menu, MENU_RELOAD, &t("menu.reload_config"), false);
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
@@ -2616,7 +2550,7 @@ fn menu_state() -> Option<MenuState> {
 
 /// Commands that change a setting and keep the menu open; the rest close it.
 fn menu_sticky(id: u32) -> bool {
-    !matches!(id as usize, MENU_EXIT | MENU_CONFIG | MENU_RELOAD | MENU_TASKMGR | MENU_SETTINGS)
+    !matches!(id as usize, MENU_EXIT | MENU_CONFIG | MENU_RELOAD | MENU_TRAFFIC | MENU_SETTINGS)
 }
 
 fn menu_rebuild() -> Option<HMENU> {
@@ -2628,7 +2562,9 @@ fn menu_command(cmd: u32) {
     match cmd as usize {
         0 => {}
         MENU_EXIT => unsafe { PostQuitMessage(0) },
-        MENU_TASKMGR => open_taskmgr(),
+        MENU_TRAFFIC => {
+            with_app(|app| app.open_traffic());
+        }
         MENU_CONFIG => {
             let verb = wide("open");
             let path = wide(&Config::path().to_string_lossy());
@@ -2641,15 +2577,6 @@ fn menu_command(cmd: u32) {
         }
         MENU_SETTINGS => {
             with_app(|app| app.open_settings());
-        }
-        MENU_AUTOSTART => {
-            let enable = !admin::autostart_enabled();
-            let as_admin = with_app(|app| app.cfg.run_as_admin).unwrap_or(false);
-            if !admin::set_autostart(enable, as_admin, None, HWND::default()) {
-                log!("autostart change failed");
-            } else {
-                log!("autostart {}", if enable { "enabled" } else { "disabled" });
-            }
         }
         other => {
             with_app(|app| app.apply_menu(other));

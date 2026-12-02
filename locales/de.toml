@@ -63,6 +63,7 @@ medium = "Mittel"
 large = "Groß"
 extra_large = "Sehr groß"
 settings = "Einstellungen…"
+traffic_stats = "Datenstatistik…"
 percent = "{value} %"
 
 [colour]

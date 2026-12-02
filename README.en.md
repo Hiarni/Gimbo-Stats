@@ -161,8 +161,8 @@ Copy-Item -Recurse -Force .\* $dir
 
 ## Usage
 
-- **Left click:** the widget's detail panel. **Right click:** quick settings menu (*Settings…* at
-  the top).
+- **Left click:** the widget's detail panel. **Right click:** a short menu with *Settings…*,
+  *Traffic statistics…*, the widgets per module, open/reload the configuration and Exit.
 - **Drag and drop:** reorder the widgets on the strip.
 - **Double click:** Task Manager.
 - On Windows 11 the strip never covers the task list buttons: if the chosen side has no room it

@@ -12,6 +12,10 @@
 
 </div>
 
+## 1.4.2
+
+- Tidier right-click menu: only Settings, the new traffic statistics entry, the widgets per module, open or reload the configuration, and Exit; everything else is in the settings
+
 ## 1.4.1
 
 - New default settings for fresh installs: larger text (taskbar 120 %, detail and statistics windows 115 %), more spacing in the taskbar, wider charts and secondary values in orange
