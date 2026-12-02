@@ -31,6 +31,11 @@ impl Color {
         let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
         Color { r: m(self.r, other.r), g: m(self.g, other.g), b: m(self.b, other.b), a: m(self.a, other.a) }
     }
+    /// "#RRGGBB" (alpha left out).
+    pub fn hex(self) -> String {
+        format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
+    }
+
     pub fn from_hex(s: &str) -> Option<Self> {
         let s = s.trim().trim_start_matches('#');
         if s.len() != 6 && s.len() != 8 {
@@ -109,11 +114,13 @@ pub struct Canvas {
     dib: Option<Dib>,
     /// coverage -> alpha table of the last text colour (rebuilt only when the colour changes)
     lut: Option<((u8, u8, u8), Box<[f32; 256]>)>,
+    /// columns text may ink while `draw_text_between` runs (left inclusive, right exclusive)
+    text_clip: Option<(i32, i32)>,
 }
 
 impl Canvas {
     pub fn new() -> Self {
-        Self { w: 0, h: 0, px: Vec::new(), text: TextRenderer::new(), dib: None, lut: None }
+        Self { w: 0, h: 0, px: Vec::new(), text: TextRenderer::new(), dib: None, lut: None, text_clip: None }
     }
 
     pub fn resize(&mut self, w: i32, h: i32) {
@@ -587,6 +594,29 @@ impl Canvas {
         }
     }
 
+    /// Fill a w x h area pixel by pixel: `f(fx, fy)` with fx, fy in 0..1 gives the colour, or
+    /// None to leave a pixel (rounded corners, a circle). Colour pickers.
+    pub fn fill_with(&mut self, x: i32, y: i32, w: i32, h: i32, f: impl Fn(f32, f32) -> Option<Color>) {
+        for py in y.max(0)..(y + h).min(self.h) {
+            for px in x.max(0)..(x + w).min(self.w) {
+                let fx = (px - x) as f32 / (w - 1).max(1) as f32;
+                let fy = (py - y) as f32 / (h - 1).max(1) as f32;
+                if let Some(c) = f(fx, fy) {
+                    self.blend_px(px, py, c, 1.0);
+                }
+            }
+        }
+    }
+
+    /// Draw text at (x, y), inked only between the columns `left` and `right` (a text field
+    /// scrolled sideways).
+    pub fn draw_text_between(&mut self, text: &str, x: i32, y: i32, font: FontSpec, c: Color, left: i32, right: i32) -> (i32, i32) {
+        self.text_clip = Some((left, right));
+        let r = self.draw_text(text, x, y, font, c);
+        self.text_clip = None;
+        r
+    }
+
     /// Draw text truncated with an ellipsis to fit `max_w`.
     pub fn draw_text_clipped(&mut self, text: &str, x: i32, y: i32, max_w: i32, font: FontSpec, c: Color) -> (i32, i32) {
         if max_w <= 0 {
@@ -650,10 +680,12 @@ impl Canvas {
                     self.lut = Some((key, lut));
                 }
                 let lut = self.lut.take().map(|l| l.1).unwrap_or_else(|| Box::new([0f32; 256]));
+                let (cl, cr) = self.text_clip.unwrap_or((i32::MIN, i32::MAX));
                 for gy in 0..m.mh {
                     for gx in 0..m.mw {
                         let cov = m.cov[(gy * m.mw + gx) as usize];
-                        if cov > 0 {
+                        let px = x + m.x0 + gx;
+                        if cov > 0 && px >= cl && px < cr {
                             self.blend_px(x + m.x0 + gx, y + m.y0 + gy, c, lut[cov as usize]);
                         }
                     }
@@ -663,10 +695,11 @@ impl Canvas {
             return size;
         }
         let Some(g) = self.text.render(text, font) else { return (0, 0) };
+        let (cl, cr) = self.text_clip.unwrap_or((i32::MIN, i32::MAX));
         for gy in 0..g.h {
             for gx in 0..g.w {
                 let cov = g.cov[(gy * g.w + gx) as usize] as f32 / 255.0;
-                if cov > 0.0 {
+                if cov > 0.0 && x + gx >= cl && x + gx < cr {
                     self.blend_px(x + gx, y + gy, c, cov);
                 }
             }

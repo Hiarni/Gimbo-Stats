@@ -12,6 +12,14 @@
 
 </div>
 
+## 1.3.0
+
+- Text size set separately for the taskbar, detail windows, the statistics window and notifications, plus titles and small text on their own
+- Detail windows, the statistics window and notifications grow as a whole with their text size, so nothing gets cramped
+- Own short names for the processor and graphics card, such as “Ryzen 7” or “RTX 4070”, as the title; the full name stays below
+- Own colours with a colour picker (colour field, hue, hex code, recently used colours) for the accent colour and every module
+- New text colours for the values in the taskbar and for small text and labels, plus own colours for received and sent data
+
 ## 1.2.0
 
 - New battery panel: charge level with a chart of the last 3 hours, time until full while charging and time left on battery, each with the clock time

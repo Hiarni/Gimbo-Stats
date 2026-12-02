@@ -4,13 +4,13 @@ Capture on a Windows 10/11 machine. Linux cross-compilation cannot provide genui
 
 Build the current source using the README instructions. For each capture use a new, absolute scratch directory under `.devtmp`; set `WINDOWS_STATS_HOME` to that exact path and `WINDOWS_STATS_DEBUG_DUMP` to an existing output directory. Never point either variable at the normal `%APPDATA%\WindowsStats` directory. Start only this test build; never close the user's installed copy.
 
-`WINDOWS_STATS_DEBUG_POPUP=cpu|gpu|mem|disk|net|battery|sensors` opens the corresponding visible widget after the fourth collector sample when both scratch-home and dump variables are present; `traffic` opens the traffic statistics window instead. Enable the desired widget in the scratch settings first. Wait for the detail data to arrive before choosing a dump. Dumps overwrite on redraw:
+`WINDOWS_STATS_DEBUG_POPUP=cpu|gpu|mem|disk|net|battery|sensors` opens the corresponding visible widget after the fourth collector sample when both scratch-home and dump variables are present; `traffic` opens the traffic statistics window instead, `toast` shows a sample notification (`toast.bmp`). Enable the desired widget in the scratch settings first. Wait for the detail data to arrive before choosing a dump. Dumps overwrite on redraw:
 
 - `strip.bmp`: application strip only.
 - `popup-<kind>.bmp`: application's own popup canvas only.
 - `WINDOWS_STATS_DEBUG_BATTERY=charging|discharging` (only with the scratch home and dump variables) invents battery readings for machines without a battery; label such images as sample data.
 - `traffic.bmp`: the traffic statistics window. It reads `traffic.csv` in the scratch home; for a published image fill it with made-up sample data and say so in the caption, never real usage.
-- `settings-<n>.bmp`: settings page, selected with `WINDOWS_STATS_SETTINGS_PAGE=<0..5>` and `--settings`.
+- `settings-<n>.bmp`: settings page, selected with `WINDOWS_STATS_SETTINGS_PAGE=<0..5>` and `--settings`. `WINDOWS_STATS_SETTINGS_H=<DIP>` makes the window that tall so a long page fits on one image; `WINDOWS_STATS_SETTINGS_EDIT=cpu|gpu` shows that name field being edited, `WINDOWS_STATS_SETTINGS_PICKER=accent|cpu|text|rx` opens the colour picker of that row (all only with the dump variable).
 
 Use `popup_opacity = "solid"` in the scratch configuration for a self-contained panel image. Do not enable elevated sensors or install drivers for a capture without the user's permission. Unsupported sensors must remain unavailable; do not invent readings.
 

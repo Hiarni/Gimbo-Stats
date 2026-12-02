@@ -19,6 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const W_DIP: f32 = 900.0;
 const H_DIP: f32 = 640.0;
 const NAV_DIP: f32 = 200.0;
+/// height the colour picker adds to a row
+const PICKER_DIP: f32 = 146.0;
 
 /// What a click on a control does.
 pub enum Effect {
@@ -35,11 +37,293 @@ pub enum Effect {
     /// look for a newer LibreHardwareMonitor / install it
     LhmCheck,
     LhmInstall,
+    /// put the keyboard into a text field (handled by the window itself)
+    Focus(Field),
+    /// open the colour picker for a target (closes it when open for that one); with a colour to
+    /// set at once ("Own" chosen for something that had none)
+    OpenPicker(ColorTarget, Option<Color>),
+    ClosePicker,
+    /// press on the saturation/brightness field or the hue bar of the picker (drags on)
+    PickSv,
+    PickHue,
+    /// a colour of the "recent" row of the picker
+    PickColor(Color),
+}
+
+/// What a colour picker sets.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ColorTarget {
+    Accent,
+    /// a module's colour (config key: cpu, gpu, mem, disk, net, sensors)
+    Module(&'static str),
+    /// values in the taskbar
+    Text,
+    /// small print and labels
+    Small,
+    /// received / sent data
+    Rx,
+    Tx,
+}
+
+impl ColorTarget {
+    /// The own colour set now, if any.
+    fn current(self, c: &Config) -> Option<Color> {
+        match self {
+            ColorTarget::Accent => crate::widgets::named_color(&c.accent),
+            ColorTarget::Module(k) => c.colors.get(k).and_then(|v| crate::widgets::named_color(v)),
+            ColorTarget::Text => Color::from_hex(&c.text_color),
+            ColorTarget::Small => Color::from_hex(&c.small_text_color),
+            ColorTarget::Rx => Color::from_hex(&c.rx_color),
+            ColorTarget::Tx => Color::from_hex(&c.tx_color),
+        }
+    }
+
+    fn set(self, c: &mut Config, hex: &str) {
+        let hex = hex.to_string();
+        match self {
+            ColorTarget::Accent => c.accent = hex,
+            ColorTarget::Module(k) => {
+                c.colors.insert(k.to_string(), hex);
+                c.utilization_colors = false;
+            }
+            ColorTarget::Text => c.text_color = hex,
+            ColorTarget::Small => c.small_text_color = hex,
+            ColorTarget::Rx => c.rx_color = hex,
+            ColorTarget::Tx => c.tx_color = hex,
+        }
+    }
+
+    /// Back to the automatic colour.
+    fn reset(self, c: &mut Config) {
+        match self {
+            ColorTarget::Accent => {}
+            ColorTarget::Module(k) => {
+                c.colors.remove(k);
+            }
+            ColorTarget::Text => c.text_color.clear(),
+            ColorTarget::Small => c.small_text_color.clear(),
+            ColorTarget::Rx => c.rx_color.clear(),
+            ColorTarget::Tx => c.tx_color.clear(),
+        }
+    }
+}
+
+/// The text fields of the settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Field {
+    CpuName,
+    GpuName,
+    /// the hex code in the colour picker
+    Hex,
+}
+
+impl Field {
+    /// Most characters the field takes.
+    fn max(self) -> usize {
+        match self {
+            Field::Hex => 7,
+            _ => crate::config::NAME_MAX,
+        }
+    }
+
+    /// Store a name (cleaned) in the config.
+    fn name_effect(self, v: String) -> Effect {
+        cfg_fx(move |c| {
+            let v = crate::config::clean_name(&v);
+            match self {
+                Field::CpuName => c.cpu_name = v,
+                Field::GpuName => c.gpu_name = v,
+                Field::Hex => {}
+            }
+        })
+    }
+}
+
+/// The colour picker open below one row: hue (0..360), saturation and value (0..1).
+struct Picker {
+    target: ColorTarget,
+    h: f32,
+    s: f32,
+    v: f32,
+    /// pressed on the field or the bar: moving the mouse goes on picking
+    drag: Option<Effect2>,
+    /// where the field and the bar were on the last paint
+    sv: RECT,
+    hue: RECT,
+    /// the colour this picker set last (the recent list keeps one entry per picking)
+    last: Option<String>,
+}
+
+/// The two drag areas of the picker.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Effect2 {
+    Sv,
+    Hue,
+}
+
+impl Picker {
+    fn new(target: ColorTarget, c: Color) -> Self {
+        let (h, s, v) = rgb_to_hsv(c);
+        Picker { target, h, s, v, drag: None, sv: RECT::default(), hue: RECT::default(), last: None }
+    }
+
+    fn color(&self) -> Color {
+        hsv_to_rgb(self.h, self.s, self.v)
+    }
+
+    fn set_color(&mut self, c: Color) {
+        let (h, s, v) = rgb_to_hsv(c);
+        // a grey has no hue: keep the bar where it is
+        if s > 0.0 && v > 0.0 {
+            self.h = h;
+        }
+        (self.s, self.v) = (s, v);
+    }
+
+    /// Pick at window point (x, y) on the dragged part.
+    fn pick_at(&mut self, part: Effect2, x: i32, y: i32) {
+        let frac = |v: i32, a: i32, b: i32| ((v - a) as f32 / (b - a - 1).max(1) as f32).clamp(0.0, 1.0);
+        match part {
+            Effect2::Sv => {
+                self.s = frac(x, self.sv.left, self.sv.right);
+                self.v = 1.0 - frac(y, self.sv.top, self.sv.bottom);
+            }
+            Effect2::Hue => self.h = frac(x, self.hue.left, self.hue.right) * 360.0,
+        }
+    }
+
+    /// The change to store for the colour picked now (None when it did not change).
+    fn effect(&mut self) -> Option<Effect> {
+        let hex = self.color().hex();
+        if self.last.as_deref() == Some(hex.as_str()) {
+            return None;
+        }
+        let replace = self.last.is_some();
+        self.last = Some(hex.clone());
+        let target = self.target;
+        Some(cfg_fx(move |c| {
+            target.set(c, &hex);
+            crate::config::remember_color(&mut c.recent_colors, &hex, replace);
+        }))
+    }
+}
+
+/// HSV (h 0..360, s and v 0..1) -> colour.
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> Color {
+    let c = v * s;
+    let hp = (h.rem_euclid(360.0)) / 60.0;
+    let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
+    let (r, g, b) = match hp as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = v - c;
+    let q = |f: f32| ((f + m) * 255.0).round().clamp(0.0, 255.0) as u8;
+    Color::rgb(q(r), q(g), q(b))
+}
+
+/// Colour -> HSV (h 0..360, s and v 0..1).
+fn rgb_to_hsv(c: Color) -> (f32, f32, f32) {
+    let (r, g, b) = (c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let d = max - min;
+    let h = if d == 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    let s = if max == 0.0 { 0.0 } else { d / max };
+    (h, s, max)
+}
+
+/// Colour of a rainbow swatch at (fx, fy) inside a circle: the hue around the centre, paler to
+/// the middle; None outside.
+fn rainbow(fx: f32, fy: f32) -> Option<Color> {
+    let (dx, dy) = (fx - 0.5, fy - 0.5);
+    let r = (dx * dx + dy * dy).sqrt();
+    if r > 0.5 {
+        return None;
+    }
+    let h = dy.atan2(dx).to_degrees();
+    Some(hsv_to_rgb(h, (r * 2.0).min(1.0) * 0.85 + 0.15, 1.0))
+}
+
+/// timer that blinks the caret of a text field
+pub const CARET_TIMER: usize = 21;
+
+/// A text field being typed into. Every change goes to the config at once (like every other
+/// setting); Esc puts back the value it had before.
+struct Edit {
+    field: Field,
+    text: Vec<char>,
+    caret: usize,
+    /// other end of the selection (== caret: none)
+    anchor: usize,
+    before: String,
+    blink_on: bool,
+    /// high surrogate of a character outside the BMP, waiting for its second half
+    high: Option<u16>,
+}
+
+impl Edit {
+    fn selection(&self) -> (usize, usize) {
+        (self.caret.min(self.anchor), self.caret.max(self.anchor))
+    }
+
+    fn string(&self) -> String {
+        self.text.iter().collect()
+    }
+
+    /// Replace the selection by `s` (as much as fits).
+    fn insert(&mut self, s: &str) {
+        let (a, b) = self.selection();
+        self.text.drain(a..b);
+        let room = self.field.max().saturating_sub(self.text.len());
+        let add: Vec<char> = s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(room).collect();
+        let n = add.len();
+        self.text.splice(a..a, add);
+        self.caret = a + n;
+        self.anchor = self.caret;
+    }
+
+    /// Start of the word left of `i` (Ctrl + Left, Ctrl + Backspace).
+    fn word_left(&self, mut i: usize) -> usize {
+        while i > 0 && self.text[i - 1] == ' ' {
+            i -= 1;
+        }
+        while i > 0 && self.text[i - 1] != ' ' {
+            i -= 1;
+        }
+        i
+    }
+
+    /// Start of the next word right of `i` (Ctrl + Right, Ctrl + Delete).
+    fn word_right(&self, mut i: usize) -> usize {
+        let n = self.text.len();
+        while i < n && self.text[i] != ' ' {
+            i += 1;
+        }
+        while i < n && self.text[i] == ' ' {
+            i += 1;
+        }
+        i
+    }
 }
 
 struct Hit {
     rect: RECT,
     effect: Effect,
+    /// part of the open colour picker: a click here leaves it open
+    keep_picker: bool,
 }
 
 pub struct Settings {
@@ -52,6 +336,11 @@ pub struct Settings {
     content_h: i32,
     hits: Vec<Hit>,
     mouse: Option<(i32, i32)>,
+    edit: Option<Edit>,
+    picker: Option<Picker>,
+    /// where the text of the field being edited starts (x, scrolled) and its font, from the
+    /// last paint: a click places the caret by it
+    edit_origin: Option<(i32, FontSpec)>,
 }
 
 pub const PAGES: &[&str] = &["settings.page_general", "settings.page_appearance", "settings.page_widgets", "settings.page_sensors", "settings.page_alerts", "settings.page_privacy"];
@@ -79,7 +368,7 @@ impl Settings {
         };
         // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..5>
         let page = std::env::var("WINDOWS_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
-        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, hits: Vec::new(), mouse: None })
+        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, hits: Vec::new(), mouse: None, edit: None, picker: None, edit_origin: None })
     }
 
     fn dpi(&self) -> u32 {
@@ -101,7 +390,12 @@ impl Settings {
                 // a small screen (1366 x 768 at 125 %) gets a smaller window, never one whose
                 // title bar is off the screen
                 let w = ((W_DIP * s) as i32).min(work.right - work.left);
-                let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
+                // screenshots of a whole page: WINDOWS_STATS_SETTINGS_H=<DIP> (with the debug dump)
+                let tall = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").and(std::env::var("WINDOWS_STATS_SETTINGS_H").ok()).and_then(|v| v.parse::<f32>().ok());
+                let h = match tall {
+                    Some(dip) => (dip * s) as i32,
+                    None => ((H_DIP * s) as i32).min(work.bottom - work.top),
+                };
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
                 let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
@@ -114,10 +408,264 @@ impl Settings {
     }
 
     pub fn hide(&mut self) {
+        self.end_edit();
+        self.picker = None;
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
         self.visible = false;
+    }
+
+    /// A text field has the keyboard.
+    pub fn editing(&self) -> bool {
+        self.edit.is_some()
+    }
+
+    /// Leave the text field (its value is already stored).
+    pub fn end_edit(&mut self) {
+        if self.edit.take().is_some() {
+            unsafe {
+                let _ = KillTimer(self.hwnd, CARET_TIMER);
+            }
+            self.invalidate();
+        }
+    }
+
+    /// Caret blink (CARET_TIMER).
+    pub fn blink(&mut self) {
+        if let Some(e) = &mut self.edit {
+            e.blink_on = !e.blink_on;
+            self.invalidate();
+        }
+    }
+
+    /// Restart the blink with the caret shown (after a key or a click).
+    fn caret_shown(&mut self) {
+        if let Some(e) = &mut self.edit {
+            e.blink_on = true;
+            let ms = unsafe { GetCaretBlinkTime() };
+            unsafe {
+                SetTimer(self.hwnd, CARET_TIMER, ms.clamp(250, 1200), None);
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Character index in the edited text nearest to the window x.
+    fn caret_at(&mut self, x: i32) -> usize {
+        let (Some(e), Some((ox, f))) = (&self.edit, self.edit_origin) else { return 0 };
+        let mut best = (0usize, i32::MAX);
+        let mut prefix = String::new();
+        for i in 0..=e.text.len() {
+            let w = if i == 0 { 0 } else { self.canvas.measure_text(&prefix, f).0 };
+            let d = (ox + w - x).abs();
+            if d < best.1 {
+                best = (i, d);
+            }
+            if let Some(c) = e.text.get(i) {
+                prefix.push(*c);
+            }
+        }
+        best.0
+    }
+
+    /// A click on a text field: the keyboard goes there (everything selected), or, in the field
+    /// already being edited, the caret moves to the click (Shift: the selection grows).
+    fn focus(&mut self, field: Field, cfg: &Config, x: i32, shift: bool) {
+        if self.edit.as_ref().is_some_and(|e| e.field == field) {
+            let i = self.caret_at(x);
+            if let Some(e) = &mut self.edit {
+                e.caret = i;
+                if !shift {
+                    e.anchor = i;
+                }
+            }
+        } else {
+            self.end_edit();
+            let before = match field {
+                Field::CpuName => cfg.cpu_name.clone(),
+                Field::GpuName => cfg.gpu_name.clone(),
+                Field::Hex => self.picker.as_ref().map(|p| p.color().hex()).unwrap_or_default(),
+            };
+            let text: Vec<char> = before.chars().collect();
+            let n = text.len();
+            self.edit = Some(Edit { field, text, caret: n, anchor: 0, before, blink_on: true, high: None });
+            unsafe {
+                let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(self.hwnd);
+            }
+        }
+        self.caret_shown();
+    }
+
+    /// WM_KEYDOWN while a field is edited: editing keys; returns the change to store, if any.
+    pub fn key(&mut self, vk: u16, ctrl: bool, shift: bool) -> Option<Effect> {
+        let e = self.edit.as_mut()?;
+        let n = e.text.len();
+        let mut changed = false;
+        let moved = |e: &mut Edit, to: usize| {
+            e.caret = to;
+            if !shift {
+                e.anchor = to;
+            }
+        };
+        match vk {
+            0x25 => {
+                // Left: a selection collapses to its start, else one back
+                let (a, b) = e.selection();
+                let to = if ctrl { e.word_left(e.caret) } else if a != b && !shift { a } else { e.caret.saturating_sub(1) };
+                moved(e, to);
+            }
+            0x27 => {
+                let (a, b) = e.selection();
+                let to = if ctrl { e.word_right(e.caret) } else if a != b && !shift { b } else { (e.caret + 1).min(n) };
+                moved(e, to);
+            }
+            0x24 => moved(e, 0),
+            0x23 => moved(e, n),
+            0x08 | 0x2E => {
+                // Backspace / Delete: the selection, else one character (a word with Ctrl)
+                let (a, b) = e.selection();
+                if a == b {
+                    let (from, to) = if vk == 0x08 {
+                        (if ctrl { e.word_left(a) } else { a.saturating_sub(1) }, a)
+                    } else {
+                        (a, if ctrl { e.word_right(a) } else { (a + 1).min(n) })
+                    };
+                    e.text.drain(from..to);
+                    e.caret = from;
+                } else {
+                    e.text.drain(a..b);
+                    e.caret = a;
+                }
+                e.anchor = e.caret;
+                changed = true;
+            }
+            0x41 if ctrl => {
+                e.anchor = 0;
+                e.caret = n;
+            }
+            0x43 | 0x58 if ctrl => {
+                let (a, b) = e.selection();
+                if a < b {
+                    crate::util::set_clipboard(&e.text[a..b].iter().collect::<String>());
+                    if vk == 0x58 {
+                        e.insert("");
+                        changed = true;
+                    }
+                }
+            }
+            0x56 if ctrl => {
+                if let Some(text) = crate::util::get_clipboard() {
+                    e.insert(&text.replace(['\r', '\n', '\t'], " "));
+                    changed = true;
+                }
+            }
+            0x0D => {
+                self.end_edit();
+                return None;
+            }
+            0x1B => {
+                let (field, before) = (e.field, e.before.clone());
+                self.end_edit();
+                return self.edited(field, before);
+            }
+            _ => return None,
+        }
+        let (field, text) = (e.field, e.string());
+        self.caret_shown();
+        if changed {
+            self.edited(field, text)
+        } else {
+            None
+        }
+    }
+
+    /// The text of `field` changed to `text`: the change to store (a hex code only once it is
+    /// a whole colour, which the picker then shows).
+    fn edited(&mut self, field: Field, text: String) -> Option<Effect> {
+        match field {
+            Field::CpuName | Field::GpuName => Some(field.name_effect(text)),
+            Field::Hex => {
+                let c = Color::from_hex(&text).filter(|_| text.trim_start_matches('#').len() == 6)?;
+                let p = self.picker.as_mut()?;
+                p.set_color(c);
+                let e = p.effect();
+                self.invalidate();
+                e
+            }
+        }
+    }
+
+    /// The mouse is held on the picker's field or bar.
+    pub fn dragging(&self) -> bool {
+        self.picker.as_ref().is_some_and(|p| p.drag.is_some())
+    }
+
+    /// Mouse moved while held: go on picking; the change to store.
+    pub fn drag_to(&mut self, x: i32, y: i32) -> Option<Effect> {
+        let p = self.picker.as_mut()?;
+        let part = p.drag?;
+        p.pick_at(part, x, y);
+        let e = p.effect();
+        self.invalidate();
+        e
+    }
+
+    /// Pressed on the picker's field or bar: pick there, keep picking while the mouse moves.
+    fn start_drag(&mut self, part: Effect2, x: i32, y: i32) -> Option<Effect> {
+        self.end_edit();
+        let p = self.picker.as_mut()?;
+        p.drag = Some(part);
+        p.pick_at(part, x, y);
+        let e = p.effect();
+        unsafe {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(self.hwnd);
+        }
+        self.invalidate();
+        e
+    }
+
+    /// Mouse released.
+    pub fn drag_end(&mut self) {
+        if let Some(p) = &mut self.picker {
+            if p.drag.take().is_some() {
+                unsafe {
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+                }
+            }
+        }
+    }
+
+    /// Close the colour picker (and its hex field).
+    fn close_picker(&mut self) {
+        if self.edit.as_ref().is_some_and(|e| e.field == Field::Hex) {
+            self.end_edit();
+        }
+        if self.picker.take().is_some() {
+            self.invalidate();
+        }
+    }
+
+    /// WM_CHAR while a field is edited: typed text; returns the change to store.
+    pub fn char_in(&mut self, unit: u16) -> Option<Effect> {
+        let e = self.edit.as_mut()?;
+        // controls (Backspace, Enter, Esc, Ctrl + letters) come as keys
+        if unit < 0x20 || unit == 0x7F {
+            return None;
+        }
+        let c = if (0xD800..0xDC00).contains(&unit) {
+            e.high = Some(unit);
+            return None;
+        } else if (0xDC00..0xE000).contains(&unit) {
+            let hi = e.high.take()?;
+            char::decode_utf16([hi, unit]).next()?.ok()?
+        } else {
+            char::from_u32(unit as u32)?
+        };
+        e.insert(&c.to_string());
+        let (field, text) = (e.field, e.string());
+        self.caret_shown();
+        self.edited(field, text)
     }
 
     pub fn invalidate(&self) {
@@ -157,21 +705,92 @@ impl Settings {
     }
 
     /// The effect of a click at (x, y), taken out of the hit list (it is rebuilt on the next paint).
-    pub fn click(&mut self, x: i32, y: i32) -> Option<Effect> {
-        let i = self.hit_index(Some((x, y)))?;
-        let hit = self.hits.swap_remove(i);
-        if let Effect::Page(p) = hit.effect {
-            self.page = p;
-            self.scroll = 0;
-            self.invalidate();
+    /// A click outside the text field being edited leaves it.
+    pub fn click(&mut self, x: i32, y: i32, cfg: &Config, shift: bool) -> Option<Effect> {
+        let Some(i) = self.hit_index(Some((x, y))) else {
+            self.end_edit();
             return None;
+        };
+        let hit = self.hits.swap_remove(i);
+        // the picker stays open while it is used; anything else closes it
+        if !hit.keep_picker {
+            self.close_picker();
         }
-        Some(hit.effect)
+        match hit.effect {
+            Effect::Focus(f) => {
+                self.focus(f, cfg, x, shift);
+                None
+            }
+            Effect::Page(p) => {
+                self.end_edit();
+                self.page = p;
+                self.scroll = 0;
+                self.invalidate();
+                None
+            }
+            Effect::OpenPicker(target, start) => {
+                self.end_edit();
+                if self.picker.as_ref().is_some_and(|p| p.target == target) {
+                    self.close_picker();
+                    return None;
+                }
+                let c = start.or_else(|| target.current(cfg)).unwrap_or(cfg.accent_color());
+                self.picker = Some(Picker::new(target, c));
+                self.invalidate();
+                // "Own" chosen: that colour at once
+                start.map(|c| {
+                    let hex = c.hex();
+                    cfg_fx(move |cf| target.set(cf, &hex))
+                })
+            }
+            Effect::ClosePicker => {
+                self.close_picker();
+                None
+            }
+            Effect::PickSv => self.start_drag(Effect2::Sv, x, y),
+            Effect::PickHue => self.start_drag(Effect2::Hue, x, y),
+            Effect::PickColor(c) => {
+                self.end_edit();
+                let p = self.picker.as_mut()?;
+                p.set_color(c);
+                p.last = None;
+                self.invalidate();
+                self.picker.as_mut()?.effect()
+            }
+            e => {
+                self.end_edit();
+                Some(e)
+            }
+        }
     }
 
     /// WM_PAINT: lay the page out with the current config and data, then copy it to the window.
     pub fn paint(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool) {
         crate::lhm::set_window(self.hwnd);
+        // screenshots of a field being edited: WINDOWS_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)
+        if self.edit.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
+            if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_EDIT") {
+                let field = if v == "gpu" { Field::GpuName } else { Field::CpuName };
+                let text: Vec<char> = if field == Field::GpuName { cfg.gpu_name.chars().collect() } else { cfg.cpu_name.chars().collect() };
+                let n = text.len();
+                self.edit = Some(Edit { field, text, caret: n, anchor: n, before: String::new(), blink_on: true, high: None });
+                std::env::remove_var("WINDOWS_STATS_SETTINGS_EDIT");
+            }
+        }
+        // screenshots of the colour picker: WINDOWS_STATS_SETTINGS_PICKER=accent|cpu|text|rx
+        if self.picker.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
+            if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_PICKER") {
+                let target = match v.as_str() {
+                    "cpu" => ColorTarget::Module("cpu"),
+                    "text" => ColorTarget::Text,
+                    "rx" => ColorTarget::Rx,
+                    _ => ColorTarget::Accent,
+                };
+                let c = target.current(cfg).unwrap_or(cfg.accent_color());
+                self.picker = Some(Picker::new(target, c));
+                std::env::remove_var("WINDOWS_STATS_SETTINGS_PICKER");
+            }
+        }
         let mut rc = RECT::default();
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut rc);
@@ -190,16 +809,17 @@ impl Settings {
         let max_scroll = (self.content_h - h + th.s(24.0)).max(0);
         self.scroll = self.scroll.min(max_scroll);
         let hover = self.mouse;
-        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0 };
+        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors };
         match self.page {
             0 => page_general(&mut ui, cfg, autostart),
-            1 => page_appearance(&mut ui, cfg),
+            1 => page_appearance(&mut ui, cfg, m),
             2 => page_widgets(&mut ui, cfg, m),
             3 => page_sensors(&mut ui, cfg, m),
             4 => page_alerts(&mut ui, cfg, m),
             _ => page_privacy(&mut ui, cfg),
         }
         self.content_h = ui.y + self.scroll;
+        self.edit_origin = ui.edit_origin;
 
         // navigation column on top of everything scrolled under it
         self.canvas.fill_rect(0, 0, nav, h, pal.nav);
@@ -221,7 +841,7 @@ impl Settings {
             let label = t(key);
             let lh = self.canvas.measure_text(&label, nf).1;
             self.canvas.draw_text(&label, r.left + th.s(14.0), y + (item_h - lh) / 2, nf, th.text);
-            self.hits.push(Hit { rect: r, effect: Effect::Page(i) });
+            self.hits.push(Hit { rect: r, effect: Effect::Page(i), keep_picker: false });
             y += item_h + th.s(2.0);
         }
         let vf = FontSpec { px: th.s(11.0), weight: FW_NORMAL };
@@ -276,6 +896,12 @@ struct Ui<'a> {
     hits: &'a mut Vec<Hit>,
     mouse: Option<(i32, i32)>,
     clip_top: i32,
+    /// the text field being edited, and where its text started on this paint
+    edit: Option<&'a Edit>,
+    edit_origin: Option<(i32, FontSpec)>,
+    /// the open colour picker (its areas are recorded on paint) and the colours picked last
+    picker: Option<&'a mut Picker>,
+    recent: &'a [String],
 }
 
 impl Ui<'_> {
@@ -289,7 +915,153 @@ impl Ui<'_> {
 
     fn hit(&mut self, r: RECT, e: Effect) {
         if r.bottom > self.clip_top {
-            self.hits.push(Hit { rect: r, effect: e });
+            self.hits.push(Hit { rect: r, effect: e, keep_picker: false });
+        }
+    }
+
+    /// A hit that belongs to the open colour picker (a click there leaves it open).
+    fn hit_keep(&mut self, r: RECT, e: Effect) {
+        if r.bottom > self.clip_top {
+            self.hits.push(Hit { rect: r, effect: e, keep_picker: true });
+        }
+    }
+
+    /// The colour picker is open for `target`.
+    fn picking(&self, target: ColorTarget) -> bool {
+        self.picker.as_ref().is_some_and(|p| p.target == target)
+    }
+
+    /// Height the picker panel adds to a row.
+    fn picker_h(&self) -> i32 {
+        self.t.s(PICKER_DIP)
+    }
+
+    /// A row that grows by the picker panel while it is open for `target`: returns the part
+    /// for the row's own controls, and draws the panel below them.
+    fn color_row(&mut self, title: &str, desc: &str, target: ColorTarget, control_w: i32) -> (i32, i32) {
+        if !self.picking(target) {
+            return self.row_ex(title, desc, control_w, 0);
+        }
+        let extra = self.picker_h();
+        // the text stays centred in the row's own part, the panel goes below
+        let full = self.row_full(title, desc, control_w, extra, false);
+        let top = (full.0, full.1 - extra);
+        self.picker_panel(full.0 + full.1 - extra);
+        top
+    }
+
+    /// The panel of the open picker at `y` inside the current card: the saturation/brightness
+    /// field, the hue bar, the colour with its hex code, the colours picked last, Default and
+    /// Done.
+    fn picker_panel(&mut self, y: i32) {
+        let Some((h, s, v, target)) = self.picker.as_ref().map(|p| (p.h, p.s, p.v, p.target)) else { return };
+        let pad = self.t.s(16.0);
+        let x0 = self.x + pad;
+        let line = self.t.text.alpha(0.08);
+        self.c.fill_rect(x0, y, self.w - pad * 2, self.t.s(1.0), line);
+        let top = y + self.t.s(14.0);
+        // saturation (right) and brightness (up) at this hue
+        let (fw, fh) = (self.t.s(196.0), self.t.s(112.0));
+        let rad = self.t.s(4.0) as f32;
+        let r = rad;
+        let (fwf, fhf) = (fw as f32, fh as f32);
+        self.c.fill_with(x0, top, fw, fh, |fx, fy| {
+            // rounded corners
+            let (px, py) = (fx * (fwf - 1.0), fy * (fhf - 1.0));
+            let cx = px.clamp(r, fwf - 1.0 - r);
+            let cy = py.clamp(r, fhf - 1.0 - r);
+            if (px - cx).powi(2) + (py - cy).powi(2) > r * r {
+                return None;
+            }
+            Some(hsv_to_rgb(h, fx, 1.0 - fy))
+        });
+        self.c.stroke_round_rect_r(x0, top, fw, fh, rad, self.pal.card_border);
+        let sv = RECT { left: x0, top, right: x0 + fw, bottom: top + fh };
+        let (mx, my) = (x0 as f32 + s * (fw - 1) as f32, top as f32 + (1.0 - v) * (fh - 1) as f32);
+        let ring = self.t.s(6.0) as f32;
+        self.c.fill_circle(mx, my, ring + 1.5, Color::rgba(0, 0, 0, 120));
+        self.c.fill_circle(mx, my, ring, Color::rgb(255, 255, 255));
+        self.c.fill_circle(mx, my, ring - 2.0 * self.t.scale, hsv_to_rgb(h, s, v));
+        self.hit_keep(sv, Effect::PickSv);
+
+        // right of the field: the hue bar, then colour, hex code and buttons, then the recent ones
+        let rx = x0 + fw + self.t.s(20.0);
+        let rw = self.x + self.w - pad - rx;
+        let bh = self.t.s(14.0);
+        let by = top + self.t.s(4.0);
+        let br = bh as f32 / 2.0;
+        let rwf = rw as f32;
+        self.c.fill_with(rx, by, rw, bh, |fx, fy| {
+            let (px, py) = (fx * (rwf - 1.0), fy * (bh as f32 - 1.0));
+            let cx = px.clamp(br, rwf - 1.0 - br);
+            if (px - cx).powi(2) + (py - br + 0.5).powi(2) > br * br {
+                return None;
+            }
+            Some(hsv_to_rgb(fx * 360.0, 1.0, 1.0))
+        });
+        let hue = RECT { left: rx, top: by - self.t.s(4.0), right: rx + rw, bottom: by + bh + self.t.s(4.0) };
+        let hx = rx as f32 + h / 360.0 * (rw - 1) as f32;
+        let (kw, kh) = (self.t.s(8.0), bh + self.t.s(6.0));
+        let kx = (hx - kw as f32 / 2.0).round() as i32;
+        self.c.fill_round_rect(kx - 1, by - self.t.s(3.0) - 1, kw + 2, kh + 2, self.t.s(3.0) as f32, Color::rgba(0, 0, 0, 120));
+        self.c.fill_round_rect(kx, by - self.t.s(3.0), kw, kh, self.t.s(3.0) as f32, Color::rgb(255, 255, 255));
+        self.hit_keep(hue, Effect::PickHue);
+
+        let row_y = by + bh + self.t.s(16.0);
+        let sw = self.t.s(32.0);
+        let cur = hsv_to_rgb(h, s, v);
+        self.c.fill_round_rect(rx, row_y, sw, sw, rad, cur);
+        self.c.stroke_round_rect_r(rx, row_y, sw, sw, rad, self.t.dim.alpha(0.5));
+        let hex_r = RECT { left: rx + sw + self.t.s(10.0), top: row_y, right: rx + sw + self.t.s(10.0) + self.t.s(96.0), bottom: row_y + sw };
+        self.text_box(hex_r, Field::Hex, &cur.hex(), "", false);
+        // Default (not for the accent: it has its palette) and Done, at the right
+        let mut bx = self.x + self.w - pad;
+        let done = t("settings.done");
+        let f = self.f(12.5, FW_NORMAL);
+        for (label, e) in [(done, Some(Effect::ClosePicker)), (t("settings.color_default"), (target != ColorTarget::Accent).then(|| cfg_fx(move |c| target.reset(c))))] {
+            let Some(e) = e else { continue };
+            let bw = self.c.measure_text(&label, f).0 + self.t.s(24.0);
+            bx -= bw;
+            let r = RECT { left: bx, top: row_y, right: bx + bw, bottom: row_y + sw };
+            let hov = self.hovered(&r);
+            self.c.fill_round_rect(r.left, r.top, bw, sw, self.t.s(5.0) as f32, if hov { self.t.text.alpha(0.14) } else { self.pal.control });
+            self.c.stroke_round_rect_r(r.left, r.top, bw, sw, self.t.s(5.0) as f32, self.pal.card_border);
+            let (tw, th) = self.c.measure_text(&label, f);
+            self.c.draw_text(&label, r.left + (bw - tw) / 2, r.top + (sw - th) / 2, f, self.t.text);
+            // Done keeps nothing open; Default closes it like any other change
+            if matches!(e, Effect::ClosePicker) {
+                self.hit_keep(r, e);
+            } else {
+                self.hit(r, e);
+            }
+            bx -= self.t.s(8.0);
+        }
+
+        let ry = row_y + sw + self.t.s(14.0);
+        let lf = self.f(11.5, FW_NORMAL);
+        let label = t("settings.color_recent");
+        let (lw, lh) = self.c.measure_text(&label, lf);
+        let rs = self.t.s(20.0);
+        self.c.draw_text(&label, rx, ry + (rs - lh) / 2, lf, self.t.dim);
+        let mut cx = rx + lw + self.t.s(10.0);
+        if self.recent.is_empty() {
+            let none = t("settings.color_recent_none");
+            self.c.draw_text(&none, cx, ry + (rs - lh) / 2, lf, self.t.dim.alpha(0.7));
+        }
+        let recent: Vec<Color> = self.recent.iter().filter_map(|h| Color::from_hex(h)).collect();
+        for c in recent {
+            let r = RECT { left: cx, top: ry, right: cx + rs, bottom: ry + rs };
+            self.c.fill_round_rect(cx, ry, rs, rs, rad, c);
+            self.c.stroke_round_rect_r(cx, ry, rs, rs, rad, self.t.dim.alpha(0.5));
+            if self.hovered(&r) {
+                let o = self.t.s(2.0);
+                self.c.stroke_round_rect_r(cx - o, ry - o, rs + o * 2, rs + o * 2, rad + 2.0, self.t.text);
+            }
+            self.hit_keep(r, Effect::PickColor(c));
+            cx += rs + self.t.s(6.0);
+        }
+        if let Some(p) = self.picker.as_mut() {
+            (p.sv, p.hue) = (sv, hue);
         }
     }
 
@@ -325,6 +1097,11 @@ impl Ui<'_> {
     /// A row with `control_w` px kept free on the right for the text, and `extra_h` px more
     /// height below the text (a second line of controls); the text sits at the top then.
     fn row_ex(&mut self, title: &str, desc: &str, control_w: i32, extra_h: i32) -> (i32, i32) {
+        self.row_full(title, desc, control_w, extra_h, extra_h > 0)
+    }
+
+    /// `row_ex`; `text_top` = the text at the top, else centred in the part above `extra_h`.
+    fn row_full(&mut self, title: &str, desc: &str, control_w: i32, extra_h: i32, text_top: bool) -> (i32, i32) {
         let tf = self.f(13.0, FW_NORMAL);
         let df = self.f(11.5, FW_NORMAL);
         let pad = self.t.s(16.0);
@@ -337,7 +1114,7 @@ impl Ui<'_> {
         self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
         self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
         let text_h = th + dh * dlines.len() as i32;
-        let mut ty = if extra_h > 0 { self.y + pad } else { self.y + (h - text_h) / 2 };
+        let mut ty = if text_top { self.y + pad } else { self.y + (h - extra_h - text_h) / 2 };
         self.c.draw_text(title, self.x + pad, ty, tf, self.t.text);
         ty += th;
         for l in &dlines {
@@ -450,12 +1227,93 @@ impl Ui<'_> {
         self.c.draw_text(value, x + bw + (vw - tw) / 2, y + (bw - th) / 2, f, self.t.text);
     }
 
+    /// A text field at the right end of a row: `value` (or `placeholder` dimmed while empty) and
+    /// a clear button while it holds text; a click puts the keyboard there.
+    fn text_field(&mut self, row: (i32, i32), field: Field, value: &str, placeholder: &str) {
+        let (fw, fh) = (self.t.s(236.0), self.t.s(32.0));
+        let x = self.x + self.w - self.t.s(16.0) - fw;
+        let y = row.0 + (row.1 - fh) / 2;
+        self.text_box(RECT { left: x, top: y, right: x + fw, bottom: y + fh }, field, value, placeholder, true);
+    }
+
+    /// A text field in `r`; `clearable` = a clear button while it holds text.
+    fn text_box(&mut self, r: RECT, field: Field, value: &str, placeholder: &str, clearable: bool) {
+        let f = self.f(12.5, FW_NORMAL);
+        let (x, y, fw, fh) = (r.left, r.top, r.right - r.left, r.bottom - r.top);
+        let rad = self.t.s(5.0) as f32;
+        let edit = self.edit.filter(|e| e.field == field);
+        // Windows 11 look: a light fill with a faint line at the bottom; in focus the card colour
+        // and a thicker accent line
+        let fill = if edit.is_some() {
+            self.pal.card
+        } else if self.hovered(&r) {
+            self.t.text.alpha(0.10)
+        } else {
+            self.pal.control
+        };
+        self.c.fill_round_rect(x, y, fw, fh, rad, fill);
+        self.c.stroke_round_rect_r(x, y, fw, fh, rad, self.pal.card_border);
+        let line = if edit.is_some() { self.t.s(2.0) } else { self.t.s(1.0) };
+        self.c.fill_rect(x + self.t.s(3.0), y + fh - line, fw - self.t.s(6.0), line, if edit.is_some() { self.pal.accent } else { self.t.dim.alpha(0.6) });
+        let pad = self.t.s(10.0);
+        let clear_w = if clearable && edit.is_none() && !value.is_empty() { self.t.s(28.0) } else { 0 };
+        let (left, right) = (x + pad, x + fw - pad - clear_w);
+        let th = self.c.measure_text("Xg", f).1;
+        let ty = y + (fh - th) / 2;
+        if field == Field::Hex {
+            self.hit_keep(RECT { right: r.right - clear_w, ..r }, Effect::Focus(field));
+        } else {
+            self.hit(RECT { right: r.right - clear_w, ..r }, Effect::Focus(field));
+        }
+        match edit {
+            Some(e) => {
+                let text = e.string();
+                let upto = |c: &mut Canvas, i: usize| if i == 0 { 0 } else { c.measure_text(&e.text[..i].iter().collect::<String>(), f).0 };
+                let caret_px = upto(self.c, e.caret);
+                // the caret stays in view: long text scrolls left under the field
+                let room = right - left - self.t.s(2.0);
+                let ox = left - (caret_px - room).max(0);
+                let (a, b) = e.selection();
+                if a != b {
+                    let (sx0, sx1) = ((ox + upto(self.c, a)).max(left), (ox + upto(self.c, b)).min(right));
+                    if sx1 > sx0 {
+                        self.c.fill_rect(sx0, ty, sx1 - sx0, th, self.pal.accent.alpha(0.45));
+                    }
+                }
+                self.c.draw_text_between(&text, ox, ty, f, self.t.text, left, right);
+                if e.blink_on {
+                    self.c.fill_rect(ox + caret_px, ty + self.t.s(2.0), self.t.s(1.0), th - self.t.s(4.0), self.t.text);
+                }
+                self.edit_origin = Some((ox, f));
+            }
+            None if value.is_empty() => {
+                self.c.draw_text_clipped(placeholder, left, ty, right - left, f, self.t.dim);
+            }
+            None if clear_w == 0 => {
+                self.c.draw_text_clipped(value, left, ty, right - left, f, self.t.text);
+            }
+            None => {
+                self.c.draw_text_clipped(value, left, ty, right - left, f, self.t.text);
+                // clear: back to the reported name
+                let cx = x + fw - clear_w - self.t.s(3.0);
+                let cr = RECT { left: cx, top: y + self.t.s(4.0), right: cx + clear_w, bottom: y + fh - self.t.s(4.0) };
+                if self.hovered(&cr) {
+                    self.c.fill_round_rect(cr.left, cr.top, clear_w, cr.bottom - cr.top, rad - 1.0, self.t.text.alpha(0.12));
+                }
+                let sf = self.f(10.5, FW_NORMAL);
+                let (sw, sh) = self.c.measure_text("\u{2715}", sf);
+                self.c.draw_text("\u{2715}", cr.left + (clear_w - sw) / 2, cr.top + (cr.bottom - cr.top - sh) / 2, sf, self.t.dim);
+                self.hit(cr, field.name_effect(String::new()));
+            }
+        }
+    }
+
     /// Colour squares at the right end of a row.
     fn swatches(&mut self, row: (i32, i32), current: &str) {
         let s = self.t.s(22.0);
         let gap = self.t.s(6.0);
-        let n = crate::widgets::PALETTE.len() as i32;
-        let mut x = self.x + self.w - self.t.s(16.0) - n * s - (n - 1) * gap;
+        // room for the palette, then the own colour with its label
+        let mut x = self.x + self.w - self.t.s(16.0) - self.swatches_w();
         let y = row.0 + (row.1 - s) / 2;
         for (name, _title, c) in crate::widgets::PALETTE {
             let col = crate::widgets::named_color(name).unwrap_or(*c);
@@ -469,6 +1327,92 @@ impl Ui<'_> {
             let n = name.to_string();
             self.hit(r, Effect::Cfg(Box::new(move |c: &mut Config| c.accent = n.clone())));
             x += s + gap;
+        }
+        // an own colour: the colour itself once picked, else a rainbow
+        let own = crate::widgets::PALETTE.iter().all(|(n, _, _)| *n != current);
+        let x = x + self.t.s(4.0);
+        let r = RECT { left: x, top: y, right: x + s + self.t.s(6.0) + self.c.measure_text(&t("settings.color_own"), self.f(12.0, FW_NORMAL)).0, bottom: y + s };
+        self.own_swatch(x, y, s, if own { crate::widgets::named_color(current) } else { None }, own || self.hovered(&r) || self.picking(ColorTarget::Accent));
+        let f = self.f(12.0, FW_NORMAL);
+        let (_, lh) = self.c.measure_text("X", f);
+        self.c.draw_text(&t("settings.color_own"), x + s + self.t.s(6.0), y + (s - lh) / 2, f, self.t.text);
+        self.hit_keep(r, Effect::OpenPicker(ColorTarget::Accent, None));
+    }
+
+    /// Room the accent swatches take, with the own colour and its label.
+    fn swatches_w(&mut self) -> i32 {
+        let n = crate::widgets::PALETTE.len() as i32;
+        let label = self.c.measure_text(&t("settings.color_own"), self.f(12.0, FW_NORMAL)).0;
+        (n + 1) * self.t.s(22.0) + n * self.t.s(6.0) + self.t.s(10.0) + label
+    }
+
+    /// The swatch of an own colour: `color`, or a rainbow while there is none; ringed when
+    /// `ring`.
+    fn own_swatch(&mut self, x: i32, y: i32, s: i32, color: Option<Color>, ring: bool) {
+        let rad = self.t.s(5.0) as f32;
+        match color {
+            Some(c) => self.c.fill_round_rect(x, y, s, s, rad, c),
+            None => self.c.fill_with(x, y, s, s, rainbow),
+        }
+        if color.is_some() {
+            self.c.stroke_round_rect_r(x, y, s, s, rad, self.t.dim.alpha(0.5));
+        }
+        if ring {
+            let o = self.t.s(3.0);
+            self.c.stroke_round_rect_r(x - o, y - o, s + o * 2, s + o * 2, self.t.s(7.0) as f32, self.t.text);
+        }
+    }
+
+    /// Choice of "automatic" modes and an own colour at the right of a row: segments like
+    /// `segmented`, the last one ("Own") with a dot of the colour (a rainbow while none).
+    fn color_choice(&mut self, row: (i32, i32), options: &[String], selected: Option<usize>, own: Option<Color>, target: ColorTarget, start: Color, effects: Vec<Effect>) {
+        let f = self.f(12.5, FW_NORMAL);
+        let pad = self.t.s(12.0);
+        let hh = self.t.s(30.0);
+        let dot = self.t.s(12.0);
+        let own_label = t("settings.color_own");
+        let mut labels: Vec<String> = options.to_vec();
+        labels.push(own_label);
+        let n = labels.len();
+        let widths: Vec<i32> = labels.iter().enumerate().map(|(i, o)| self.c.measure_text(o, f).0 + pad * 2 + if i == n - 1 { dot + self.t.s(6.0) } else { 0 }).collect();
+        let total: i32 = widths.iter().sum();
+        let mut x = self.x + self.w - self.t.s(16.0) - total;
+        let y = row.0 + (row.1 - hh) / 2;
+        let rad = self.t.s(5.0) as f32;
+        self.c.fill_round_rect(x, y, total, hh, rad, self.pal.control);
+        let own_on = selected.is_none();
+        let mut effects = effects.into_iter();
+        for (i, o) in labels.iter().enumerate() {
+            let r = RECT { left: x, top: y, right: x + widths[i], bottom: y + hh };
+            let last = i == n - 1;
+            let on = if last { own_on } else { selected == Some(i) };
+            if on {
+                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.accent);
+            } else if self.hovered(&r) {
+                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.control);
+            }
+            let (tw, th) = self.c.measure_text(o, f);
+            let mut tx = x + (widths[i] - tw) / 2;
+            if last {
+                tx += (dot + self.t.s(6.0)) / 2;
+                let dx = tx - self.t.s(6.0) - dot;
+                let dy = y + (hh - dot) / 2;
+                match own {
+                    Some(c) => {
+                        // a faint ring keeps a dark colour visible on the dark control
+                        let (cx, cy, r) = ((dx as f32 + dot as f32 / 2.0), (dy as f32 + dot as f32 / 2.0), dot as f32 / 2.0);
+                        self.c.fill_circle(cx, cy, r + self.t.scale, self.t.text.alpha(0.5));
+                        self.c.fill_circle(cx, cy, r, c);
+                    }
+                    None => self.c.fill_with(dx, dy, dot, dot, rainbow),
+                }
+                // "Own": open the picker (setting a first colour when there is none yet)
+                self.hit_keep(r, Effect::OpenPicker(target, if own.is_some() { None } else { Some(start) }));
+            } else if let Some(e) = effects.next() {
+                self.hit(r, e);
+            }
+            self.c.draw_text(o, tx, y + (hh - th) / 2, f, if on { Color::rgb(255, 255, 255) } else { self.t.text });
+            x += widths[i];
         }
     }
 }
@@ -559,33 +1503,29 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     }).collect());
 }
 
-fn page_appearance(ui: &mut Ui, cfg: &Config) {
-    ui.heading(&t("settings.page_appearance"));
-    let r = ui.row(&t("menu.accent_colour"), "");
-    ui.swatches(r, &cfg.accent);
-
-    let r = ui.row(&t("menu.font_size"), &t("settings.font_size_desc"));
+/// A text size row: title, description, [−] 115 % [+] walking the steps up to `max`.
+fn size_row(ui: &mut Ui, title: &str, desc: &str, value: f32, max: f32, set: fn(&mut Config) -> &mut f32) {
+    let r = ui.row(title, desc);
     ui.stepper(
         r,
         0,
-        &crate::font_size_label(cfg.font_scale),
-        cfg_fx(|c| c.font_scale = crate::font_step(c.font_scale, -1)),
-        cfg_fx(|c| c.font_scale = crate::font_step(c.font_scale, 1)),
+        &crate::font_size_label(value),
+        cfg_fx(move |c| {
+            let v = set(c);
+            *v = crate::font_step_max(*v, -1, max);
+        }),
+        cfg_fx(move |c| {
+            let v = set(c);
+            *v = crate::font_step_max(*v, 1, max);
+        }),
     );
+}
 
-    // installed families of the list, plus a family set in config.toml
-    let mut families: Vec<String> = crate::FONT_FAMILIES.iter().filter(|f| f.is_empty() || crate::canvas::font_installed(f)).map(|f| f.to_string()).collect();
-    if !families.contains(&cfg.font_family) {
-        families.push(cfg.font_family.clone());
-    }
-    let cur = families.iter().position(|f| *f == cfg.font_family).unwrap_or(0);
-    let pick = |i: usize| {
-        let v = families[i % families.len()].clone();
-        cfg_fx(move |c| c.font_family = v.clone())
-    };
-    let shown = if cfg.font_family.is_empty() { t("settings.font_default") } else { cfg.font_family.clone() };
-    let r = ui.row(&t("settings.font_family"), "");
-    ui.stepper_w(r, 0, 150.0, ("\u{2039}", "\u{203A}"), &shown, pick(cur + families.len() - 1), pick(cur + 1));
+fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
+    ui.heading(&t("settings.page_appearance"));
+    let sw = ui.swatches_w();
+    let r = ui.color_row(&t("menu.accent_colour"), "", ColorTarget::Accent, sw);
+    ui.swatches(r, &cfg.accent);
 
     let r = ui.row(&t("menu.chart_width"), "");
     let sel = crate::CHART_WIDTHS.iter().position(|c| c.0 == cfg.chart_width);
@@ -617,6 +1557,51 @@ fn page_appearance(ui: &mut Ui, cfg: &Config) {
         let v = o.0.to_string();
         cfg_fx(move |c| c.popup_opacity = v.clone())
     }).collect());
+
+    // text: every area on its own, titles and small print on top of that
+    ui.section(&t("settings.text_size"));
+    size_row(ui, &t("settings.size_taskbar"), &t("settings.font_size_desc"), cfg.font_scale, 2.0, |c| &mut c.font_scale);
+    size_row(ui, &t("settings.size_popup"), &t("settings.size_popup_desc"), cfg.popup_font_scale, 2.0, |c| &mut c.popup_font_scale);
+    size_row(ui, &t("settings.size_traffic"), &t("settings.size_traffic_desc"), cfg.traffic_font_scale, 2.0, |c| &mut c.traffic_font_scale);
+    size_row(ui, &t("settings.size_toast"), &t("settings.size_toast_desc"), cfg.toast_font_scale, 2.0, |c| &mut c.toast_font_scale);
+    size_row(ui, &t("settings.size_titles"), &t("settings.size_titles_desc"), cfg.title_font_scale, 1.5, |c| &mut c.title_font_scale);
+    size_row(ui, &t("settings.size_small"), &t("settings.size_small_desc"), cfg.small_font_scale, 1.5, |c| &mut c.small_font_scale);
+
+    // installed families of the list, plus a family set in config.toml
+    let mut families: Vec<String> = crate::FONT_FAMILIES.iter().filter(|f| f.is_empty() || crate::canvas::font_installed(f)).map(|f| f.to_string()).collect();
+    if !families.contains(&cfg.font_family) {
+        families.push(cfg.font_family.clone());
+    }
+    let cur = families.iter().position(|f| *f == cfg.font_family).unwrap_or(0);
+    let pick = |i: usize| {
+        let v = families[i % families.len()].clone();
+        cfg_fx(move |c| c.font_family = v.clone())
+    };
+    let shown = if cfg.font_family.is_empty() { t("settings.font_default") } else { cfg.font_family.clone() };
+    let r = ui.row(&t("settings.font_family"), "");
+    ui.stepper_w(r, 0, 150.0, ("\u{2039}", "\u{203A}"), &shown, pick(cur + families.len() - 1), pick(cur + 1));
+
+    // own text colours: automatic follows the light or dark taskbar
+    ui.section(&t("settings.text_colors"));
+    let auto = vec![t("settings.color_auto")];
+    for (title, desc, target, value, start) in [
+        (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
+        (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
+    ] {
+        let own = Color::from_hex(value);
+        let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));
+        ui.color_choice(r, &auto, own.is_none().then_some(0), own, target, start, vec![cfg_fx(move |c| target.reset(c))]);
+    }
+
+    // own short names in the titles; empty = what Windows reports (shown as the placeholder)
+    ui.section(&t("settings.names"));
+    ui.note(&t("settings.names_desc"));
+    let r = ui.row(&t("settings.name_cpu"), "");
+    let cpu = if m.cpu_name.is_empty() { t("popup.cpu") } else { m.cpu_name.clone() };
+    ui.text_field(r, Field::CpuName, &cfg.cpu_name, &cpu);
+    let r = ui.row(&t("settings.name_gpu"), "");
+    let gpu = if m.gpu_name.is_empty() { t("popup.gpu") } else { m.gpu_name.clone() };
+    ui.text_field(r, Field::GpuName, &cfg.gpu_name, &gpu);
 
     ui.section(&t("module.cpu"));
     let r = ui.row(&t("menu.show_pe_splitter"), "");
@@ -684,10 +1669,13 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         }
         let key = crate::module_key(*k);
         let current = cfg.colors.get(key).map(String::as_str).unwrap_or("accent");
-        let r = ui.row(&k.title(), "");
+        let target = ColorTarget::Module(key);
+        let r = ui.color_row(&k.title(), "", target, ui.t.s(420.0));
         let modes = [("accent", "menu.accent"), ("utilization", "menu.by_utilisation"), ("mono", "menu.monochrome")];
         let sel = modes.iter().position(|m| m.0 == current);
-        ui.segmented(r, &modes.iter().map(|m| t(m.1)).collect::<Vec<_>>(), sel, modes.iter().map(|md| {
+        // a palette name or hex code: an own colour
+        let own = if sel.is_none() { crate::widgets::named_color(current) } else { None };
+        let effects = modes.iter().map(|md| {
             let (v, k) = (md.0.to_string(), key.to_string());
             cfg_fx(move |c| {
                 if v == "accent" {
@@ -697,7 +1685,37 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 }
                 c.utilization_colors = false;
             })
-        }).collect());
+        }).collect();
+        let start = cfg.accent_color();
+        ui.color_choice(r, &modes.iter().map(|m| t(m.1)).collect::<Vec<_>>(), sel.or(if own.is_some() { None } else { Some(0) }), own, target, start, effects);
+    }
+
+    // received and sent data: two colours, each with its own picker
+    let picking = ui.picking(ColorTarget::Rx) || ui.picking(ColorTarget::Tx);
+    let target = if ui.picking(ColorTarget::Tx) { ColorTarget::Tx } else { ColorTarget::Rx };
+    let r = if picking { ui.color_row(&t("settings.color_rx_tx"), &t("settings.color_rx_tx_desc"), target, ui.t.s(300.0)) } else { ui.row_ex(&t("settings.color_rx_tx"), &t("settings.color_rx_tx_desc"), ui.t.s(300.0), 0) };
+    let f = ui.f(12.5, FW_NORMAL);
+    let s = ui.t.s(20.0);
+    let mut x = ui.x + ui.w - ui.t.s(16.0);
+    for (label, target, col) in [(t("traffic.sent"), ColorTarget::Tx, ui.t.up), (t("traffic.received"), ColorTarget::Rx, ui.t.down)] {
+        let (tw, th) = ui.c.measure_text(&label, f);
+        let bw = s + ui.t.s(8.0) + tw + ui.t.s(20.0);
+        x -= bw;
+        let hh = ui.t.s(32.0);
+        let y = r.0 + (r.1 - hh) / 2;
+        let rr = RECT { left: x, top: y, right: x + bw, bottom: y + hh };
+        let on = ui.picking(target);
+        let rad = ui.t.s(5.0) as f32;
+        ui.c.fill_round_rect(x, y, bw, hh, rad, if on || ui.hovered(&rr) { ui.t.text.alpha(0.12) } else { ui.pal.control });
+        if on {
+            ui.c.stroke_round_rect_r(x, y, bw, hh, rad, ui.pal.accent);
+        }
+        let sx = x + ui.t.s(10.0);
+        let sy = y + (hh - s) / 2;
+        ui.c.fill_round_rect(sx, sy, s, s, ui.t.s(4.0) as f32, col);
+        ui.c.draw_text(&label, sx + s + ui.t.s(8.0), y + (hh - th) / 2, f, ui.t.text);
+        ui.hit_keep(rr, Effect::OpenPicker(target, None));
+        x -= ui.t.s(8.0);
     }
 }
 
@@ -861,4 +1879,25 @@ fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.note(&t("settings.pawnio_long"));
     ui.button(None, &t("settings.pawnio_site"), Effect::Open("https://pawnio.eu".to_string()));
     ui.button(None, "LibreHardwareMonitor (MPL-2.0)", Effect::Open("https://github.com/LibreHardwareMonitor/LibreHardwareMonitor".to_string()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hsv_round_trips() {
+        for c in [Color::rgb(0x3F, 0xA9, 0xF5), Color::rgb(255, 0, 0), Color::rgb(0, 0, 0), Color::rgb(128, 128, 128), Color::rgb(0xAF, 0x52, 0xDE)] {
+            let (h, s, v) = rgb_to_hsv(c);
+            assert_eq!(hsv_to_rgb(h, s, v).hex(), c.hex());
+        }
+        assert_eq!(hsv_to_rgb(120.0, 1.0, 1.0).hex(), "#00FF00");
+    }
+
+    #[test]
+    fn hex_field_takes_seven_characters() {
+        let mut e = Edit { field: Field::Hex, text: Vec::new(), caret: 0, anchor: 0, before: String::new(), blink_on: true, high: None };
+        e.insert("#3fa9f5ff");
+        assert_eq!(e.string(), "#3fa9f5");
+    }
 }

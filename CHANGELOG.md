@@ -12,6 +12,14 @@
 
 </div>
 
+## 1.3.0
+
+- Textgröße getrennt einstellbar: Taskleiste, Detailfenster, Statistikfenster und Benachrichtigungen, dazu Überschriften und kleine Texte für sich
+- Detailfenster, Statistikfenster und Benachrichtigungen wachsen mit ihrer Textgröße als Ganzes, damit nichts gequetscht wird
+- Eigene Kurznamen für Prozessor und Grafikkarte, etwa „Ryzen 7“ oder „RTX 4070“, als Überschrift; die volle Bezeichnung bleibt darunter
+- Eigene Farben mit Farbwähler (Farbfeld, Farbton, Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe und für jedes Modul
+- Neue Textfarben für die Werte in der Taskleiste und für kleine Texte und Beschriftungen, dazu eigene Farben für Empfangen und Gesendet
+
 ## 1.2.0
 
 - Akku-Fenster neu: Ladestand mit Verlauf der letzten 3 Stunden, Zeit bis voll beim Laden und Restlaufzeit im Akkubetrieb, jeweils mit Uhrzeit

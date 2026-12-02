@@ -43,6 +43,11 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   Durchschnitt und Höchstwert seit dem Start (Temperaturen, Takte, Lüfter, Spannungen, Leistung).
   Speichermodule mit Steckplatz und Kanal, Hersteller, aktiven Timings (CL-tRCD-tRP-tRAS, Command
   Rate), JEDEC-Standardwerten und Temperatur.
+- **Aussehen nach Wunsch**: die Textgröße getrennt für Taskleiste, Detailfenster, Statistikfenster
+  und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
+  „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
+  Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte und kleinen Texte
+  der Taskleiste sowie Empfangen und Gesendet.
 - **Einstellungen** (Rechtsklick > Einstellungen…): Widgets und Reihenfolge, Farben, Design
   (System / dunkel / hell), Text- und Diagrammgrößen, Aktualisierung (0,5 / 1 / 2 / 5 s), Position,
   Start mit Windows, Benachrichtigungen, Sensoren, Datenschutz.
@@ -88,13 +93,17 @@ Akku).
 <details>
 <summary>Weitere Einstellungsseiten</summary>
 
-**Darstellung**
+**Darstellung** (mit offenem Farbwähler)
 
-![Darstellung](docs/images/de/settings-1.png)
+![Darstellung mit Textgrößen, Textfarben und eigenen Namen](docs/images/de/settings-1.png)
 
 **Widgets**
 
 ![Widgets](docs/images/de/settings-2.png)
+
+**Farben der Module**
+
+![Farben der Module mit eigener Farbe](docs/images/de/settings-colors.png)
 
 **Sensoren**
 

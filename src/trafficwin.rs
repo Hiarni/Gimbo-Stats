@@ -6,7 +6,6 @@
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
-use crate::popup::{DOWN, UP};
 use crate::traffic::{self, Day};
 use crate::util::{format_bytes, format_bytes_rate, pcwstr, wide};
 use crate::widgets::Theme;
@@ -119,6 +118,8 @@ pub struct TrafficWin {
     content_h: i32,
     /// just opened: the next paint fits the window height to the page
     fit: bool,
+    /// text size the window was laid out for (its width follows it)
+    zoom: f32,
     hits: Vec<Hit>,
     mouse: Option<(i32, i32)>,
     chart: Option<ChartGeom>,
@@ -215,6 +216,7 @@ impl TrafficWin {
             scroll: 0,
             content_h: 0,
             fit: false,
+            zoom: 1.0,
             hits: Vec::new(),
             mouse: None,
             chart: None,
@@ -226,8 +228,9 @@ impl TrafficWin {
         crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
     }
 
-    pub fn show(&mut self, light: bool) {
-        let s = self.dpi() as f32 / 96.0;
+    /// Bring the window up; `zoom` = its text size (the window grows with it).
+    pub fn show(&mut self, light: bool, zoom: f32) {
+        let s = self.dpi() as f32 / 96.0 * zoom;
         unsafe {
             let title = wide(&t("traffic.title"));
             let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
@@ -242,12 +245,30 @@ impl TrafficWin {
                 let y = work.top + (work.bottom - work.top - h) / 2;
                 let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
                 self.fit = true;
+                self.zoom = zoom;
             }
             let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
             let _ = SetForegroundWindow(self.hwnd);
             let _ = InvalidateRect(self.hwnd, None, false);
         }
         self.visible = true;
+    }
+
+    /// The text size changed while the window is open: its width follows, the height is fitted
+    /// to the page again on this paint.
+    fn rezoom(&mut self, zoom: f32) {
+        let s = self.dpi() as f32 / 96.0 * zoom;
+        unsafe {
+            let mut win = RECT::default();
+            let _ = GetWindowRect(self.hwnd, &mut win);
+            let mut work = RECT::default();
+            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            let w = ((W_DIP * s) as i32).min(work.right - work.left);
+            let x = work.left + (work.right - work.left - w) / 2;
+            let _ = SetWindowPos(self.hwnd, None, x, win.top, w, win.bottom - win.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        self.zoom = zoom;
+        self.fit = true;
     }
 
     /// Set the client height to `want` (pixels), within the work area, centred vertically again.
@@ -467,13 +488,17 @@ impl TrafficWin {
     }
 
     pub fn paint(&mut self, base: &Theme, cfg: &Config) {
+        if self.visible && (cfg.traffic_font_scale - self.zoom).abs() > 0.001 {
+            self.rezoom(cfg.traffic_font_scale);
+        }
         let mut rc = RECT::default();
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut rc);
         }
         let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
         let mut th = base.clone();
-        th.scale = self.dpi() as f32 / 96.0;
+        // the window has its own text size: the whole page grows with it
+        th.scale = self.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
         let Some(mut canvas) = self.canvas.take() else { return };
         canvas.resize(w, h);
         self.hits.clear();
@@ -644,8 +669,9 @@ struct Ui<'a> {
 }
 
 impl Ui<'_> {
+    /// Text font; small print (10 DIP and less) also grows with the small print size.
     fn f(&self, dip: f32, weight: i32) -> FontSpec {
-        FontSpec { px: self.t.s(dip), weight }
+        FontSpec { px: self.t.s(self.t.small(dip, 10.25)), weight }
     }
 
     fn hovered(&self, r: &RECT) -> bool {
@@ -712,12 +738,12 @@ impl Ui<'_> {
         let mut cx = x;
         let mut h = 0;
         if dir != 2 {
-            let (w, hh) = self.c.draw_text(&format!("\u{2193} {}", format_bytes(rx)), cx, y, f, DOWN);
+            let (w, hh) = self.c.draw_text(&format!("\u{2193} {}", format_bytes(rx)), cx, y, f, self.t.down);
             cx += w + self.t.s(8.0);
             h = hh;
         }
         if dir != 1 {
-            let (_, hh) = self.c.draw_text(&format!("\u{2191} {}", format_bytes(tx)), cx, y, f, UP);
+            let (_, hh) = self.c.draw_text(&format!("\u{2191} {}", format_bytes(tx)), cx, y, f, self.t.up);
             h = hh;
         }
         h
@@ -731,7 +757,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
     let (x0, w) = (ui.x, ui.w);
 
     // heading, what is counted, the period tabs on the right
-    let hf = ui.f(22.0, FW_SEMIBOLD);
+    let hf = FontSpec { px: ui.t.s(22.0 * ui.t.title_scale), weight: FW_SEMIBOLD };
     let (_, hh) = ui.c.draw_text(&t("traffic.title"), x0, ui.y, hf, ui.t.text);
     let adapter_name = win.adapter.and_then(|a| st.adapters.get(a as usize).cloned()).unwrap_or_else(|| t("traffic.all_adapters"));
     let sub = if st.since.is_some() { format!("{adapter_name} \u{00B7} {}", tf("traffic.counted_since", &[("date", &traffic::date_text(since))])) } else { t("traffic.nothing_yet") };
@@ -843,7 +869,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         // legend after the heading
         let lf = ui.f(10.5, FW_NORMAL);
         let mut lx = x0 + ui.c.measure_text(&head.to_uppercase(), ui.f(10.0, FW_SEMIBOLD)).0 + ui.t.s(16.0);
-        for (on, label, col) in [(win.dir != 2, t("traffic.received"), DOWN), (win.dir != 1, t("traffic.sent"), UP)] {
+        for (on, label, col) in [(win.dir != 2, t("traffic.received"), ui.t.down), (win.dir != 1, t("traffic.sent"), ui.t.up)] {
             if !on {
                 continue;
             }
@@ -908,7 +934,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             ui.c.fill_round_rect(bar_x, by, bar_w, bh, bh as f32 / 2.0, ui.t.dim.alpha(0.18));
             let fw = (bar_w as f64 * win.amount(*rx, *tx) as f64 / max as f64).round() as i32;
             if fw > 0 {
-                ui.c.fill_round_rect(bar_x, by, fw.max(bh), bh, bh as f32 / 2.0, if win.dir == 2 { UP } else { DOWN });
+                ui.c.fill_round_rect(bar_x, by, fw.max(bh), bh, bh as f32 / 2.0, if win.dir == 2 { ui.t.up } else { ui.t.down });
             }
             // received and sent, right-aligned
             let sf = ui.f(11.0, FW_NORMAL);
@@ -916,13 +942,13 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             if win.dir != 1 {
                 let s = format_bytes(*tx);
                 let sw = ui.c.measure_text(&s, sf).0;
-                ui.c.draw_text(&s, rx_x - sw, ty, sf, UP);
+                ui.c.draw_text(&s, rx_x - sw, ty, sf, ui.t.up);
                 rx_x -= ui.t.s(70.0);
             }
             if win.dir != 2 {
                 let s = format_bytes(*rx);
                 let sw = ui.c.measure_text(&s, sf).0;
-                ui.c.draw_text(&s, rx_x - sw, ty, sf, DOWN);
+                ui.c.draw_text(&s, rx_x - sw, ty, sf, ui.t.down);
             }
             ry += rh;
         }
@@ -937,7 +963,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             }
         };
         let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
-        let rows = [(t("traffic.record_day"), top_day, ui.t.text), (t("traffic.record_rx"), peak(st.peak_rx), DOWN), (t("traffic.record_tx"), peak(st.peak_tx), UP)];
+        let rows = [(t("traffic.record_day"), top_day, ui.t.text), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
         let ch = rh * rows.len() as i32 + ui.t.s(12.0);
         ui.card(x, y, cw, ch);
         let mut ry = y + ui.t.s(6.0);
@@ -1043,9 +1069,21 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         ui.button(x, y, bw, &t("traffic.export"), false, Effect::Export);
         ui.button(x + bw + ui.t.s(10.0), y, bw, &t("traffic.reset"), true, Effect::Menu(Menu::Reset));
         y += ui.t.s(32.0) + ui.t.s(6.0);
+        // word-wrapped to the column: larger small print may need a second line
         let nf = ui.f(10.0, FW_NORMAL);
-        let (_, nh) = ui.c.draw_text(&t("traffic.reset_note"), x, y, nf, ui.t.dim);
-        y + nh
+        let note = t("traffic.reset_note");
+        let mut line = String::new();
+        let mut ny = y;
+        for word in note.split(' ') {
+            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if !line.is_empty() && ui.c.measure_text(&cand, nf).0 > cw {
+                ny += ui.c.draw_text(&line, x, ny, nf, ui.t.dim).1;
+                line = word.to_string();
+            } else {
+                line = cand;
+            }
+        }
+        ny + ui.c.draw_text(&line, x, ny, nf, ui.t.dim).1
     };
     ui.y = left_end.max(right_end) + ui.t.s(20.0);
 }
@@ -1100,16 +1138,16 @@ fn draw_chart(ui: &mut Ui, win: &TrafficWin, buckets: &[Bucket]) -> ChartGeom {
             let hr = scale(rx);
             let ht = scale(tx);
             if hr > 0.0 {
-                ui.c.fill_bar(bx, bottom, bw, hr.max(1.0), DOWN);
+                ui.c.fill_bar(bx, bottom, bw, hr.max(1.0), ui.t.down);
             }
             if ht > 0.0 {
-                ui.c.fill_bar(bx, bottom - hr.round() as i32, bw, ht.max(1.0), UP);
+                ui.c.fill_bar(bx, bottom - hr.round() as i32, bw, ht.max(1.0), ui.t.up);
             }
         }
     }
     if win.view == View::Line {
         let lw = (2.0 * ui.t.scale).max(1.0);
-        for (on, col, pick) in [(win.dir != 2, DOWN, 0u8), (win.dir != 1, UP, 1u8)] {
+        for (on, col, pick) in [(win.dir != 2, ui.t.down, 0u8), (win.dir != 1, ui.t.up, 1u8)] {
             if !on {
                 continue;
             }
@@ -1148,7 +1186,7 @@ fn draw_chart(ui: &mut Ui, win: &TrafficWin, buckets: &[Bucket]) -> ChartGeom {
         let b = &buckets[i];
         let tf_ = ui.f(10.5, FW_NORMAL);
         let tb = ui.f(10.5, FW_SEMIBOLD);
-        let line2: Vec<(String, Color)> = [(win.dir != 2, format!("\u{2193} {}", format_bytes(b.rx)), DOWN), (win.dir != 1, format!("\u{2191} {}", format_bytes(b.tx)), UP)].into_iter().filter(|e| e.0).map(|e| (e.1, e.2)).collect();
+        let line2: Vec<(String, Color)> = [(win.dir != 2, format!("\u{2193} {}", format_bytes(b.rx)), ui.t.down), (win.dir != 1, format!("\u{2191} {}", format_bytes(b.tx)), ui.t.up)].into_iter().filter(|e| e.0).map(|e| (e.1, e.2)).collect();
         let (t1w, t1h) = ui.c.measure_text(&b.tip, tb);
         let l2w: i32 = line2.iter().map(|(s, _)| ui.c.measure_text(s, tf_).0).sum::<i32>() + ui.t.s(8.0) * (line2.len() as i32 - 1).max(0);
         let p = ui.t.s(8.0);
@@ -1194,7 +1232,7 @@ fn draw_table(ui: &mut Ui, win: &TrafficWin, buckets: &[Bucket]) {
     ui.card(x0, ui.y, w, h);
     let p = ui.t.s(14.0);
     let col_w = ui.t.s(120.0);
-    let cols = [(t("traffic.received"), DOWN, win.dir != 2), (t("traffic.sent"), UP, win.dir != 1), (t("traffic.together"), ui.t.text, true)];
+    let cols = [(t("traffic.received"), ui.t.down, win.dir != 2), (t("traffic.sent"), ui.t.up, win.dir != 1), (t("traffic.together"), ui.t.text, true)];
     let mut y = ui.y + ui.t.s(6.0);
     let th = ui.c.measure_text("X", f).1;
     let mut right = x0 + w - p;

@@ -40,6 +40,11 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   average and peak since start (temperatures, clocks, fans, voltages, power). Memory modules with
   slot and channel, maker, active timings (CL-tRCD-tRP-tRAS, command rate), JEDEC standard values and
   temperature.
+- **Make it your own**: the text size set separately for the taskbar, detail windows, the statistics
+  window and notifications, plus titles and small text on their own. Own short names such as
+  “Ryzen 7” or “RTX 4070” as the title. Own colours with a colour picker (colour field, hue, hex
+  code, recently used colours) for the accent colour, every module, the values and small text in the
+  taskbar, and received and sent data.
 - **Settings window** (right click > Settings…): widgets and their order, colours, theme
   (system / dark / light), text and chart sizes, update interval (0.5 / 1 / 2 / 5 s), position,
   start with Windows, notifications, sensors, privacy.
@@ -82,13 +87,17 @@ traffic figures and the battery values are made-up sample data (the machine has 
 <details>
 <summary>More settings pages</summary>
 
-**Appearance**
+**Appearance** (with the colour picker open)
 
-![Appearance settings](docs/images/en/settings-1.png)
+![Appearance settings with text sizes, text colours and own names](docs/images/en/settings-1.png)
 
 **Widgets**
 
 ![Widget settings](docs/images/en/settings-2.png)
+
+**Module colours**
+
+![Module colours with an own colour](docs/images/en/settings-colors.png)
 
 **Sensors**
 

@@ -17,8 +17,6 @@ const PAD_DIP: f32 = 14.0;
 const RADIUS_DIP: f32 = 10.0;
 const SHADOW_DIP: f32 = 14.0;
 
-pub const DOWN: Color = Color::rgb(0x2E, 0x9C, 0xF6);
-pub const UP: Color = Color::rgb(0xF4, 0x43, 0x36);
 pub const READ: Color = Color::rgb(0x9C, 0x6A, 0xF6);
 pub const WRITE: Color = Color::rgb(0xFF, 0x98, 0x00);
 
@@ -703,8 +701,9 @@ struct Ui<'a> {
 }
 
 impl Ui<'_> {
+    /// Text font; small print (under 10 DIP) also grows with the small print size.
     fn font(&self, dip: f32, weight: i32) -> FontSpec {
-        FontSpec { px: self.t.s(dip), weight }
+        FontSpec { px: self.t.s(self.t.small(dip, 10.0)), weight }
     }
 
     /// Text clipped to `max_w` with an ellipsis; a clipped label is remembered so hovering it
@@ -751,7 +750,7 @@ impl Ui<'_> {
 
     /// Title with a subtitle line that also carries a short right-aligned text.
     fn title_r(&mut self, title: &str, subtitle: &str, right: &str) {
-        let f = self.font(15.0, FW_SEMIBOLD);
+        let f = FontSpec { px: self.t.s(15.0 * self.t.title_scale), weight: FW_SEMIBOLD };
         let (_, h) = self.c.draw_text(title, self.x0, self.y, f, self.t.text);
         self.y += h;
         if !subtitle.is_empty() || !right.is_empty() {
@@ -1494,7 +1493,9 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
             tf("popup.cores_only", &[("c", &cores.to_string())])
         };
     }
-    ui.title_r(&t("popup.cpu"), &m.cpu_name, &right);
+    // an own name ("Ryzen 7") becomes the title, the reported one stays below it
+    let title = if ui.t.cpu_name.is_empty() { t("popup.cpu") } else { ui.t.cpu_name.clone() };
+    ui.title_r(&title, &m.cpu_name, &right);
     let hist: Vec<f32> = m.cpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     ui.group_begin();
@@ -1580,7 +1581,8 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
 
 fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     let size = if m.vram_total > 0 { format_bytes(m.vram_total) } else { String::new() };
-    ui.title_r(&t("popup.gpu"), &m.gpu_name, &size);
+    let title = if ui.t.gpu_name.is_empty() { t("popup.gpu") } else { ui.t.gpu_name.clone() };
+    ui.title_r(&title, &m.gpu_name, &size);
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     let groups = crate::metrics::sensorview::build(m);
@@ -1669,15 +1671,15 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     let (show_rx, show_tx) = (ui.t.net_rx, ui.t.net_tx);
     let rx: Vec<f32> = if show_rx { m.net_history.iter().map(|v| v.0).collect() } else { Vec::new() };
     let tx: Vec<f32> = if show_tx { m.net_history.iter().map(|v| v.1).collect() } else { Vec::new() };
-    let max = ui.chart2(&rx, &tx, 70.0, DOWN, UP, 10.0 * 1024.0);
+    let max = ui.chart2(&rx, &tx, 70.0, ui.t.down, ui.t.up, 10.0 * 1024.0);
     let (down, up) = (t("popup.download"), t("popup.upload"));
-    ui.legend(&[(&down, ui.on_off(DOWN, show_rx)), (&up, ui.on_off(UP, show_tx)), (&tf("popup.scale", &[("rate", &format_bytes_rate(max as f64))]), ui.t.dim.alpha(0.0))]);
+    ui.legend(&[(&down, ui.on_off(ui.t.down, show_rx)), (&up, ui.on_off(ui.t.up, show_tx)), (&tf("popup.scale", &[("rate", &format_bytes_rate(max as f64))]), ui.t.dim.alpha(0.0))]);
     ui.group_begin();
     let start = ui.y;
-    ui.row_lv(&down, &format_bytes_rate(m.net_rx), ui.on_off(ui.t.dim, show_rx), ui.on_off(DOWN, show_rx));
+    ui.row_lv(&down, &format_bytes_rate(m.net_rx), ui.on_off(ui.t.dim, show_rx), ui.on_off(ui.t.down, show_rx));
     ui.clickable(start, Action::ToggleNetSeries(true));
     let start = ui.y;
-    ui.row_lv(&up, &format_bytes_rate(m.net_tx), ui.on_off(ui.t.dim, show_tx), ui.on_off(UP, show_tx));
+    ui.row_lv(&up, &format_bytes_rate(m.net_tx), ui.on_off(ui.t.dim, show_tx), ui.on_off(ui.t.up, show_tx));
     ui.clickable(start, Action::ToggleNetSeries(false));
 
     // addresses: every one copies on a click; the external one only when the user wants it
@@ -2054,8 +2056,18 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     if groups.is_empty() {
         ui.row_lv(&t("popup.not_available"), "", ui.t.dim, ui.t.dim);
     }
+    // own names for the CPU and the main GPU
+    let main_gpu = format!("gpu|{}|", m.gpu_name);
     for g in &groups {
-        ui.group(&g.title);
+        let key = g.rows.first().map(|r| r.key.as_str()).unwrap_or("");
+        let title = if key.starts_with("cpu|") {
+            ui.t.cpu_title(&g.title).to_string()
+        } else if key.starts_with(&main_gpu) || key.starts_with("gpu|builtin|") {
+            ui.t.gpu_title(&g.title).to_string()
+        } else {
+            g.title.clone()
+        };
+        ui.group(&title);
         for (i, r) in g.rows.iter().enumerate() {
             match r.style {
                 Style::Head => {

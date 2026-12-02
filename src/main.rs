@@ -681,11 +681,11 @@ impl App {
                 (scale, (48.0 * scale).round() as i32)
             }
         };
-        let (text, dim) = if light {
-            (Color::rgb(0x1B, 0x1B, 0x1B), Color::rgba(0x1B, 0x1B, 0x1B, 160))
-        } else {
-            (WHITE, Color::rgba(255, 255, 255, 150))
-        };
+        let (text, mut dim) = default_text_colors(light);
+        // own colour of small print: everywhere but in the settings window
+        if let Some(c) = Color::from_hex(&self.cfg.small_text_color) {
+            dim = c;
+        }
         let mut modes = [ColorMode::Accent; 7];
         for (i, k) in widgets::MODULES.iter().enumerate() {
             modes[i] = match self.cfg.colors.get(module_key(*k)) {
@@ -704,6 +704,12 @@ impl App {
             inner_h: ((h as f32) * (0.55 * (self.cfg.font_scale / 1.3).max(1.0)).min(0.9)).round() as i32,
             labels: self.cfg.labels,
             font_scale: if self.cfg.font_scale > 0.5 { self.cfg.font_scale } else { 1.0 },
+            down: Color::from_hex(&self.cfg.rx_color).unwrap_or(widgets::DOWN),
+            up: Color::from_hex(&self.cfg.tx_color).unwrap_or(widgets::UP),
+            small_scale: self.cfg.small_font_scale,
+            title_scale: self.cfg.title_font_scale,
+            cpu_name: self.cfg.cpu_name.clone(),
+            gpu_name: self.cfg.gpu_name.clone(),
             split_pe: self.cfg.split_pe_cores,
             chart_w: self.cfg.chart_width.clamp(20, 200) as f32,
             bar_w: widgets::bar_width_dip(&self.cfg.bar_width),
@@ -714,9 +720,35 @@ impl App {
         }
     }
 
+    /// The theme of the taskbar strip: the values in their own text colour, if one is set.
+    fn strip_theme(&self) -> Theme {
+        let mut theme = self.theme();
+        if let Some(c) = Color::from_hex(&self.cfg.text_color) {
+            theme.text = c;
+        }
+        theme
+    }
+
+    /// The theme of the settings window: always the plain text colours (its descriptions are
+    /// no small print to recolour).
+    fn settings_theme(&self) -> Theme {
+        let mut theme = self.theme();
+        (theme.text, theme.dim) = default_text_colors(theme.light);
+        theme
+    }
+
+    /// The theme of notifications: the whole card grows with their text size.
+    fn toast_theme(&self) -> Theme {
+        let mut theme = self.theme();
+        theme.scale *= self.cfg.toast_font_scale;
+        theme
+    }
+
     fn render_popup(&mut self, first: bool) {
         let light = self.is_light();
-        let theme = self.theme();
+        let mut theme = self.theme();
+        // the detail windows have their own text size: the whole card grows with it
+        theme.scale *= self.cfg.popup_font_scale;
         self.popup.animate = self.animations();
         if self.cfg.external_ip && self.popup.visible && self.popup.kind == Some(Kind::Net) {
             let hidden = self.hidden.0 as isize;
@@ -780,6 +812,16 @@ impl App {
                     self.open_traffic();
                     None
                 }
+                Ok("toast") => {
+                    // a sample notification (the card saves itself as toast.bmp)
+                    let theme = self.toast_theme();
+                    let light = self.is_light();
+                    let mut body = i18n::tf("alerts.fired_charged", &[("value", "80 %"), ("limit", "80 %")]);
+                    body.push('\n');
+                    body.push_str(&t("alerts.click_battery"));
+                    self.toast.show(&theme, light, &t("alerts.title"), &body);
+                    None
+                }
                 _ => None,
             };
             if let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| Some(*k) == kind).copied() {
@@ -819,7 +861,7 @@ impl App {
         }
         self.toast_panel = Some(Kind::Net);
         self.toast_uri = None;
-        let theme = self.theme();
+        let theme = self.toast_theme();
         let light = self.is_light();
         self.toast.show(&theme, light, &t("traffic.cap_title_toast"), &body);
     }
@@ -828,7 +870,7 @@ impl App {
     fn open_traffic(&mut self) {
         self.popup.hide("traffic");
         let light = self.is_light();
-        self.traffic.show(light);
+        self.traffic.show(light, self.cfg.traffic_font_scale);
     }
 
     /// Advance the threshold rules by one sample; a rule that fires shows the card.
@@ -896,7 +938,7 @@ impl App {
                 self.toast_panel = None;
                 self.toast_uri = None;
             } else {
-                let theme = self.theme();
+                let theme = self.toast_theme();
                 let light = self.is_light();
                 self.toast.show(&theme, light, &t("alerts.title"), &body);
             }
@@ -1019,7 +1061,7 @@ impl App {
             m
         });
         let m: &MetricsData = glided.as_ref().unwrap_or(&self.metrics);
-        let theme = self.theme();
+        let theme = self.strip_theme();
         let tb = self.taskbar.as_ref().unwrap();
         // on a vertical taskbar the widgets are stacked top to bottom, each in a row of `h`
         let vertical = tb.vertical();
@@ -1215,6 +1257,8 @@ impl App {
             // on a thread of their own; the settings window repaints as they go
             Effect::LhmCheck => lhm::check(),
             Effect::LhmInstall => lhm::install(),
+            // handled by the settings window itself
+            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) => {}
             Effect::Cfg(f) => {
                 let before = self.cfg.clone();
                 f(&mut self.cfg);
@@ -1948,7 +1992,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
     match msg {
         WM_PAINT => {
             let painted = with_app(|app| {
-                let th = app.theme();
+                let th = app.settings_theme();
                 app.settings.paint(&th, &app.cfg, &app.metrics, admin::autostart_enabled());
             });
             if painted.is_none() {
@@ -1968,6 +2012,13 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
             let _ = TrackMouseEvent(&mut tme);
             with_app(|app| {
+                // dragging in the colour picker
+                if app.settings.dragging() {
+                    if let Some(e) = app.settings.drag_to(x, y) {
+                        app.apply_settings(e);
+                    }
+                    return;
+                }
                 if app.settings.mouse_move(x, y) {
                     app.settings.invalidate();
                 }
@@ -1980,7 +2031,13 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let (x, y) = xy();
-            match with_app(|app| app.settings.click(x, y)).flatten() {
+            let shift = (wparam.0 & 0x0004) != 0;
+            match with_app(|app| {
+                let cfg = app.cfg.clone();
+                app.settings.click(x, y, &cfg, shift)
+            })
+            .flatten()
+            {
                 // a menu and the shell run their own message loops: never inside the borrow,
                 // or samples arriving meanwhile could not be taken
                 Some(settings::Effect::LanguageMenu) => {
@@ -2014,10 +2071,44 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             }
             LRESULT(0)
         }
+        WM_LBUTTONUP | WM_CAPTURECHANGED => {
+            with_app(|app| app.settings.drag_end());
+            LRESULT(0)
+        }
         WM_MOUSEWHEEL => {
             let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
             with_app(|app| app.settings.wheel(delta));
             LRESULT(0)
+        }
+        // typing into a text field of the settings
+        WM_KEYDOWN if with_app(|app| app.settings.editing()).unwrap_or(false) => {
+            let down = |vk: i32| (windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(vk) as u16 & 0x8000) != 0;
+            let (ctrl, shift) = (down(0x11), down(0x10));
+            with_app(|app| {
+                if let Some(e) = app.settings.key(wparam.0 as u16, ctrl, shift) {
+                    app.apply_settings(e);
+                }
+            });
+            LRESULT(0)
+        }
+        WM_CHAR if with_app(|app| app.settings.editing()).unwrap_or(false) => {
+            with_app(|app| {
+                if let Some(e) = app.settings.char_in(wparam.0 as u16) {
+                    app.apply_settings(e);
+                }
+            });
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == settings::CARET_TIMER => {
+            with_app(|app| app.settings.blink());
+            LRESULT(0)
+        }
+        WM_KILLFOCUS => {
+            // (screenshots of a field being edited run in the background: kept there)
+            if std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_none() {
+                with_app(|app| app.settings.end_edit());
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_SETCURSOR => {
             let mut pt = POINT::default();
@@ -2240,12 +2331,28 @@ fn font_size_label(scale: f32) -> String {
 }
 
 /// The next (dir > 0) or previous font step from `scale`, staying in FONT_STEPS' range.
+#[cfg(test)]
 fn font_step(scale: f32, dir: i32) -> f32 {
-    let next = if dir > 0 { FONT_STEPS.iter().copied().find(|s| *s > scale + 0.001) } else { FONT_STEPS.iter().rev().copied().find(|s| *s < scale - 0.001) };
-    next.unwrap_or(if dir > 0 { FONT_STEPS[FONT_STEPS.len() - 1] } else { FONT_STEPS[0] })
+    font_step_max(scale, dir, 2.0)
+}
+
+/// `font_step` with the steps up to `max` only (titles and small print: up to 150 %).
+fn font_step_max(scale: f32, dir: i32, max: f32) -> f32 {
+    let steps: Vec<f32> = FONT_STEPS.iter().copied().filter(|s| *s <= max + 0.001).collect();
+    let next = if dir > 0 { steps.iter().copied().find(|s| *s > scale + 0.001) } else { steps.iter().rev().copied().find(|s| *s < scale - 0.001) };
+    next.unwrap_or(if dir > 0 { steps[steps.len() - 1] } else { steps[0] })
 }
 /// colour submenu entries before the palette
 const COLOR_MODES: &[(&str, &str)] = &[("accent", "menu.accent"), ("utilization", "menu.by_utilisation"), ("mono", "menu.monochrome")];
+
+/// Text and dimmed text on the taskbar's dark or light background.
+fn default_text_colors(light: bool) -> (Color, Color) {
+    if light {
+        (Color::rgb(0x1B, 0x1B, 0x1B), Color::rgba(0x1B, 0x1B, 0x1B, 160))
+    } else {
+        (WHITE, Color::rgba(255, 255, 255, 150))
+    }
+}
 
 fn module_key(k: Kind) -> &'static str {
     match k {
@@ -2745,5 +2852,9 @@ mod tests {
         // a hand-edited value between steps moves to the neighbouring step
         assert_eq!(font_step(1.12, 1), 1.15);
         assert_eq!(font_step(0.6, 1), 0.8);
+        // titles and small print stop at 150 %
+        assert_eq!(font_step_max(1.5, 1, 1.5), 1.5);
+        assert_eq!(font_step_max(1.4, 1, 1.5), 1.5);
+        assert_eq!(font_step_max(1.0, -1, 1.5), 0.9);
     }
 }

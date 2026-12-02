@@ -44,7 +44,7 @@ impl Toast {
     pub fn show(&mut self, t: &Theme, light: bool, title: &str, body: &str) {
         let w = t.s(W_DIP);
         let pad = t.s(14.0);
-        let tf = FontSpec { px: t.s(13.0), weight: FW_SEMIBOLD };
+        let tf = FontSpec { px: t.s(13.0 * t.title_scale), weight: FW_SEMIBOLD };
         let bf = FontSpec { px: t.s(12.0), weight: FW_NORMAL };
         // word-wrap the body to the card width
         let max_w = w - pad * 2 - t.s(18.0);
@@ -78,6 +78,9 @@ impl Toast {
         for l in &lines {
             self.canvas.draw_text(l, x, y, bf, t.dim);
             y += lh;
+        }
+        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+            let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join("toast.bmp"));
         }
         unsafe {
             let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };

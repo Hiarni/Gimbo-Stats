@@ -39,6 +39,16 @@ pub struct Theme {
     pub labels: bool,
     /// multiplier for widget text (Font size menu)
     pub font_scale: f32,
+    /// extra multiplier for small print (labels, subtitles, table heads, notes)
+    pub small_scale: f32,
+    /// extra multiplier for titles
+    pub title_scale: f32,
+    /// colours of received and sent data
+    pub down: Color,
+    pub up: Color,
+    /// own names for the CPU and GPU titles; empty = the reported name
+    pub cpu_name: String,
+    pub gpu_name: String,
     /// draw a gap + divider between P and E cores
     pub split_pe: bool,
     /// width of chart widgets in DIP
@@ -59,9 +69,28 @@ impl Theme {
     pub fn s(&self, dip: f32) -> i32 {
         (dip * self.scale).round().max(1.0) as i32
     }
-    /// Widget text font, scaled by the Font size setting.
+    /// Widget text font, scaled by the Font size setting (labels also by the small print size).
     fn font(&self, dip: f32, weight: i32) -> FontSpec {
-        FontSpec { px: self.s(dip * self.font_scale), weight }
+        FontSpec { px: self.s(self.small(dip, 8.5) * self.font_scale), weight }
+    }
+
+    /// `dip` grown by the small print size when it is under `limit` DIP (small print there).
+    pub fn small(&self, dip: f32, limit: f32) -> f32 {
+        if dip < limit {
+            dip * self.small_scale
+        } else {
+            dip
+        }
+    }
+
+    /// The CPU name for titles: the own one, else the reported one.
+    pub fn cpu_title<'a>(&'a self, reported: &'a str) -> &'a str {
+        if self.cpu_name.is_empty() { reported } else { &self.cpu_name }
+    }
+
+    /// The GPU name for titles: the own one, else the reported one.
+    pub fn gpu_title<'a>(&'a self, reported: &'a str) -> &'a str {
+        if self.gpu_name.is_empty() { reported } else { &self.gpu_name }
     }
     /// Fixed-size font (vertical labels).
     fn font_fixed(&self, dip: f32, weight: i32) -> FontSpec {
@@ -579,7 +608,7 @@ pub const WRITE: Color = Color::rgb(0xFF, 0x98, 0x00);
 
 /// Colours of the two series (download/upload, read/write) under the module colour mode.
 fn pair_colors(k: Kind, t: &Theme) -> (Color, Color) {
-    let default = if k == Kind::Disk { (READ, WRITE) } else { (DOWN, UP) };
+    let default = if k == Kind::Disk { (READ, WRITE) } else { (t.down, t.up) };
     match t.mode(k) {
         ColorMode::Accent | ColorMode::Utilization => default,
         ColorMode::Mono => (t.text, t.dim),
@@ -855,6 +884,12 @@ mod tests {
             inner_h: 26,
             labels: true,
             font_scale: 1.0,
+            small_scale: 1.0,
+            title_scale: 1.0,
+            down: DOWN,
+            up: UP,
+            cpu_name: String::new(),
+            gpu_name: String::new(),
             split_pe: true,
             chart_w: 34.0,
             bar_w: 3.0,

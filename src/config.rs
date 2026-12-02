@@ -37,6 +37,31 @@ pub struct Config {
     pub popup_opacity: String,
     /// Text size multiplier for widgets, 0.5 to 2.0 (the settings offer 0.8 to 2.0).
     pub font_scale: f32,
+    /// Text size multiplier for the detail windows (popups), 0.8 to 2.0.
+    pub popup_font_scale: f32,
+    /// Text size multiplier for the traffic statistics window, 0.8 to 2.0.
+    pub traffic_font_scale: f32,
+    /// Text size multiplier for notifications, 0.8 to 2.0.
+    pub toast_font_scale: f32,
+    /// Extra multiplier for small print (subtitles, table heads, notes, averages, tooltips,
+    /// labels in the strip), on top of the area's own size; 0.8 to 1.5.
+    pub small_font_scale: f32,
+    /// Extra multiplier for titles (window and popup headings, notification titles); 0.8 to 1.5.
+    pub title_font_scale: f32,
+    /// Own text colours ("#RRGGBB"; empty = automatic): the values in the taskbar, and small
+    /// print and labels everywhere (taskbar, detail windows, statistics, notifications).
+    pub text_color: String,
+    pub small_text_color: String,
+    /// Colours of received and sent data (network widgets, detail window, statistics); empty =
+    /// the blue and red of old.
+    pub rx_color: String,
+    pub tx_color: String,
+    /// Own colours picked last (newest first), offered again in the colour picker.
+    pub recent_colors: Vec<String>,
+    /// Own names for the CPU and GPU shown in the titles ("Ryzen 7", "RTX 4070"); empty = the
+    /// name Windows reports.
+    pub cpu_name: String,
+    pub gpu_name: String,
     /// Font family for all text, e.g. "Bahnschrift"; empty = Segoe UI Variable (Segoe UI on
     /// Windows 10). A family that is not installed falls back to the default.
     pub font_family: String,
@@ -118,6 +143,18 @@ impl Default for Config {
             theme: "auto".into(),
             popup_opacity: "solid".into(),
             font_scale: 1.15,
+            popup_font_scale: 1.0,
+            traffic_font_scale: 1.0,
+            toast_font_scale: 1.0,
+            small_font_scale: 1.0,
+            title_font_scale: 1.0,
+            cpu_name: String::new(),
+            gpu_name: String::new(),
+            text_color: String::new(),
+            small_text_color: String::new(),
+            rx_color: String::new(),
+            tx_color: String::new(),
+            recent_colors: Vec::new(),
             font_family: String::new(),
             cpu_utility: true,
             group_pe_cores: false,
@@ -146,6 +183,36 @@ impl Default for Config {
 
 /// Update intervals offered in the settings, ms.
 pub const INTERVALS: &[u32] = &[500, 1000, 2000, 5000];
+
+/// Own colours kept in `recent_colors`.
+pub const RECENT_MAX: usize = 6;
+
+/// An own colour as stored: "#RRGGBB" in capitals, or empty for anything that is not one.
+pub fn clean_color(s: &str) -> String {
+    match crate::canvas::Color::from_hex(s.trim()) {
+        Some(c) => c.hex(),
+        None => String::new(),
+    }
+}
+
+/// `recent` with `hex` in front (once, at most RECENT_MAX); `replace_first` swaps the newest
+/// one instead (a colour still being picked).
+pub fn remember_color(recent: &mut Vec<String>, hex: &str, replace_first: bool) {
+    if replace_first && !recent.is_empty() {
+        recent.remove(0);
+    }
+    recent.retain(|c| c != hex);
+    recent.insert(0, hex.to_string());
+    recent.truncate(RECENT_MAX);
+}
+
+/// Longest own name for the CPU or GPU, in characters.
+pub const NAME_MAX: usize = 40;
+
+/// An own device name as stored: trimmed, no control characters, at most `NAME_MAX` characters.
+pub fn clean_name(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(NAME_MAX).collect::<String>().trim_end().to_string()
+}
 
 impl Config {
     pub fn path() -> PathBuf {
@@ -238,7 +305,30 @@ impl Config {
         if !(0.5..=2.0).contains(&self.font_scale) {
             self.font_scale = 1.0;
         }
+        for v in [&mut self.popup_font_scale, &mut self.traffic_font_scale, &mut self.toast_font_scale] {
+            if !(0.8..=2.0).contains(v) {
+                *v = 1.0;
+            }
+        }
+        for v in [&mut self.small_font_scale, &mut self.title_font_scale] {
+            if !(0.8..=1.5).contains(v) {
+                *v = 1.0;
+            }
+        }
         self.font_family = self.font_family.trim().chars().take(64).collect();
+        for c in [&mut self.text_color, &mut self.small_text_color, &mut self.rx_color, &mut self.tx_color] {
+            *c = clean_color(c);
+        }
+        let mut recent: Vec<String> = Vec::new();
+        for c in &self.recent_colors {
+            let c = clean_color(c);
+            if !c.is_empty() && !recent.contains(&c) && recent.len() < RECENT_MAX {
+                recent.push(c);
+            }
+        }
+        self.recent_colors = recent;
+        self.cpu_name = clean_name(&self.cpu_name);
+        self.gpu_name = clean_name(&self.gpu_name);
         self.chart_width = self.chart_width.clamp(20, 200);
         self.top_processes = self.top_processes.clamp(1, 30);
         self.offset = self.offset.clamp(-2000, 2000);
@@ -408,5 +498,48 @@ mod tests {
         // winstats-era remote machine settings in an old file do not break loading
         let c = Config::parse("discovery = true\nshare = false\n[remotes.pi]\nid = \"x\"\n").unwrap();
         assert_eq!(c.widgets, Config::default().widgets);
+    }
+
+    #[test]
+    fn text_sizes_and_names_are_kept_in_range() {
+        let c = Config::default();
+        assert_eq!((c.popup_font_scale, c.small_font_scale, c.title_font_scale), (1.0, 1.0, 1.0));
+        assert!(c.cpu_name.is_empty() && c.gpu_name.is_empty());
+        let c = Config::parse("popup_font_scale = 1.5
+traffic_font_scale = 9.0
+small_font_scale = 1.75
+title_font_scale = 1.3
+cpu_name = \"  Ryzen 7  \"
+gpu_name = \"RTX\t4070\"
+").unwrap();
+        assert_eq!(c.popup_font_scale, 1.5);
+        assert_eq!(c.traffic_font_scale, 1.0);
+        // small print and titles go up to 150 % only
+        assert_eq!(c.small_font_scale, 1.0);
+        assert_eq!(c.title_font_scale, 1.3);
+        assert_eq!(c.cpu_name, "Ryzen 7");
+        assert_eq!(c.gpu_name, "RTX4070");
+        assert_eq!(clean_name(&"x".repeat(80)).chars().count(), NAME_MAX);
+    }
+
+    #[test]
+    fn own_colours_are_cleaned_and_remembered() {
+        assert_eq!(clean_color(" #3fa9f5 "), "#3FA9F5");
+        assert_eq!(clean_color("blue"), "");
+        let c = Config::parse("text_color = \"#ff0000\"
+rx_color = \"nonsense\"
+recent_colors = [\"#111111\", \"#111111\", \"x\", \"#222222\"]
+").unwrap();
+        assert_eq!(c.text_color, "#FF0000");
+        assert!(c.rx_color.is_empty());
+        assert_eq!(c.recent_colors, ["#111111", "#222222"]);
+        let mut r = vec!["#111111".to_string()];
+        remember_color(&mut r, "#AAAAAA", false);
+        remember_color(&mut r, "#BBBBBB", true);
+        assert_eq!(r, ["#BBBBBB", "#111111"]);
+        for i in 0..10 {
+            remember_color(&mut r, &format!("#00000{i}"), false);
+        }
+        assert_eq!(r.len(), RECENT_MAX);
     }
 }
