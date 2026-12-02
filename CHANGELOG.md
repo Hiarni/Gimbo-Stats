@@ -8,7 +8,7 @@
 
 **Alle Neuerungen in Windows Stats, die neueste Version zuerst.**
 
-[Download](../../releases) · [README](README.md)
+[Download](../../releases/latest) · [README](README.md)
 
 </div>
 

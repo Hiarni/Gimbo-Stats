@@ -10,7 +10,7 @@
 
 For Windows 10 and 11 · free · no telemetry, no account, no network ports
 
-[Download](../../releases) · [Install](#install) · [Features](#features) · [Sensors](#sensors) · [Privacy](#privacy-and-security) · [Changelog](CHANGELOG.en.md)
+[Download](../../releases/latest) · [Install](#install) · [Features](#features) · [Sensors](#sensors) · [Privacy](#privacy-and-security) · [Changelog](CHANGELOG.en.md)
 
 </div>
 

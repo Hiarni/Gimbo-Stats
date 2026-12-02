@@ -2,7 +2,7 @@ name: Build
 
 # Every push builds and tests the package. On main, a version from Cargo.toml without a tag yet
 # becomes a release: tag v<version>, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
-# (scripts/release-notes.py). A version with "-" (1.1.0-beta) becomes a pre-release.
+# (scripts/release-notes.py). Always a full release marked "Latest", also for "-beta" versions.
 on:
   push:
     branches: [main]
@@ -85,6 +85,4 @@ jobs:
             exit 0
           fi
           python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          pre=""
-          case "$VERSION" in *-*) pre="--prerelease" ;; esac
-          gh release create "$tag" "$zip" --title "Windows Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" $pre
+          gh release create "$tag" "$zip" --title "Windows Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

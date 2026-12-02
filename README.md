@@ -10,7 +10,7 @@
 
 Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwerkports
 
-[Download](../../releases) · [Installation](#installation) · [Funktionen](#funktionen) · [Sensoren](#sensoren) · [Datenschutz](#datenschutz-und-sicherheit) · [Änderungen](CHANGELOG.md)
+[Download](../../releases/latest) · [Installation](#installation) · [Funktionen](#funktionen) · [Sensoren](#sensoren) · [Datenschutz](#datenschutz-und-sicherheit) · [Änderungen](CHANGELOG.md)
 
 </div>
 
