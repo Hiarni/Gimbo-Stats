@@ -211,6 +211,11 @@ impl Store {
 
     /// Sum over `from..=to` of the adapters `keep` lets through.
     pub fn sum(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> (u64, u64) {
+        // a period before the first day counted ends before it starts: nothing (BTreeMap::range
+        // would panic)
+        if from > to {
+            return (0, 0);
+        }
         self.days.range(from..=to).flat_map(|(_, c)| c.iter()).filter(|c| keep(c.adapter)).fold((0, 0), |a, c| (a.0 + c.rx, a.1 + c.tx))
     }
 
@@ -256,6 +261,9 @@ impl Store {
     /// Per adapter over `from..=to`, largest first.
     pub fn per_adapter(&self, from: Day, to: Day) -> Vec<(u16, u64, u64)> {
         let mut out: Vec<(u16, u64, u64)> = Vec::new();
+        if from > to {
+            return out;
+        }
         for c in self.days.range(from..=to).flat_map(|(_, c)| c.iter()) {
             match out.iter_mut().find(|e| e.0 == c.adapter) {
                 Some(e) => {
@@ -379,6 +387,9 @@ impl Store {
     pub fn csv(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool, sep: char, header: [&str; 4]) -> String {
         let mut s = header.join(&sep.to_string());
         s.push_str("\r\n");
+        if from > to {
+            return s;
+        }
         for (d, cells) in self.days.range(from..=to) {
             for c in cells.iter().filter(|c| keep(c.adapter)) {
                 let name = self.adapters[c.adapter as usize].replace(sep, " ");
@@ -524,6 +535,17 @@ mod tests {
         assert_eq!(date_of(cycle_start(day_of(2026, 12, 2), 15)), (2026, 11, 15));
         assert_eq!(date_of(cycle_start(day_of(2026, 12, 20), 15)), (2026, 12, 15));
         assert_eq!(date_of(cycle_start(day_of(2026, 1, 3), 10)), (2025, 12, 10));
+    }
+
+    #[test]
+    fn a_period_before_the_first_day_is_empty() {
+        let st = sample();
+        // "from" clamped to the first day counted lies after "to" (the ‹ button went back)
+        let (from, to) = (st.since.unwrap() + 5, st.since.unwrap() - 3);
+        assert_eq!(st.sum(from, to, &|_| true), (0, 0));
+        assert!(st.per_adapter(from, to).is_empty());
+        assert!(st.per_day(from, to, &|_| true).is_empty());
+        assert_eq!(st.csv(from, to, &|_| true, ';', ["a", "b", "c", "d"]).lines().count(), 1);
     }
 
     fn sample() -> Store {

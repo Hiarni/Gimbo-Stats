@@ -12,6 +12,23 @@
 
 </div>
 
+## 1.4.3
+
+- Datenstatistik zuverlässiger: Blättern vor den ersten gezählten Tag ist sicher, und das Fenster öffnet ohne Flackern
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Datenstatistik-F59E0B?style=flat-square" alt="Datenstatistik"></picture> | Der Pfeil ‹ vor den ersten gezählten Tag lässt das Programm nicht mehr abstürzen; der Zeitraum erscheint einfach leer |
+| <picture><img src="https://img.shields.io/badge/Datenstatistik-F59E0B?style=flat-square" alt="Datenstatistik"></picture> | Das Fenster öffnet gleich in der passenden Höhe, ohne weiße oder schwarze Fläche am unteren Rand |
+| <picture><img src="https://img.shields.io/badge/Datenstatistik-F59E0B?style=flat-square" alt="Datenstatistik"></picture> | „Ø pro Tag“ zeigt vor dem ersten gezählten Tag „Keine Daten“ und bei einem Tag „über 1 Tag“ statt „über 1 Tage“ |
+
+</details>
+
 ## 1.4.2
 
 - Aufgeräumtes Rechtsklick-Menü: nur noch Einstellungen, die neue Datenstatistik, die Widgets je Modul, Konfiguration öffnen oder neu laden und Beenden; alles andere steht in den Einstellungen

@@ -871,7 +871,8 @@ impl App {
     fn open_traffic(&mut self) {
         self.popup.hide("traffic");
         let light = self.is_light();
-        self.traffic.show(light, self.cfg.traffic_font_scale);
+        let th = self.theme();
+        self.traffic.show(light, self.cfg.traffic_font_scale, &th, &self.cfg);
     }
 
     /// Advance the threshold rules by one sample; a rule that fires shows the card.

@@ -12,6 +12,23 @@
 
 </div>
 
+## 1.4.3
+
+- More reliable traffic statistics: paging back before the first counted day is safe, and the window opens without flicker
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Traffic_statistics-F59E0B?style=flat-square" alt="Traffic statistics"></picture> | The ‹ arrow before the first counted day no longer crashes the program; the period simply shows empty |
+| <picture><img src="https://img.shields.io/badge/Traffic_statistics-F59E0B?style=flat-square" alt="Traffic statistics"></picture> | The window opens at the right height at once, without a white or black area at the bottom |
+| <picture><img src="https://img.shields.io/badge/Traffic_statistics-F59E0B?style=flat-square" alt="Traffic statistics"></picture> | “Avg per day” shows “No data” before the first counted day and “over 1 day” instead of “over 1 days” |
+
+</details>
+
 ## 1.4.2
 
 - Tidier right-click menu: only Settings, the new traffic statistics entry, the widgets per module, open or reload the configuration, and Exit; everything else is in the settings

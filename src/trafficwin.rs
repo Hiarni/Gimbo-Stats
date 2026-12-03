@@ -228,8 +228,10 @@ impl TrafficWin {
         crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
     }
 
-    /// Bring the window up; `zoom` = its text size (the window grows with it).
-    pub fn show(&mut self, light: bool, zoom: f32) {
+    /// Bring the window up; `zoom` = its text size (the window grows with it). A window that
+    /// opens is laid out first, so it appears at the height of its page at once (no blank strip
+    /// that only the first paint takes away).
+    pub fn show(&mut self, light: bool, zoom: f32, base: &Theme, cfg: &Config) {
         let s = self.dpi() as f32 / 96.0 * zoom;
         unsafe {
             let title = wide(&t("traffic.title"));
@@ -243,9 +245,12 @@ impl TrafficWin {
                 let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
+                let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 self.fit = true;
                 self.zoom = zoom;
+                self.scroll = 0;
+                // still hidden: lay the page out and fit the height before it shows
+                self.render(base, cfg, false);
             }
             let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
             let _ = SetForegroundWindow(self.hwnd);
@@ -488,6 +493,12 @@ impl TrafficWin {
     }
 
     pub fn paint(&mut self, base: &Theme, cfg: &Config) {
+        self.render(base, cfg, true);
+    }
+
+    /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
+    /// the window (WM_PAINT), else only measure.
+    fn render(&mut self, base: &Theme, cfg: &Config, present: bool) {
         if self.visible && (cfg.traffic_font_scale - self.zoom).abs() > 0.001 {
             self.rezoom(cfg.traffic_font_scale);
         }
@@ -522,14 +533,16 @@ impl TrafficWin {
             // resize paints again
             self.fit_height(end + pad, h);
         }
-        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
-            let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
-        }
-        unsafe {
-            let mut ps = PAINTSTRUCT::default();
-            let hdc = BeginPaint(self.hwnd, &mut ps);
-            canvas.paint_dc(hdc);
-            let _ = EndPaint(self.hwnd, &ps);
+        if present {
+            if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+                let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
+            }
+            unsafe {
+                let mut ps = PAINTSTRUCT::default();
+                let hdc = BeginPaint(self.hwnd, &mut ps);
+                canvas.paint_dc(hdc);
+                let _ = EndPaint(self.hwnd, &ps);
+            }
         }
         self.canvas = Some(canvas);
     }
@@ -833,13 +846,20 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         let month = traffic::month_start(today);
         let to_c = to.min(today);
         let from_c = from.max(since);
-        let days = (to_c - from_c + 1).max(1);
+        // a period before the first day counted has no days at all
+        let span = to_c - from_c + 1;
+        let days = span.max(1);
+        let avg_note = match span {
+            ..=0 => t("traffic.no_data"),
+            1 => t("traffic.over_one_day"),
+            n => tf("traffic.over_days", &[("n", &n.to_string())]),
+        };
         let (prx, ptx) = st.sum(from_c, to_c, &keep);
         let total = if win.adapter.is_some() { st.sum(since, today, &keep) } else { st.total() };
         let tiles = [
             (t("traffic.tile_today"), st.sum(today, today, &keep), String::new()),
             (t("traffic.tile_month"), st.sum(month, today, &keep), String::new()),
-            (t("traffic.tile_avg"), ((prx as f64 / days as f64) as u64, (ptx as f64 / days as f64) as u64), tf("traffic.over_days", &[("n", &days.to_string())])),
+            (t("traffic.tile_avg"), ((prx as f64 / days as f64) as u64, (ptx as f64 / days as f64) as u64), avg_note),
             (t("traffic.tile_total"), total, String::new()),
         ];
         for (i, (label, (rx, tx), note)) in tiles.iter().enumerate() {
