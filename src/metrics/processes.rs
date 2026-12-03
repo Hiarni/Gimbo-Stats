@@ -127,9 +127,15 @@ pub struct Processes {
     pub top_cpu: Vec<ProcInfo>,
     pub top_mem: Vec<ProcInfo>,
     pub top_io: Vec<ProcInfo>,
+    /// app name -> when it last read or wrote: it stays in the disk list a little longer
+    io_seen: HashMap<String, Instant>,
     /// sum of every process's private working set, bytes
     pub mem_total: u64,
 }
+
+/// How long an app stays in the disk list after its last read or write (no rows that blink in
+/// and out with every short burst).
+const IO_HOLD: std::time::Duration = std::time::Duration::from_secs(6);
 
 impl Processes {
     pub fn new(cores: usize, top_n: usize) -> Self {
@@ -142,6 +148,7 @@ impl Processes {
             top_cpu: Vec::new(),
             top_mem: Vec::new(),
             top_io: Vec::new(),
+            io_seen: HashMap::new(),
             mem_total: 0,
         }
     }
@@ -225,9 +232,26 @@ impl Processes {
         self.top_cpu = v.iter().take(n).cloned().collect();
         v.sort_by(|a, b| b.mem.cmp(&a.mem));
         self.top_mem = v.iter().take(n).cloned().collect();
-        v.sort_by(|a, b| b.io.partial_cmp(&a.io).unwrap_or(std::cmp::Ordering::Equal));
-        self.top_io = v.iter().filter(|p| p.io > 0.0).take(n).cloned().collect();
+        self.top_io = top_io(&mut v, &mut self.io_seen, now, n);
     }
+}
+
+/// The busiest apps on the disks: those reading or writing now, by rate, then those that did in
+/// the last seconds (most recent first, at their current rate), so a list does not blink.
+fn top_io(v: &mut [ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant, n: usize) -> Vec<ProcInfo> {
+    for p in v.iter().filter(|p| p.io > 0.0) {
+        seen.insert(p.name.clone(), now);
+    }
+    seen.retain(|_, t| now.duration_since(*t) < IO_HOLD);
+    let mut out: Vec<ProcInfo> = v.iter().filter(|p| seen.contains_key(&p.name)).cloned().collect();
+    out.sort_by(|a, b| {
+        b.io.partial_cmp(&a.io)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| seen[&b.name].cmp(&seen[&a.name]))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out.truncate(n);
+    out
 }
 
 /// Terminate `pid` (the kill button in the popup). False when Windows refuses: system processes
@@ -240,5 +264,31 @@ pub fn kill(pid: u32) -> bool {
         let ok = TerminateProcess(h, 1).is_ok();
         let _ = CloseHandle(h);
         ok
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn p(name: &str, io: f64) -> ProcInfo {
+        ProcInfo { pid: name.len() as u32, name: name.to_string(), cpu: 0.0, mem: 0, io }
+    }
+
+    #[test]
+    fn disk_list_holds_apps_for_a_few_seconds() {
+        let mut seen = HashMap::new();
+        let t0 = Instant::now();
+        let mut v = vec![p("a", 0.0), p("b", 500.0), p("c", 100.0)];
+        let names = |l: &[ProcInfo]| l.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&top_io(&mut v, &mut seen, t0, 5)), ["b", "c"]);
+        // b goes quiet: it stays, below the app that is busy now
+        let mut v = vec![p("a", 0.0), p("b", 0.0), p("c", 50.0)];
+        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(2), 5)), ["c", "b"]);
+        // past the hold it leaves; the row count is capped
+        let mut v = vec![p("a", 10.0), p("b", 0.0), p("c", 50.0)];
+        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(9), 1)), ["c"]);
+        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(9), 5)), ["c", "a"]);
     }
 }

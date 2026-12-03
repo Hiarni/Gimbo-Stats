@@ -12,6 +12,10 @@
 
 </div>
 
+## 1.4.4
+
+- Calmer disk panel: like CPU and memory, the process list has a fixed number of rows, and programs stay listed for a few seconds after their last read or write
+
 ## 1.4.3
 
 - More reliable traffic statistics: paging back before the first counted day is safe, and the window opens without flicker

@@ -1403,7 +1403,8 @@ impl Ui<'_> {
         self.pie = Some(geom);
     }
 
-    /// Process list of up to `n` rows (only the rows there are: the popup height follows). Local
+    /// Process list of `n` rows; it always takes the height of all of them, so the popup does not
+    /// jump when fewer processes are listed (the disk list changes with every burst). Local
     /// lists get the executable's icon in front of the name; a click pins the row and turns the
     /// icon into a kill button (remote machines only send names).
     fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
@@ -1419,6 +1420,8 @@ impl Ui<'_> {
         let gap = self.t.s(3.0).max(icon + self.t.s(7.0) - text_h);
         let row_h = text_h + gap;
         let inset = self.t.s(2.0);
+        // the height of all `n` rows, kept whatever is listed
+        let full_end = self.y + row_h * n.max(1) as i32 - (gap - self.t.s(3.0));
         if !local {
             self.locks.clear();
         }
@@ -1452,7 +1455,7 @@ impl Ui<'_> {
             let f = self.font(10.5, FW_NORMAL);
             let text = if mode == ProcMode::Io { t("popup.nothing_io") } else { t("popup.collecting") };
             let (_, th) = self.c.draw_text(&text, x0, self.y, f, self.t.dim);
-            self.y += th + self.t.s(3.0);
+            self.y = (self.y + th + self.t.s(3.0)).max(full_end);
             return;
         }
         let mut rest = list.iter().filter(|p| !pinned.contains(&p.pid));
@@ -1522,6 +1525,7 @@ impl Ui<'_> {
         }
         // the extra air between icon rows is not wanted below the last one
         self.y -= gap - self.t.s(3.0);
+        self.y = self.y.max(full_end);
     }
 }
 

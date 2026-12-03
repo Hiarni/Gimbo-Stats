@@ -12,6 +12,10 @@
 
 </div>
 
+## 1.4.4
+
+- Datenträger-Fenster ruhiger: die Prozessliste hat wie bei CPU und Arbeitsspeicher eine feste Anzahl Zeilen, und Programme bleiben nach dem letzten Lesen oder Schreiben noch einige Sekunden stehen
+
 ## 1.4.3
 
 - Datenstatistik zuverlässiger: Blättern vor den ersten gezählten Tag ist sicher, und das Fenster öffnet ohne Flackern
