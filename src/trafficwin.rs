@@ -979,7 +979,15 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             if p.bps <= 0.0 {
                 "\u{2013}".into()
             } else {
-                format!("{} \u{00B7} {} {:02}:{:02}", format_bytes_rate(p.bps), traffic::date_text(p.day), p.minute / 60, p.minute % 60)
+                // with the line speed in bits, the unit providers sell it in
+                format!(
+                    "{} ({}) \u{00B7} {} {:02}:{:02}",
+                    format_bytes_rate(p.bps),
+                    crate::util::format_bits_rate(p.bps),
+                    traffic::date_text(p.day),
+                    p.minute / 60,
+                    p.minute % 60
+                )
             }
         };
         let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());

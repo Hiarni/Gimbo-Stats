@@ -13,6 +13,9 @@ pub struct Reading {
     pub kind: String,
     pub name: String,
     pub value: f32,
+    /// LibreHardwareMonitor sensor identifier, e.g. "/nvme/0/temperature/0" (empty when the
+    /// helper did not send one)
+    pub id: String,
 }
 
 /// What the helper reported about itself.
@@ -56,6 +59,7 @@ pub fn parse_line(line: &str, batch: &mut Vec<Reading>, info: &mut HelperInfo) -
                         kind: f[3].into(),
                         name: f[4].into(),
                         value: v,
+                        id: f.get(6).map(|s| s.to_string()).unwrap_or_default(),
                     });
                 }
             }

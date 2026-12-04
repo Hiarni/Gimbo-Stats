@@ -524,7 +524,7 @@ mod tests {
     use crate::sensorhost::HelperInfo;
 
     fn r(hw_type: &str, hw: &str, kind: &str, name: &str, value: f32) -> Reading {
-        Reading { hw_type: hw_type.into(), hw: hw.into(), kind: kind.into(), name: name.into(), value }
+        Reading { hw_type: hw_type.into(), hw: hw.into(), kind: kind.into(), name: name.into(), value, id: String::new() }
     }
 
     fn sample() -> Vec<Reading> {

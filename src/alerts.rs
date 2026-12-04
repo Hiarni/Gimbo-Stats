@@ -41,7 +41,7 @@ impl Metric {
             Metric::GpuLoad => m.gpu.map(|g| g * 100.0),
             Metric::GpuTemp => m.gpu_temp,
             Metric::MemUsage => (m.mem.total > 0).then_some(m.mem.pct * 100.0),
-            Metric::DiskTemp => m.disks.iter().filter_map(|d| d.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))),
+            Metric::DiskTemp => m.disks.iter().filter_map(|d| m.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))),
             Metric::BatteryLevel => m.battery.map(|b| b.level * 100.0),
             // only while plugged in: on battery the level falls anyway
             Metric::BatteryCharged => m.battery.filter(|b| b.charging || b.on_ac).map(|b| b.level * 100.0),
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn a_stopped_helper_cannot_continue_a_temperature_alert() {
         use crate::sensorhost::{HelperInfo, Reading};
-        let readings = vec![Reading { hw_type: "Cpu".into(), hw: "CPU".into(), kind: "Temperature".into(), name: "CPU Package".into(), value: 95.0 }];
+        let readings = vec![Reading { hw_type: "Cpu".into(), hw: "CPU".into(), kind: "Temperature".into(), name: "CPU Package".into(), value: 95.0, id: String::new() }];
         let mut m = MetricsData::default();
         let mut a = Alerts::default();
         m.apply_helper(readings.clone(), HelperInfo { running: true, elevated: false, pawnio: true });

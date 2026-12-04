@@ -21,6 +21,8 @@ pub struct PhysicalDisk {
     pub enabled: bool,
     /// drive temperature, °C, when the drive reports it
     pub temp_c: Option<f32>,
+    /// probes in a row that brought no temperature (a busy drive misses one now and then)
+    pub temp_misses: u8,
     /// true SSD, false spinning disk, None unknown
     pub ssd: Option<bool>,
     /// drive letters of the volumes on this disk ("C:", "D:"), refreshed while the popup is open
@@ -122,6 +124,7 @@ fn query(index: u32) -> Option<PhysicalDisk> {
                     write_bps: 0.0,
                     enabled: true,
                     temp_c: None,
+                    temp_misses: 0,
                     ssd: None,
                     letters: Vec::new(),
                 })

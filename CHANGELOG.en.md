@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.4.5
+
+- Own colour for average, minimum and maximum (Settings > Appearance > Text colours), used by every average, minimum and maximum; by default the normal text colour
+- The secondary-values colour now marks the current values in the tables, the temperature and read/write rates in the disk panel and only the overall total in the network panel; descriptions, Today and This month keep the normal colour
+- Traffic statistics: the highest receive and send rates also in Mbit/s, such as “69.3 MB/s (581 Mbit/s)”
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | The disk panel shows the temperature of every drive that has one under Sensors (the sensor helper's SMART value, matched by drive number) |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | A single missed reading no longer makes the temperature disappear for a while |
+
+</details>
+
 ## 1.4.4
 
 - Calmer disk panel: like CPU and memory, the process list has a fixed number of rows, and programs stay listed for a few seconds after their last read or write

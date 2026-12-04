@@ -36,7 +36,7 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   insgesamt.
 - **Statistik zum Datenverkehr** („Statistik öffnen“ im Netzwerk-Fenster): Tag, Woche, Monat, Jahr
   oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken,
-  Linie oder Tabelle, Monatsübersicht, Rekorde, Verteilung nach Adapter und CSV-Export. Optional
+  Linie oder Tabelle, Monatsübersicht, Rekorde (Höchstraten auch in Mbit/s), Verteilung nach Adapter und CSV-Export. Optional
   warnt Windows Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
   wählbar, ab Werk aus).
 - **Sensoren-Fenster**: CPU, GPU, Mainboard, Speichermodule und Laufwerke in Gruppen, jeder Wert mit
@@ -47,8 +47,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
   „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
   Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte der Taskleiste,
-  die Nebenwerte in den Fenstern (Ø, Max., Temperaturen, Raten, Watt) sowie Empfangen und
-  Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
+  die Nebenwerte in den Fenstern (aktuelle Werte in Tabellen, Temperaturen, Raten, Watt,
+  Gesamtsummen), Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
   einzelnen Zeile.

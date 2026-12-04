@@ -1030,6 +1030,21 @@ impl Ui<'_> {
         self.end(m);
     }
 
+    /// Row whose value ends in a part of its own colour: "SATA · SSD · 931,5 GB · 37 °C".
+    fn row_lv_tail(&mut self, label: &str, value: &str, tail: &str, label_color: Color, color: Color, tail_color: Color) {
+        let m = self.begin(label);
+        let f = self.font(11.0, FW_NORMAL);
+        let (tw, h) = self.c.measure_text(tail, f);
+        let (vw, vh) = self.c.measure_text(value, f);
+        let h = h.max(vh).max(self.c.measure_text(label, f).1);
+        let all = vw + tw;
+        self.clipped(label, self.x0 + self.indent, self.y, self.w - self.indent - all - self.t.s(8.0), f, label_color);
+        self.c.draw_text(value, self.right() - all, self.y, f, color);
+        self.c.draw_text(tail, self.right() - tw, self.y, f, tail_color);
+        self.y += h + self.t.s(3.0);
+        self.end(m);
+    }
+
     fn row_lv_raw(&mut self, label: &str, value: &str, label_color: Color, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, mut h) = self.c.measure_text(value, f);
@@ -1044,25 +1059,26 @@ impl Ui<'_> {
 
     /// Process row: name, an optional small dim tag in front of the value, the value.
     fn proc_row(&mut self, label: &str, tag: Option<&str>, value: &str) {
-        self.tag_row(label, tag, value, self.t.text);
+        let tc = self.t.minor.alpha(0.8);
+        self.tag_row(label, tag.map(|s| (s, tc)), value, self.t.text);
     }
 
     /// Row with a small dim tag in front of a coloured value (processes, sensor averages).
-    fn tag_row(&mut self, label: &str, tag: Option<&str>, value: &str, color: Color) {
+    fn tag_row(&mut self, label: &str, tag: Option<(&str, Color)>, value: &str, color: Color) {
         let m = self.begin(label);
         self.tag_row_raw(label, tag, value, color);
         self.end(m);
     }
 
-    fn tag_row_raw(&mut self, label: &str, tag: Option<&str>, value: &str, color: Color) {
+    fn tag_row_raw(&mut self, label: &str, tag: Option<(&str, Color)>, value: &str, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let mut right = self.right() - vw - self.t.s(8.0);
-        if let Some(tag) = tag {
+        if let Some((tag, tc)) = tag {
             let ft = self.font(9.0, FW_NORMAL);
             let (tw, th) = self.c.measure_text(tag, ft);
             right -= tw;
-            self.c.draw_text(tag, right, self.y + (h - th) / 2, ft, self.t.minor.alpha(0.8));
+            self.c.draw_text(tag, right, self.y + (h - th) / 2, ft, tc);
             right -= self.t.s(6.0);
         }
         let lx = self.x0 + self.indent;
@@ -1800,14 +1816,15 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
         return;
     }
     let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
-    let dim = ui.t.minor;
+    let dim = ui.t.stat;
     let table: Vec<TableRow> = rows
         .iter()
         .filter_map(|(label, r, now, short)| {
             let v = r.number()?;
+            // a hot temperature keeps its warning colour
             let col = match r.value {
-                crate::metrics::sensorview::Value::Temp(v) => temp_color(ui.t, v),
-                _ => ui.t.text,
+                crate::metrics::sensorview::Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
+                _ => ui.t.minor,
             };
             let (a, lo, hi) = match m.sensor_stats.get(&r.key) {
                 Some(s) => (short(s.avg()), short(s.min), short(s.max)),
@@ -2054,8 +2071,8 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     // traffic: since the start, today, this month and everything counted so far
     ui.group(&t("popup.traffic"));
     let tr = &m.traffic;
-    let (text, dim) = (ui.t.text, ui.t.minor);
-    let cell = |v: u64, bold: bool| (format_bytes(v), if bold { text } else { dim }, bold);
+    let (text, total) = (ui.t.text, ui.t.minor);
+    let cell = |v: u64, bold: bool| (format_bytes(v), if bold { total } else { text }, bold);
     let rows = vec![
         TableRow { label: t("popup.since_start"), label_color: None, cells: vec![cell(m.net_total_rx, false), cell(m.net_total_tx, false)] },
         TableRow { label: t("popup.today"), label_color: None, cells: vec![cell(tr.today.0, false), cell(tr.today.1, false)] },
@@ -2153,20 +2170,23 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
             if d.size > 0 {
                 parts.push(format_bytes(d.size));
             }
-            if let Some(tc) = d.temp_c {
-                parts.push(format!("{tc:.0} \u{00B0}C"));
-            }
+            let temp = m.disk_temp(d).map(|tc| format!("{tc:.0} \u{00B0}C")).unwrap_or_default();
             let desc = parts.join(" \u{00B7} ");
+            let temp = if temp.is_empty() || desc.is_empty() { temp } else { format!(" \u{00B7} {temp}") };
             let start = ui.y;
             let (lc, vc) = (ui.on_off(ui.t.text, d.enabled), ui.on_off(ui.t.minor, d.enabled));
             let dc = ui.on_off(ui.t.dim, d.enabled);
             // by drive letter and name; the model is in the sensors panel (and the tooltip)
             let label = disk_label(d, &m.drives).unwrap_or_else(|| t("popup.no_drive"));
-            ui.row_lv(&label, &desc, lc, vc);
+            let tc = match m.disk_temp(d) {
+                Some(v) if temp_color(ui.t, v) != ui.t.text => ui.on_off(temp_color(ui.t, v), d.enabled),
+                _ => vc,
+            };
+            ui.row_lv_tail(&label, &desc, &temp, lc, ui.on_off(ui.t.text, d.enabled), tc);
             let ft = ui.font(9.5, FW_NORMAL);
             ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w / 2, h: ui.y - start, font: ft, text: d.model.clone() });
             let rw = format!("{} / {}", format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
-            ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, dc, ui.on_off(ui.t.text, d.enabled));
+            ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, dc, vc);
             ui.clickable(start, Action::ToggleDisk(d.key.clone()));
         }
     }
@@ -2259,15 +2279,15 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     if !b.on_ac {
         // discharge power: now, and since the start
         ui.group(&t("popup.consumption"));
-        let dim = ui.t.minor;
+        let dim = ui.t.stat;
         let now_w = (rate < 0.0).then(|| watt_now(-rate / 1000.0)).unwrap_or_else(|| "\u{2013}".into());
         let (a, lo, hi) = match tr.drain.avg() {
             Some(avg) => (watt(avg), watt(tr.drain.min), watt(tr.drain.max)),
             None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
         };
         let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
-        let text = ui.t.text;
-        ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, text, true), (a, dim, false), (lo, dim, false), (hi, dim, false)] }]);
+        let now_c = ui.t.minor;
+        ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, now_c, true), (a, dim, false), (lo, dim, false), (hi, dim, false)] }]);
         let secs = crate::util::app_started().elapsed().as_secs().min(u32::MAX as u64) as u32;
         ui.note(&tf("popup.since_app_start", &[("time", &format_duration(secs))]));
         if let Some(u) = tr.unplug {
@@ -2336,7 +2356,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
 
 /// Value text and the short figure in front of it ("Ø 49° · max. 74°", "13%", "71%") of one
 /// row of the sensors panel.
-fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sensorview::SensorStats) -> (String, Option<String>) {
+/// The value of a sensor row and its small tag; true when the tag is the average / maximum.
+fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sensorview::SensorStats) -> (String, Option<String>, bool) {
     use crate::metrics::sensorview::{Track, Value};
     use crate::util::format_decimal;
     let ghz = |mhz: f32| format!("{} GHz", format_decimal(mhz as f64 / 1000.0, 2));
@@ -2364,15 +2385,19 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
         Value::Fan { rpm, control } => (format!("{rpm:.0} RPM"), control.map(|c| format!("{c:.0}%"))),
         Value::Text(s) => (s.clone(), None),
     };
-    let tag = tag.or_else(|| {
+    if tag.is_some() {
+        return (value, tag, false);
+    }
+    let tag = (|| {
         let s = stats.get(&r.key)?;
         match r.track {
             Track::AvgPeak => Some(format!("{} \u{00B7} {}", tf("popup.avg", &[("v", &short(s.avg()))]), tf("popup.peak", &[("v", &short(s.max))]))),
             Track::Peak => Some(tf("popup.peak", &[("v", &short(s.max))])),
             Track::None | Track::Quiet => None,
         }
-    });
-    (value, tag)
+    })();
+    let stats = tag.is_some();
+    (value, tag, stats)
 }
 
 fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
@@ -2427,7 +2452,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                     ui.info_row(&[(r.label.clone(), None)], "", dim);
                 }
                 Style::Normal => {
-                    let (value, tag) = sensor_texts(r, &m.sensor_stats);
+                    let (value, tag, stats) = sensor_texts(r, &m.sensor_stats);
                     let col = match r.value {
                         Value::Temp(v) => temp_color(ui.t, v),
                         Value::Text(_) if r.key.ends_with("|temp") => ui.t.minor,
@@ -2438,7 +2463,8 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                         Some((l, tag)) => (l.to_string(), Some(tag.to_string())),
                         None => (r.label.clone(), None),
                     };
-                    ui.tag_row(&label, own_tag.as_deref().or(tag.as_deref()), &value, col);
+                    let tc = if own_tag.is_none() && stats { ui.t.stat } else { ui.t.minor.alpha(0.8) };
+                    ui.tag_row(&label, own_tag.as_deref().or(tag.as_deref()).map(|s| (s, tc)), &value, col);
                 }
             }
         }

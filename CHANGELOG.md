@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.4.5
+
+- Eigene Farbe für Durchschnitt, Min. und Max. (Einstellungen > Darstellung > Textfarben), gilt für alle Ø-, Min.- und Max.-Werte; ab Werk die normale Textfarbe
+- Die Farbe der Nebenwerte färbt jetzt die aktuellen Werte in den Tabellen, im Datenträger-Fenster Temperatur und Lese-/Schreibrate und im Netzwerk-Fenster nur noch die Gesamtsumme; Beschreibungen, Heute und Dieser Monat bleiben in normaler Farbe
+- Datenstatistik: höchste Rate empfangen und gesendet zusätzlich in Mbit/s, etwa „69,3 MB/s (581 Mbit/s)“
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Das Datenträger-Fenster zeigt die Temperatur jedes Laufwerks, das auch unter Sensoren eine hat (SMART-Wert des Sensor-Helfers, zugeordnet nach Laufwerksnummer) |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Eine einzelne ausgelassene Messung lässt die Temperatur nicht mehr kurz verschwinden |
+
+</details>
+
 ## 1.4.4
 
 - Datenträger-Fenster ruhiger: die Prozessliste hat wie bei CPU und Arbeitsspeicher eine feste Anzahl Zeilen, und Programme bleiben nach dem letzten Lesen oder Schreiben noch einige Sekunden stehen

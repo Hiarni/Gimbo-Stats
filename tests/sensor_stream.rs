@@ -15,6 +15,7 @@ fn reading(value: f32) -> Reading {
         kind: "Temperature".into(),
         name: "CPU Package".into(),
         value,
+        id: "/x".into(),
     }
 }
 

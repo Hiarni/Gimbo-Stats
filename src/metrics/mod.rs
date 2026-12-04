@@ -169,7 +169,29 @@ impl MetricsData {
         if let Some(t) = self.gpu_temp {
             return Some(("GPU", t));
         }
-        self.disks.iter().filter_map(|d| d.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))).map(|t| ("SSD", t))
+        self.disks.iter().filter_map(|d| self.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))).map(|t| ("SSD", t))
+    }
+
+    /// A drive's temperature: what Windows reports, else the helper's SMART reading for it (the
+    /// sensors panel shows both, so the disk panel must too). The helper's reading belongs to the
+    /// drive with its drive number and name, else to the only drive of that name, else to the
+    /// drive with its number.
+    pub fn disk_temp(&self, d: &disks::PhysicalDisk) -> Option<f32> {
+        if let Some(t) = d.temp_c {
+            return Some(t);
+        }
+        let temps: Vec<&crate::sensorhost::Reading> =
+            self.ext_sensors.iter().filter(|r| r.hw_type == "Storage" && r.kind == "Temperature" && sensorview::temp_ok(r.value)).collect();
+        // "/ssd/2/temperature/0" -> 2, the PhysicalDrive number
+        let number = |r: &crate::sensorhost::Reading| r.id.split('/').nth(2).and_then(|s| s.parse::<u32>().ok());
+        let named = |r: &crate::sensorhost::Reading| r.hw.trim().eq_ignore_ascii_case(d.model.trim());
+        let unique_name = self.disks.iter().filter(|o| o.model.trim().eq_ignore_ascii_case(d.model.trim())).count() == 1;
+        temps
+            .iter()
+            .find(|r| number(r) == Some(d.index) && named(r))
+            .or_else(|| temps.iter().find(|r| unique_name && named(r)))
+            .or_else(|| temps.iter().find(|r| number(r) == Some(d.index)))
+            .map(|r| r.value)
     }
 
     /// What the strip's temperature widget shows, left to right: the CPU and the GPU when each
@@ -517,7 +539,17 @@ impl Metrics {
             self.disks_probed = true;
             for disk in d.disks.iter_mut() {
                 if let Some((t, ssd)) = sensors::disk(disk.index, disk.ssd) {
-                    disk.temp_c = t;
+                    // keep the last reading through a missed probe or two (the popup showed the
+                    // temperature of a drive one moment and not the next)
+                    if t.is_some() {
+                        disk.temp_c = t;
+                        disk.temp_misses = 0;
+                    } else {
+                        disk.temp_misses = disk.temp_misses.saturating_add(1);
+                        if disk.temp_misses >= 3 {
+                            disk.temp_c = None;
+                        }
+                    }
                     if ssd.is_some() {
                         disk.ssd = ssd;
                     }
@@ -572,9 +604,45 @@ mod tests {
             write_bps: 0.0,
             enabled: true,
             temp_c,
+            temp_misses: 0,
             ssd: Some(true),
             letters: Vec::new(),
         }
+    }
+
+    fn storage(hw: &str, id: &str, value: f32) -> crate::sensorhost::Reading {
+        crate::sensorhost::Reading { hw_type: "Storage".into(), hw: hw.into(), kind: "Temperature".into(), name: "Temperature".into(), value, id: id.into() }
+    }
+
+    #[test]
+    fn disk_temperature_falls_back_to_the_helper() {
+        let mut m = MetricsData::default();
+        let mut a = disk(None);
+        a.index = 1;
+        a.model = "Samsung SSD 870 EVO 1TB".into();
+        let mut b = a.clone();
+        b.index = 2;
+        let mut c = disk(None);
+        c.index = 3;
+        c.model = "WD Elements".into();
+        let mut own = disk(Some(37.0));
+        own.index = 0;
+        m.disks = vec![own.clone(), a.clone(), b.clone(), c.clone()];
+        m.ext_sensors = vec![
+            storage("Samsung SSD 870 EVO 1TB", "/ssd/2/temperature/0", 33.0),
+            storage("Samsung SSD 870 EVO 1TB", "/ssd/1/temperature/0", 31.0),
+            storage("WDC WD20SPZX", "/hdd/3/temperature/0", 29.0),
+            storage("Test SSD", "/nvme/0/temperature/0", 99.0),
+        ];
+        // Windows' own reading wins
+        assert_eq!(m.disk_temp(&own), Some(37.0));
+        // two drives of one name: by drive number
+        assert_eq!(m.disk_temp(&a), Some(31.0));
+        assert_eq!(m.disk_temp(&b), Some(33.0));
+        // a USB enclosure names the drive differently: the number still matches
+        assert_eq!(m.disk_temp(&c), Some(29.0));
+        m.ext_sensors.clear();
+        assert_eq!(m.disk_temp(&a), None);
     }
 
     #[test]

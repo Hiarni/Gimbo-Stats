@@ -57,6 +57,9 @@ pub struct Config {
     /// secondary values in the windows (averages, min/max, temperatures, rates, watts).
     pub text_color: String,
     pub small_text_color: String,
+    /// Own colour of averages, minimum and maximum everywhere (Ø, min., max.); empty = the
+    /// normal text colour.
+    pub stats_text_color: String,
     /// Colours of received and sent data (network widgets, detail window, statistics); empty =
     /// the blue and red of old.
     pub rx_color: String,
@@ -166,6 +169,7 @@ impl Default for Config {
             gpu_name: String::new(),
             text_color: String::new(),
             small_text_color: "#F19C2E".into(),
+            stats_text_color: String::new(),
             rx_color: String::new(),
             tx_color: String::new(),
             recent_colors: vec!["#F19C2E".into(), "#2E9AAC".into()],
@@ -331,7 +335,7 @@ impl Config {
             }
         }
         self.font_family = self.font_family.trim().chars().take(64).collect();
-        for c in [&mut self.text_color, &mut self.small_text_color, &mut self.rx_color, &mut self.tx_color] {
+        for c in [&mut self.text_color, &mut self.small_text_color, &mut self.stats_text_color, &mut self.rx_color, &mut self.tx_color] {
             *c = clean_color(c);
         }
         let mut recent: Vec<String> = Vec::new();

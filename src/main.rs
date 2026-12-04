@@ -685,6 +685,8 @@ impl App {
         let (text, dim) = default_text_colors(light);
         // own colour of the small values (not of labels and notes)
         let minor = Color::from_hex(&self.cfg.small_text_color).unwrap_or(dim);
+        // own colour of averages, minimum and maximum, else the plain text colour
+        let stat = Color::from_hex(&self.cfg.stats_text_color).unwrap_or(text);
         let mut modes = [ColorMode::Accent; 7];
         for (i, k) in widgets::MODULES.iter().enumerate() {
             modes[i] = match self.cfg.colors.get(module_key(*k)) {
@@ -697,6 +699,7 @@ impl App {
             text,
             dim,
             minor,
+            stat,
             accent: self.cfg.accent_color(),
             light,
             scale,
@@ -735,6 +738,7 @@ impl App {
         let mut theme = self.theme();
         (theme.text, theme.dim) = default_text_colors(theme.light);
         theme.minor = theme.dim;
+        theme.stat = theme.text;
         theme
     }
 

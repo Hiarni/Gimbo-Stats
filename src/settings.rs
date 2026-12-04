@@ -85,6 +85,8 @@ pub enum ColorTarget {
     Text,
     /// small print and labels
     Small,
+    /// averages, minimum and maximum
+    Stats,
     /// received / sent data
     Rx,
     Tx,
@@ -98,6 +100,7 @@ impl ColorTarget {
             ColorTarget::Module(k) => c.colors.get(k).and_then(|v| crate::widgets::named_color(v)),
             ColorTarget::Text => Color::from_hex(&c.text_color),
             ColorTarget::Small => Color::from_hex(&c.small_text_color),
+            ColorTarget::Stats => Color::from_hex(&c.stats_text_color),
             ColorTarget::Rx => Color::from_hex(&c.rx_color),
             ColorTarget::Tx => Color::from_hex(&c.tx_color),
         }
@@ -113,6 +116,7 @@ impl ColorTarget {
             }
             ColorTarget::Text => c.text_color = hex,
             ColorTarget::Small => c.small_text_color = hex,
+            ColorTarget::Stats => c.stats_text_color = hex,
             ColorTarget::Rx => c.rx_color = hex,
             ColorTarget::Tx => c.tx_color = hex,
         }
@@ -127,6 +131,7 @@ impl ColorTarget {
             }
             ColorTarget::Text => c.text_color.clear(),
             ColorTarget::Small => c.small_text_color.clear(),
+            ColorTarget::Stats => c.stats_text_color.clear(),
             ColorTarget::Rx => c.rx_color.clear(),
             ColorTarget::Tx => c.tx_color.clear(),
         }
@@ -1688,6 +1693,7 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     for (title, desc, target, value, start) in [
         (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
         (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
+        (t("settings.color_stats"), t("settings.color_stats_desc"), ColorTarget::Stats, &cfg.stats_text_color, ui.t.text),
     ] {
         let own = Color::from_hex(value);
         let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));

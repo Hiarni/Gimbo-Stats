@@ -227,6 +227,20 @@ pub fn format_bytes_rate(bps: f64) -> String {
     }
 }
 
+/// A rate in bytes per second as bits, the way line speeds are given: "554 Mbit/s",
+/// "12,5 Mbit/s", "1,05 Gbit/s", "850 kbit/s" (decimal units; separator by language).
+pub fn format_bits_rate(bytes_per_s: f64) -> String {
+    let b = bytes_per_s.max(0.0) * 8.0;
+    if b < 1e6 {
+        format!("{} kbit/s", format_decimal(b / 1e3, 0))
+    } else if b < 1e9 {
+        let m = b / 1e6;
+        format!("{} Mbit/s", format_decimal(m, if m < 100.0 { 1 } else { 0 }))
+    } else {
+        format!("{} Gbit/s", format_decimal(b / 1e9, 2))
+    }
+}
+
 pub fn format_bytes(b: u64) -> String {
     let f = b as f64;
     const K: f64 = 1024.0;

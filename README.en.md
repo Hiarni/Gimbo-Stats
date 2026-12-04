@@ -34,7 +34,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   [Privacy](#privacy-and-security)), traffic since start, today, this month and in total.
 - **Traffic statistics** ("Open statistics" in the network panel): day, week, month, year or all
   time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
-  table, monthly overview, records, split by adapter and CSV export. Optionally Windows Stats warns at
+  table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Windows Stats warns at
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
 - **Sensors panel**: CPU, GPU, motherboard, memory modules and drives in groups, each value with its
   average and peak since start (temperatures, clocks, fans, voltages, power). Memory modules with
@@ -44,8 +44,8 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   window and notifications, plus titles and small text on their own. Own short names such as
   “Ryzen 7” or “RTX 4070” as the title. Own colours with a colour picker (colour field, hue, hex
   code, recently used colours) for the accent colour, every module, the values in the taskbar, the
-  secondary values in the windows (average, peak, temperatures, rates, watts), and received and sent
-  data. Spacing in the taskbar between the items and at the edges with a slider.
+  secondary values in the windows (current values in tables, temperatures, rates, watts, totals),
+  average, minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
 - **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
   over the window) and hide or show every part with a tick, from a whole section to a single row.
 - **Settings window** (right click > Settings…): widgets and their order, colours, theme
