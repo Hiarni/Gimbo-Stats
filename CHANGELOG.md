@@ -12,6 +12,11 @@
 
 </div>
 
+## 1.4.7
+
+- Arbeitsspeicher in denselben Farben: Belegung in der Farbe der Nebenwerte (bei hoher Last weiter in den Warnfarben), Belegt rot, Frei blau
+- Datenstatistik: die großen Mengen in den Kacheln oben sowie Datum und Uhrzeit der höchsten Empfangs- und Senderate in der Farbe der Nebenwerte
+
 ## 1.4.6
 
 - Farben wie in den Diagrammen: Lesen und Schreiben je Laufwerk, die Gesamtsumme im Datenverkehr, der Durchsatz der Schnittstellen sowie VRAM und Grafikspeicher (belegt blau, Budget bzw. gesamt rot); aktuelle Watt überall rot

@@ -47,8 +47,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
   „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
   Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte der Taskleiste,
-  die Nebenwerte in den Fenstern (aktuelle Werte in Tabellen, Temperaturen, Raten, Watt,
-  Gesamtsummen), Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
+  die Nebenwerte in den Fenstern (aktuelle Werte in Tabellen, Auslastung, Temperaturen, Raten,
+  Gesamtsummen, Datum und Uhrzeit der Rekorde), Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
   einzelnen Zeile.

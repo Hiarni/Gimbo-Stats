@@ -12,6 +12,11 @@
 
 </div>
 
+## 1.4.7
+
+- Memory in the same colours: the load in the secondary-values colour (still in the warning colours when it is high), used red, free blue
+- Traffic statistics: the large amounts in the tiles at the top and the date and time of the highest receive and send rates in the secondary-values colour
+
 ## 1.4.6
 
 - Colours as in the charts: read and write per disk, the overall traffic total, the interface throughput, and VRAM and video memory (in use blue, budget or total red); current watts red everywhere

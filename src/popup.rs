@@ -1966,9 +1966,10 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
     let hist: Vec<f32> = m.mem_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     ui.group_begin();
-    ui.row_colored(&t("popup.usage"), &pct(m.mem.pct), ui.t.usage(m.mem.pct, ui.t.text));
-    ui.row(&t("popup.used"), &format_bytes(m.mem.used));
-    ui.row(&t("popup.free"), &format_bytes(m.mem.total.saturating_sub(m.mem.used)));
+    // the load in the small-values colour (warning colours when it is high), used red, free blue
+    ui.row_colored(&t("popup.usage"), &pct(m.mem.pct), ui.t.usage(m.mem.pct, ui.t.minor));
+    ui.row_colored(&t("popup.used"), &format_bytes(m.mem.used), ui.t.up);
+    ui.row_colored(&t("popup.free"), &format_bytes(m.mem.total.saturating_sub(m.mem.used)), ui.t.down);
     ui.row(&t("popup.committed"), &format!("{} / {}", format_bytes(m.mem.commit_used), format_bytes(m.mem.commit_total)));
     if m.mem_processes > 0 {
         // where the physical memory goes: process private sets, kernel pools, the rest of "used"

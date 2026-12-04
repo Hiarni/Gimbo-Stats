@@ -869,7 +869,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let lf = ui.f(11.0, FW_NORMAL);
             let (_, lh) = ui.c.draw_text(label, x + p, ui.y + ui.t.s(10.0), lf, ui.t.dim);
             let bf = ui.f(20.0, FW_SEMIBOLD);
-            let (_, bh) = ui.c.draw_text(&format_bytes(win.amount(*rx, *tx)), x + p, ui.y + ui.t.s(10.0) + lh, bf, ui.t.text);
+            let (_, bh) = ui.c.draw_text(&format_bytes(win.amount(*rx, *tx)), x + p, ui.y + ui.t.s(10.0) + lh, bf, ui.t.minor);
             let sf = ui.f(10.0, FW_NORMAL);
             let sy = ui.y + ui.t.s(10.0) + lh + bh + ui.t.s(1.0);
             if note.is_empty() {
@@ -990,6 +990,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
                 )
             }
         };
+        let when_col = ui.t.minor;
         let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
         let rows = [(t("traffic.record_day"), top_day, ui.t.text), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
         let ch = rh * rows.len() as i32 + ui.t.s(12.0);
@@ -1000,7 +1001,18 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let ty = ry + (rh - th) / 2;
             ui.c.draw_text(&label, x + p, ty, f, ui.t.dim);
             let vw = ui.c.measure_text(&value, f).0;
-            ui.c.draw_text(&value, x + cw - p - vw, ty, f, col);
+            let vx = x + cw - p - vw;
+            // "12,3 MB/s (98 Mbit/s) · 04.12.2026 14:05": date and time after the dot in their own colour
+            match value.rfind(" \u{00B7} ") {
+                Some(i) if col != ui.t.text => {
+                    let head = &value[..i + " \u{00B7} ".len()];
+                    let (hw, _) = ui.c.draw_text(head, vx, ty, f, col);
+                    ui.c.draw_text(&value[head.len()..], vx + hw, ty, f, when_col);
+                }
+                _ => {
+                    ui.c.draw_text(&value, vx, ty, f, col);
+                }
+            }
             ry += rh;
         }
         y + ch
