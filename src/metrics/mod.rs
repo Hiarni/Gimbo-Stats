@@ -426,7 +426,9 @@ impl Metrics {
         d.net_gateway = self.net.iface_gateway.clone();
         d.net_ifaces = self.net.ifaces.clone();
         self.gpu_dev.update();
-        d.vram_used = self.gpu_dev.vram_used;
+        // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
+        // only this program's own, which is next to nothing
+        d.vram_used = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid)).unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;
         d.drives = drives::list();
         disks::set_letters(&mut d.disks);

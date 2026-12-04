@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.4.6
+
+- Colours as in the charts: read and write per disk, the overall traffic total, the interface throughput, and VRAM and video memory (in use blue, budget or total red); current watts red everywhere
+- Interfaces show the current throughput in front of the link speed, such as “12.5 Mbit/s of 1 Gbit/s”
+- Sensors: current temperatures and memory timings in the secondary-values colour, “1T” in the normal colour
+- The battery in the same colours: time to full and time left in the secondary-values colour with the clock time in red, charge and discharge power and the average draw red, energy used in the average/min/max colour, capacity now blue and design capacity red
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/GPU-3B82F6?style=flat-square" alt="GPU"></picture> | Video memory “Used” shows the memory of all programs (like “Dedicated GPU memory” in Task Manager) instead of always 0 KB |
+
+</details>
+
 ## 1.4.5
 
 - Own colour for average, minimum and maximum (Settings > Appearance > Text colours), used by every average, minimum and maximum; by default the normal text colour

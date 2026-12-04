@@ -1030,17 +1030,20 @@ impl Ui<'_> {
         self.end(m);
     }
 
-    /// Row whose value ends in a part of its own colour: "SATA · SSD · 931,5 GB · 37 °C".
-    fn row_lv_tail(&mut self, label: &str, value: &str, tail: &str, label_color: Color, color: Color, tail_color: Color) {
+    /// Row whose value is made of parts in their own colours: "SATA · SSD · 931,5 GB" + " · 37 °C",
+    /// "12 KB/s" + " / " + "3 KB/s".
+    fn row_parts(&mut self, label: &str, parts: &[(&str, Color)], label_color: Color) {
         let m = self.begin(label);
         let f = self.font(11.0, FW_NORMAL);
-        let (tw, h) = self.c.measure_text(tail, f);
-        let (vw, vh) = self.c.measure_text(value, f);
-        let h = h.max(vh).max(self.c.measure_text(label, f).1);
-        let all = vw + tw;
+        let widths: Vec<i32> = parts.iter().map(|(s, _)| self.c.measure_text(s, f).0).collect();
+        let all: i32 = widths.iter().sum();
+        let h = self.c.measure_text(label, f).1;
         self.clipped(label, self.x0 + self.indent, self.y, self.w - self.indent - all - self.t.s(8.0), f, label_color);
-        self.c.draw_text(value, self.right() - all, self.y, f, color);
-        self.c.draw_text(tail, self.right() - tw, self.y, f, tail_color);
+        let mut x = self.right() - all;
+        for ((s, c), w) in parts.iter().zip(widths) {
+            self.c.draw_text(s, x, self.y, f, *c);
+            x += w;
+        }
         self.y += h + self.t.s(3.0);
         self.end(m);
     }
@@ -1071,8 +1074,21 @@ impl Ui<'_> {
     }
 
     fn tag_row_raw(&mut self, label: &str, tag: Option<(&str, Color)>, value: &str, color: Color) {
+        self.tag_row_parts_raw(label, tag, &[(value, color)]);
+    }
+
+    /// Like `tag_row`, the value made of parts in their own colours ("1,4 GB" / "12,0 GB").
+    fn tag_row_parts(&mut self, label: &str, tag: Option<(&str, Color)>, parts: &[(&str, Color)]) {
+        let m = self.begin(label);
+        self.tag_row_parts_raw(label, tag, parts);
+        self.end(m);
+    }
+
+    fn tag_row_parts_raw(&mut self, label: &str, tag: Option<(&str, Color)>, parts: &[(&str, Color)]) {
         let f = self.font(11.0, FW_NORMAL);
-        let (vw, h) = self.c.measure_text(value, f);
+        let widths: Vec<i32> = parts.iter().map(|(s, _)| self.c.measure_text(s, f).0).collect();
+        let vw: i32 = widths.iter().sum();
+        let h = self.c.measure_text("X", f).1;
         let mut right = self.right() - vw - self.t.s(8.0);
         if let Some((tag, tc)) = tag {
             let ft = self.font(9.0, FW_NORMAL);
@@ -1083,7 +1099,11 @@ impl Ui<'_> {
         }
         let lx = self.x0 + self.indent;
         self.clipped(label, lx, self.y, right - lx, f, self.t.dim);
-        self.c.draw_text(value, self.right() - vw, self.y, f, color);
+        let mut x = self.right() - vw;
+        for ((s, c), w) in parts.iter().zip(widths) {
+            self.c.draw_text(s, x, self.y, f, *c);
+            x += w;
+        }
         self.y += h + self.t.s(3.0);
     }
 
@@ -1132,6 +1152,23 @@ impl Ui<'_> {
         self.y += h + self.t.s(3.0);
     }
 
+    /// Flush-left line of parts in their own colours ("101 kbit/s von 1 Gbit/s").
+    fn info_parts(&mut self, parts: &[(String, Color)]) {
+        let m = self.begin("info");
+        let f = self.font(11.0, FW_NORMAL);
+        let h = self.c.measure_text("X", f).1;
+        let mut x = self.x0;
+        for (text, col) in parts {
+            if x >= self.right() {
+                break;
+            }
+            let (w, _) = self.c.draw_text_clipped(text, x, self.y, (self.right() - x).max(1), f, *col);
+            x += w;
+        }
+        self.y += h + self.t.s(3.0);
+        self.end(m);
+    }
+
     /// Make the rows drawn since `from_y` react to a click.
     fn clickable(&mut self, from_y: i32, action: Action) {
         self.hits.push(Hit { x: self.x0, y: from_y, w: self.w, h: self.y - from_y, action });
@@ -1162,7 +1199,18 @@ impl Ui<'_> {
             let (sw, sh) = self.c.measure_text(side, f);
             let max_w = self.w - bw - self.t.s(10.0);
             let x = self.right() - sw.min(max_w);
-            self.clipped(side, x, self.y + bh - sh - self.t.s(4.0), max_w, f, self.t.text);
+            let y = self.y + bh - sh - self.t.s(4.0);
+            // "Noch 2 Std. · bis ca. 16:53": the clock time after the last dot in red
+            match side.rfind(" \u{00B7} ") {
+                Some(i) if sw <= max_w => {
+                    let head = &side[..i + " \u{00B7} ".len()];
+                    let (hw, _) = self.c.draw_text(head, x, y, f, self.t.minor);
+                    self.c.draw_text(&side[head.len()..], x + hw, y, f, self.t.up);
+                }
+                _ => {
+                    self.clipped(side, x, y, max_w, f, self.t.minor);
+                }
+            }
         }
         self.y += bh + self.t.s(2.0);
         let bar_h = self.t.s(6.0);
@@ -1194,12 +1242,18 @@ impl Ui<'_> {
 
     /// label | bar | value
     fn bar_row(&mut self, label: &str, frac: f32, value: &str, color: Color) {
+        let vc = self.t.minor;
+        self.bar_row_vc(label, frac, value, color, vc);
+    }
+
+    /// `bar_row` with the value in its own colour.
+    fn bar_row_vc(&mut self, label: &str, frac: f32, value: &str, color: Color, value_color: Color) {
         let m = self.begin(label);
-        self.bar_row_raw(label, frac, value, color);
+        self.bar_row_raw(label, frac, value, color, value_color);
         self.end(m);
     }
 
-    fn bar_row_raw(&mut self, label: &str, frac: f32, value: &str, color: Color) {
+    fn bar_row_raw(&mut self, label: &str, frac: f32, value: &str, color: Color, value_color: Color) {
         let f = self.font(10.5, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let label_w = self.t.s(110.0);
@@ -1214,7 +1268,7 @@ impl Ui<'_> {
         if fw > 0 {
             self.c.fill_round_rect(bar_x, by, fw.max(bar_h), bar_h, bar_h as f32 / 2.0, color);
         }
-        self.c.draw_text(value, self.right() - vw, self.y, f, self.t.minor);
+        self.c.draw_text(value, self.right() - vw, self.y, f, value_color);
         self.y += h + self.t.s(4.0);
     }
 
@@ -1824,6 +1878,8 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
             // a hot temperature keeps its warning colour
             let col = match r.value {
                 crate::metrics::sensorview::Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
+                // current watts in red everywhere
+                crate::metrics::sensorview::Value::Power(_) => ui.t.up,
                 _ => ui.t.minor,
             };
             let (a, lo, hi) = match m.sensor_stats.get(&r.key) {
@@ -1988,8 +2044,10 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
         ui.group(&t("popup.video_memory"));
         if m.vram_budget > 0 {
             let frac = m.vram_used as f32 / m.vram_budget as f32;
-            ui.bar_row(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent);
-            ui.row(&t("popup.budget"), &format_bytes(m.vram_budget));
+            // in use in the colour of received data, the budget in that of sent data (as VRAM
+            // under Sensors)
+            ui.bar_row_vc(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent, ui.t.down);
+            ui.row_lv(&t("popup.budget"), &format_bytes(m.vram_budget), ui.t.dim, ui.t.up);
         }
         if m.vram_total > 0 {
             ui.row(&t("popup.dedicated"), &format_bytes(m.vram_total));
@@ -2071,13 +2129,13 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     // traffic: since the start, today, this month and everything counted so far
     ui.group(&t("popup.traffic"));
     let tr = &m.traffic;
-    let (text, total) = (ui.t.text, ui.t.minor);
-    let cell = |v: u64, bold: bool| (format_bytes(v), if bold { total } else { text }, bold);
+    let text = ui.t.text;
+    let cell = |v: u64, bold: bool| (format_bytes(v), text, bold);
     let rows = vec![
         TableRow { label: t("popup.since_start"), label_color: None, cells: vec![cell(m.net_total_rx, false), cell(m.net_total_tx, false)] },
         TableRow { label: t("popup.today"), label_color: None, cells: vec![cell(tr.today.0, false), cell(tr.today.1, false)] },
         TableRow { label: t("popup.this_month"), label_color: None, cells: vec![cell(tr.month.0, false), cell(tr.month.1, false)] },
-        TableRow { label: t("popup.total_all"), label_color: Some(text), cells: vec![cell(tr.total.0, true), cell(tr.total.1, true)] },
+        TableRow { label: t("popup.total_all"), label_color: Some(text), cells: vec![(format_bytes(tr.total.0), ui.t.down, true), (format_bytes(tr.total.1), ui.t.up, true)] },
     ];
     ui.table(&[t("popup.received"), t("popup.sent")], &rows);
     let since = tr.since.map(crate::traffic::date_text).unwrap_or_default();
@@ -2112,8 +2170,28 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             }
             if i.speed > 0 {
                 // Wi-Fi: "150 Mbit/s (802.11n, 2.4 GHz)"
-                let speed = if i.wifi.is_empty() { link_speed(i.speed) } else { format!("{} ({})", link_speed(i.speed), i.wifi) };
-                ui.info_row(&[(speed, None)], "", dc);
+                let link = link_speed(i.speed);
+                let wifi = if i.wifi.is_empty() { String::new() } else { format!(" ({})", i.wifi) };
+                if i.up {
+                    // what the adapter carries now (received + sent) in the colour of received
+                    // data, what it can carry in that of sent data
+                    let now = crate::util::format_bits_rate(i.rx_bps + i.tx_bps);
+                    let full = tf("popup.throughput_of", &[("now", &now), ("speed", &link)]);
+                    let (down, up, plain) = (ui.on_off(ui.t.down, i.enabled), ui.on_off(ui.t.up, i.enabled), ui.on_off(ui.t.text, i.enabled));
+                    let parts = match (full.find(&now), full.rfind(&link)) {
+                        (Some(a), Some(b)) if a + now.len() <= b => vec![
+                            (full[..a].to_string(), plain),
+                            (now.clone(), down),
+                            (full[a + now.len()..b].to_string(), plain),
+                            (link.clone(), up),
+                            (format!("{}{wifi}", &full[b + link.len()..]), dc),
+                        ],
+                        _ => vec![(format!("{full}{wifi}"), dc)],
+                    };
+                    ui.info_parts(&parts);
+                } else {
+                    ui.info_row(&[(format!("{link}{wifi}"), None)], "", dc);
+                }
             }
             ui.clickable(start, Action::ToggleNet(i.alias.clone()));
         }
@@ -2182,11 +2260,12 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
                 Some(v) if temp_color(ui.t, v) != ui.t.text => ui.on_off(temp_color(ui.t, v), d.enabled),
                 _ => vc,
             };
-            ui.row_lv_tail(&label, &desc, &temp, lc, ui.on_off(ui.t.text, d.enabled), tc);
+            ui.row_parts(&label, &[(&desc, ui.on_off(ui.t.text, d.enabled)), (&temp, tc)], lc);
             let ft = ui.font(9.5, FW_NORMAL);
             ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w / 2, h: ui.y - start, font: ft, text: d.model.clone() });
-            let rw = format!("{} / {}", format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
-            ui.row_lv(&format!("    {}", t("popup.read_write")), &rw, dc, vc);
+            let (r, w) = (format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
+            let parts = [(r.as_str(), ui.on_off(READ, d.enabled)), (" / ", dc), (w.as_str(), ui.on_off(WRITE, d.enabled))];
+            ui.row_parts(&format!("    {}", t("popup.read_write")), &parts, dc);
             ui.clickable(start, Action::ToggleDisk(d.key.clone()));
         }
     }
@@ -2270,7 +2349,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     ui.group_begin();
     ui.level_row(&pct(b.level), col, &side, b.level);
     if b.on_ac && rate > 0.0 {
-        ui.row_colored(&t("popup.charge_power"), &format!("+{}", watt_now(rate / 1000.0)), GREEN);
+        ui.row_colored(&t("popup.charge_power"), &format!("+{}", watt_now(rate / 1000.0)), ui.t.up);
     }
     if let Some(mv) = packs.iter().find_map(|p| p.voltage_mv) {
         ui.row(&t("popup.voltage"), &format!("{} V", crate::util::format_decimal(mv as f64 / 1000.0, 2)));
@@ -2286,7 +2365,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
         };
         let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
-        let now_c = ui.t.minor;
+        // current watts in red everywhere
+        let now_c = ui.t.up;
         ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, now_c, true), (a, dim, false), (lo, dim, false), (hi, dim, false)] }]);
         let secs = crate::util::app_started().elapsed().as_secs().min(u32::MAX as u64) as u32;
         ui.note(&tf("popup.since_app_start", &[("time", &format_duration(secs))]));
@@ -2294,20 +2374,20 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), String::new()) } else { (t("popup.since_unplug"), crate::util::clock_text(u.clock)) };
             ui.group_r(&head, &right, ui.t.dim);
             let secs = u.since.elapsed().as_secs().min(u32::MAX as u64) as u32;
-            ui.row(&t("popup.runtime"), &format_duration(secs));
+            ui.row_colored(&t("popup.runtime"), &format_duration(secs), ui.t.minor);
             let used_pct = (u.level - b.level).max(0.0);
             let used_mwh = u.mwh.map(|w| w.saturating_sub(det.remaining_mwh)).filter(|w| *w > 0);
             let used = match used_mwh {
                 Some(w) => format!("{} \u{00B7} {} Wh", pct(used_pct), crate::util::format_decimal(w as f64 / 1000.0, 1)),
                 None => pct(used_pct),
             };
-            ui.row(&t("popup.used_energy"), &used);
+            ui.row_colored(&t("popup.used_energy"), &used, ui.t.stat);
             // the average over this time on battery: energy used per hour, else the sampled power
             let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.avg());
             if let Some(w) = avg_w {
-                ui.row(&t("popup.avg_drain"), &watt_now(w));
+                ui.row_colored(&t("popup.avg_drain"), &watt_now(w), ui.t.up);
                 if let Some(s) = battery::full_runtime(full_mwh, w) {
-                    ui.row(&t("popup.full_lasts"), &tf("popup.about", &[("t", &format_duration(s))]));
+                    ui.row_colored(&t("popup.full_lasts"), &tf("popup.about", &[("t", &format_duration(s))]), ui.t.minor);
                 }
             }
         }
@@ -2323,9 +2403,9 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.bar_row(&t("popup.health"), h, &pct(h), gc);
         let (designed, full): (u32, u32) = (packs.iter().map(|p| p.designed_mwh).sum(), packs.iter().map(|p| p.full_mwh).sum());
         let wh = |mwh: u32| format!("{} Wh", crate::util::format_decimal(mwh as f64 / 1000.0, 1));
-        ui.row(&t("popup.capacity_now"), &wh(full));
-        ui.row(&t("popup.capacity_new"), &wh(designed));
-        ui.row(&t("popup.wear"), &pct(1.0 - h));
+        ui.row_colored(&t("popup.capacity_now"), &wh(full), ui.t.down);
+        ui.row_colored(&t("popup.capacity_new"), &wh(designed), ui.t.up);
+        ui.row_colored(&t("popup.wear"), &pct(1.0 - h), ui.t.minor);
         if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
             ui.row(&t("popup.cycles"), &c.to_string());
         }
@@ -2348,7 +2428,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.row(&t("popup.made"), &md);
         }
         if let Some(c) = p.temp_c {
-            ui.row_colored(&t("popup.temperature"), &format!("{c:.0} \u{00B0}C"), temp_color(ui.t, c));
+            let tc = if temp_color(ui.t, c) != ui.t.text { temp_color(ui.t, c) } else { ui.t.minor };
+            ui.row_colored(&t("popup.temperature"), &format!("{c:.0} \u{00B0}C"), tc);
         }
     }
     ui.group_end();
@@ -2453,18 +2534,35 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                 }
                 Style::Normal => {
                     let (value, tag, stats) = sensor_texts(r, &m.sensor_stats);
-                    let col = match r.value {
-                        Value::Temp(v) => temp_color(ui.t, v),
-                        Value::Text(_) if r.key.ends_with("|temp") => ui.t.minor,
-                        _ => ui.t.text,
-                    };
                     // "Timings (aktiv)\t1T": the part after the tab is the small tag
                     let (label, own_tag) = match r.label.split_once('\t') {
                         Some((l, tag)) => (l.to_string(), Some(tag.to_string())),
                         None => (r.label.clone(), None),
                     };
-                    let tc = if own_tag.is_none() && stats { ui.t.stat } else { ui.t.minor.alpha(0.8) };
-                    ui.tag_row(&label, own_tag.as_deref().or(tag.as_deref()).map(|s| (s, tc)), &value, col);
+                    let col = match r.value {
+                        Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
+                        Value::Temp(_) => ui.t.minor,
+                        // current watts in red everywhere
+                        Value::Power(_) => ui.t.up,
+                        Value::Text(_) if r.key.ends_with("|temp") || own_tag.is_some() => ui.t.minor,
+                        _ => ui.t.text,
+                    };
+                    let tc = if own_tag.is_some() {
+                        ui.t.text
+                    } else if stats {
+                        ui.t.stat
+                    } else {
+                        ui.t.minor.alpha(0.8)
+                    };
+                    let tag = own_tag.as_deref().or(tag.as_deref()).map(|s| (s, tc));
+                    match r.value {
+                        // video memory: used in the colour of received data, the total in that of sent
+                        Value::Vram { .. } => match value.split_once(" / ") {
+                            Some((used, total)) => ui.tag_row_parts(&label, tag, &[(used, ui.t.down), (" / ", ui.t.text), (total, ui.t.up)]),
+                            None => ui.tag_row(&label, tag, &value, col),
+                        },
+                        _ => ui.tag_row(&label, tag, &value, col),
+                    }
                 }
             }
         }

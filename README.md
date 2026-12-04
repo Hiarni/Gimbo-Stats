@@ -24,8 +24,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 - **Ein Klick auf ein Widget öffnet ein Detailfenster**, in Gruppen gegliedert und nur so hoch wie
   sein Inhalt: Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
   Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch), Datenträger nach
-  Laufwerksbuchstaben (SSD/HDD, Temperatur), Netzwerkadapter (WLAN, IP, MAC,
-  Verbindungsgeschwindigkeit), Akku.
+  Laufwerksbuchstaben (SSD/HDD, Temperatur), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
+  und Verbindungsgeschwindigkeit), Akku.
 - **Akku**: Ladestand mit Verlauf der letzten 3 Stunden, beim Laden die Zeit bis voll, im
   Akkubetrieb die Restlaufzeit, jeweils mit Uhrzeit. Lade- und Entladeleistung (Aktuell · Ø · Min. ·
   Max.), Spannung, Energiesparmodus, „Seit dem Ausstecken“ (Laufzeit, verbraucht, Ø-Verbrauch, wie

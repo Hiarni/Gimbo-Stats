@@ -12,6 +12,24 @@
 
 </div>
 
+## 1.4.6
+
+- Farben wie in den Diagrammen: Lesen und Schreiben je Laufwerk, die Gesamtsumme im Datenverkehr, der Durchsatz der Schnittstellen sowie VRAM und Grafikspeicher (belegt blau, Budget bzw. gesamt rot); aktuelle Watt überall rot
+- Schnittstellen zeigen den aktuellen Durchsatz vor der Verbindungsgeschwindigkeit, etwa „12,5 Mbit/s von 1 Gbit/s“
+- Sensoren: aktuelle Temperaturen und Speicher-Timings in der Farbe der Nebenwerte, „1T“ in normaler Farbe
+- Akku in denselben Farben: Lade- und Restzeit in der Farbe der Nebenwerte mit der Uhrzeit in Rot, Lade- und Entladeleistung sowie Ø Verbrauch rot, Verbraucht in der Farbe für Ø/Min/Max, Kapazität jetzt blau und neu rot
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/GPU-3B82F6?style=flat-square" alt="GPU"></picture> | Grafikspeicher „Belegt“ zeigt den Speicher aller Programme (wie „Dedizierter GPU-Speicher“ im Task-Manager) statt ständig 0 KB |
+
+</details>
+
 ## 1.4.5
 
 - Eigene Farbe für Durchschnitt, Min. und Max. (Einstellungen > Darstellung > Textfarben), gilt für alle Ø-, Min.- und Max.-Werte; ab Werk die normale Textfarbe

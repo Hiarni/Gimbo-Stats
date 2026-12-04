@@ -24,7 +24,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 - **Click a widget for a detail panel**, grouped and only as tall as its content: history charts,
   top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
   temperature, power), disks by drive letter (SSD/HDD, temperature), network adapters (Wi-Fi
-  network, IP, MAC, link speed), battery.
+  network, IP, MAC, current throughput and link speed), battery.
 - **Battery**: charge level with a chart of the last 3 hours, the time until full while charging and
   the time left on battery, each with the clock time. Charging and discharge power (Now · Avg · Min ·
   Max), voltage, battery saver, "Since unplugged" (running time, used, average draw, how long a full

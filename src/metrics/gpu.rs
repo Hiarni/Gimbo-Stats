@@ -37,15 +37,17 @@ pub struct Gpu {
     pub vram_used: u64,
     pub vram_budget: u64,
     pub adapters: Vec<AdapterInfo>,
+    /// "luid_0x00000000_0x0000C7A3": how the performance counters name this adapter
+    pub luid: String,
 }
 
 impl Gpu {
     pub fn new() -> Self {
-        let mut g = Self { adapter: None, name: String::new(), vram_total: 0, vram_used: 0, vram_budget: 0, adapters: Vec::new() };
+        let mut g = Self { adapter: None, name: String::new(), vram_total: 0, vram_used: 0, vram_budget: 0, adapters: Vec::new(), luid: String::new() };
         unsafe {
             let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return g };
             let mut i = 0;
-            let mut best: Option<(u64, IDXGIAdapter1, String)> = None;
+            let mut best: Option<(u64, IDXGIAdapter1, String, String)> = None;
             while let Ok(a) = factory.EnumAdapters1(i) {
                 i += 1;
                 let Ok(desc) = a.GetDesc1() else { continue };
@@ -68,11 +70,13 @@ impl Gpu {
                     driver,
                 });
                 if best.as_ref().map(|b| desc.DedicatedVideoMemory as u64 > b.0).unwrap_or(true) {
-                    best = Some((desc.DedicatedVideoMemory as u64, a, name));
+                    let luid = format!("luid_0x{:08X}_0x{:08X}", desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart);
+                    best = Some((desc.DedicatedVideoMemory as u64, a, name, luid));
                 }
             }
-            if let Some((mem, a, name)) = best {
+            if let Some((mem, a, name, luid)) = best {
                 g.name = name;
+                g.luid = luid;
                 g.vram_total = mem;
                 g.adapter = a.cast::<IDXGIAdapter3>().ok();
             }

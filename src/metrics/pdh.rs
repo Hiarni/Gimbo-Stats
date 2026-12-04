@@ -24,6 +24,9 @@ pub struct Pdh {
     /// "% Processor Utility", total and per logical processor
     cpu_util_total: Option<isize>,
     cpu_util_all: Option<isize>,
+    /// "GPU Adapter Memory(*)\Dedicated Usage": video memory in use on each adapter, by every
+    /// program (DXGI only reports the asking program's own)
+    gpu_mem: Option<isize>,
     pub disk_read_bps: f64,
     pub disk_write_bps: f64,
     /// None when GPU counters are unavailable (VMs, old drivers).
@@ -53,6 +56,7 @@ impl Pdh {
             let cpu_util_total = add(r"\Processor Information(_Total)\% Processor Utility");
             let cpu_util_all = add(r"\Processor Information(*)\% Processor Utility");
             let gpu = add(r"\GPU Engine(*)\Utilization Percentage");
+            let gpu_mem = add(r"\GPU Adapter Memory(*)\Dedicated Usage");
             if gpu.is_none() {
                 crate::log!("GPU Engine counters unavailable; gpu widget will show --");
             }
@@ -62,8 +66,20 @@ impl Pdh {
                 return None;
             }
             let _ = PdhCollectQueryData(query);
-            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None })
+            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None })
         }
+    }
+
+    /// Dedicated video memory in use on the adapter `luid` ("luid_0x…_0x…"), bytes; None when
+    /// the counter is missing or names no such adapter.
+    pub fn gpu_dedicated(&self, luid: &str) -> Option<u64> {
+        if luid.is_empty() {
+            return None;
+        }
+        let items = Self::items(self.gpu_mem?)?;
+        let luid = luid.to_ascii_lowercase();
+        let mine: Vec<f64> = items.into_iter().filter(|(n, _)| n.to_ascii_lowercase().starts_with(&luid)).map(|(_, v)| v).collect();
+        (!mine.is_empty()).then(|| mine.iter().sum::<f64>().max(0.0) as u64)
     }
 
     pub fn gpu_available(&self) -> bool {
