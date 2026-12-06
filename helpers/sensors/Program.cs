@@ -68,6 +68,8 @@ static class Program
         if (args.Length > 0 && args[0] == "--lhm-check") return LhmUpdate.Check();
         if (args.Length > 0 && args[0] == "--lhm-update") return LhmUpdate.Install(args.Length > 1 ? args[1] : null);
         if (args.Length > 0 && args[0] == "--mem-timings") return MemTimings.Print();
+        if (args.Length > 0 && args[0] == "--app-check") return AppUpdate.Check();
+        if (args.Length > 3 && args[0] == "--app-download") return AppUpdate.Download(args[1], args[2], args[3]);
         return RunSensors(args);
     }
 

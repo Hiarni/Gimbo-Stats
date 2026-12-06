@@ -116,8 +116,9 @@ pub struct TrafficWin {
     view: View,
     scroll: i32,
     content_h: i32,
-    /// just opened: the next paint fits the window height to the page
-    fit: bool,
+    /// the height follows the page
+    pub fit: crate::util::AutoHeight,
+    bar: crate::scrollbar::ScrollBar,
     /// text size the window was laid out for (its width follows it)
     zoom: f32,
     hits: Vec<Hit>,
@@ -215,7 +216,8 @@ impl TrafficWin {
             view: View::Bars,
             scroll: 0,
             content_h: 0,
-            fit: false,
+            fit: Default::default(),
+            bar: Default::default(),
             zoom: 1.0,
             hits: Vec::new(),
             mouse: None,
@@ -245,12 +247,13 @@ impl TrafficWin {
                 let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                // where the user left it last time, else centred at the height of its page
+                // where the user left it last time, else centred; either way as tall as its page
                 let s96 = (s * 96.0 / zoom) as i32;
-                self.fit = !crate::util::place_saved(self.hwnd, &cfg.traffic_window, 760 * s96 / 96, 480 * s96 / 96);
-                if self.fit {
+                let placed = crate::util::place_saved(self.hwnd, &cfg.traffic_window, 760 * s96 / 96, 480 * s96 / 96);
+                if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
+                self.fit.opened(!placed);
                 self.zoom = zoom;
                 self.scroll = 0;
                 // still hidden: lay the page out and fit the height before it shows
@@ -277,24 +280,7 @@ impl TrafficWin {
             let _ = SetWindowPos(self.hwnd, None, x, win.top, w, win.bottom - win.top, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         self.zoom = zoom;
-        self.fit = true;
-    }
-
-    /// Set the client height to `want` (pixels), within the work area, centred vertically again.
-    fn fit_height(&self, want: i32, client_h: i32) {
-        unsafe {
-            let mut win = RECT::default();
-            let _ = GetWindowRect(self.hwnd, &mut win);
-            let mut work = RECT::default();
-            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-            let frame = (win.bottom - win.top) - client_h;
-            let h = (want + frame).min(work.bottom - work.top);
-            if h == win.bottom - win.top {
-                return;
-            }
-            let y = work.top + (work.bottom - work.top - h) / 2;
-            let _ = SetWindowPos(self.hwnd, None, win.left, y, win.right - win.left, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        }
+        self.fit.refit();
     }
 
     pub fn hide(&mut self) {
@@ -343,6 +329,9 @@ impl TrafficWin {
     /// Mouse moved: always redrawn (the chart follows the pointer).
     pub fn mouse_move(&mut self, x: i32, y: i32) {
         self.mouse = Some((x, y));
+        if let Some(s) = self.bar.drag_to(y) {
+            self.scroll = s;
+        }
         if let Some((a, _)) = self.drag {
             if let Some(b) = self.slot_at(x, y, true) {
                 self.drag = Some((a, b));
@@ -361,6 +350,15 @@ impl TrafficWin {
     /// Button down: starts a drag over a chart of days (true: the window takes the mouse), else
     /// the effect of the control under the pointer.
     pub fn press(&mut self, x: i32, y: i32) -> (bool, Option<Effect>) {
+        let mut rc = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut rc);
+        }
+        let page = ((rc.bottom - rc.top) as f32 * 0.85) as i32;
+        if self.bar.press(x, y, &mut self.scroll, page) {
+            self.invalidate();
+            return (self.bar.dragging(), None);
+        }
         if let Some(i) = self.hit_index(x, y) {
             let hit = self.hits.swap_remove(i);
             return (false, self.local(hit.effect));
@@ -376,6 +374,9 @@ impl TrafficWin {
 
     /// Button up after a drag: the days dragged over become the range.
     pub fn release(&mut self) {
+        if self.bar.release() {
+            self.invalidate();
+        }
         let Some((a, b)) = self.drag.take() else { return };
         if a != b {
             if let Some(g) = &self.chart {
@@ -396,6 +397,7 @@ impl TrafficWin {
                 self.tab = tab;
                 self.offset = 0;
                 self.custom = None;
+                self.fit.page_changed();
             }
             Effect::Nav(d) => {
                 if self.custom.is_some() {
@@ -519,9 +521,9 @@ impl TrafficWin {
         self.hits.clear();
         let pal = Palette::new(th.light);
         canvas.fill_rect(0, 0, w, h, pal.bg);
-        let max_scroll = (self.content_h - h + th.s(24.0)).max(0);
-        self.scroll = self.scroll.min(max_scroll);
         let pad = th.s(24.0);
+        let max_scroll = (self.content_h + pad - h).max(0);
+        self.scroll = self.scroll.min(max_scroll);
         let mut chart = None;
         let mut hits = Vec::new();
         let end = traffic::with(|st| {
@@ -529,14 +531,13 @@ impl TrafficWin {
             draw(&mut ui, self, st, cfg, &mut chart);
             ui.y + self.scroll
         });
+        self.bar.draw(&mut canvas, th.scale, th.text, w, 0, h, end + pad, self.scroll, self.mouse);
         self.hits = hits;
         self.chart = chart;
         self.content_h = end;
-        if std::mem::take(&mut self.fit) {
-            // as tall as the page (plus the bottom margin), no taller than the work area; the
-            // resize paints again
-            self.fit_height(end + pad, h);
-        }
+        // as tall as the page (plus the bottom margin), no taller than the work area; the resize
+        // paints again
+        self.fit.apply(self.hwnd, end + pad, h);
         if present {
             if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
                 let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
@@ -873,8 +874,8 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let lf = ui.f(11.0, FW_NORMAL);
             let (_, lh) = ui.c.draw_text(label, x + p, ui.y + ui.t.s(10.0), lf, ui.t.dim);
             let bf = ui.f(20.0, FW_SEMIBOLD);
-            // only the overall total in the small-values colour, the others in the text colour
-            let amount_c = if i == 3 { ui.t.minor } else { ui.t.text };
+            // amounts in the window-values colour, the average per day in that of averages
+            let amount_c = if i == 2 { ui.t.stat } else { ui.t.minor };
             let (_, bh) = ui.c.draw_text(&format_bytes(win.amount(*rx, *tx)), x + p, ui.y + ui.t.s(10.0) + lh, bf, amount_c);
             let sf = ui.f(10.0, FW_NORMAL);
             let sy = ui.y + ui.t.s(10.0) + lh + bh + ui.t.s(1.0);
@@ -998,7 +999,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         };
         let when_col = ui.t.dim;
         let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
-        let rows = [(t("traffic.record_day"), top_day, ui.t.text), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
+        let rows = [(t("traffic.record_day"), top_day, ui.t.minor), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
         let ch = rh * rows.len() as i32 + ui.t.s(12.0);
         ui.card(x, y, cw, ch);
         let mut ry = y + ui.t.s(6.0);
@@ -1010,6 +1011,12 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let vx = x + cw - p - vw;
             // "12,3 MB/s (98 Mbit/s) · 04.12.2026 14:05": date and time after the dot in their own colour
             match value.rfind(" \u{00B7} ") {
+                // the strongest day: "05.11.2026 · 29,5 GB", the date in the dim colour
+                Some(i) if label == t("traffic.record_day") => {
+                    let head = &value[..i + " \u{00B7} ".len()];
+                    let (hw, _) = ui.c.draw_text(head, vx, ty, f, when_col);
+                    ui.c.draw_text(&value[head.len()..], vx + hw, ty, f, col);
+                }
                 Some(i) if col != ui.t.text => {
                     let head = &value[..i + " \u{00B7} ".len()];
                     let (hw, _) = ui.c.draw_text(head, vx, ty, f, col);
@@ -1058,7 +1065,8 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             }
             let s = format_bytes(win.amount(*rx, *tx));
             let sw = ui.c.measure_text(&s, f).0;
-            ui.c.draw_text(&s, x + cw - p - sw, ty, f, ui.t.text);
+            let vc = if col == ui.t.text { ui.t.minor } else { ui.t.dim };
+            ui.c.draw_text(&s, x + cw - p - sw, ty, f, vc);
             ry += rh;
         }
         y += ch + ui.t.s(16.0);

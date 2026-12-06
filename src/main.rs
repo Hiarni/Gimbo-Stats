@@ -28,7 +28,9 @@ mod taskbar;
 mod taskbar_uia;
 mod toast;
 mod traffic;
+mod update;
 mod drivewin;
+mod scrollbar;
 mod trafficwin;
 mod extip;
 mod util;
@@ -160,6 +162,10 @@ struct App {
     /// the detail panel a click on an alert card opens (CPU, memory); Task Manager when that
     /// widget is not on the strip
     toast_panel: Option<Kind>,
+    /// a click on the card opens the general settings (an update is available)
+    toast_settings: bool,
+    /// the version this one replaced, for a card after the first start
+    updated_from: Option<String>,
     /// what the collector was last told about sampling processes for an alert
     watching_processes: bool,
     /// the Windows privacy page a click on a microphone / camera card opens
@@ -273,6 +279,8 @@ fn main() {
         return;
     }
     util::rotate_log();
+    // what an update left behind: the old program files, the unpacked download
+    update::cleanup();
     // a crash leaves its reason in the log (release builds abort right after this hook)
     std::panic::set_hook(Box::new(|info| {
         log!("PANIC: {info}");
@@ -336,6 +344,7 @@ fn main() {
         CreateWindowExW(WS_EX_TOOLWINDOW, pcwstr(&cls), pcwstr(&title), WS_OVERLAPPED, 0, 0, 0, 0, None, None, hinstance, None).expect("hidden window")
     };
     metrics::net::watch(hidden);
+    update::set_main(hidden);
 
     let wm_taskbar_created = unsafe {
         let s = wide("TaskbarCreated");
@@ -360,6 +369,12 @@ fn main() {
         m
     };
 
+    // the first start of a new version: say so once (not on a fresh install)
+    let updated_from = (cfg.seen_version != util::VERSION).then(|| std::mem::replace(&mut cfg.seen_version, util::VERSION.to_string()));
+    if updated_from.is_some() {
+        cfg.save();
+    }
+    let updated_from = updated_from.filter(|v| !v.is_empty() && !first_run);
     let (collector, first) = Collector::start(hidden, collector::Settings::from_config(&cfg));
     let metrics = first.unwrap_or_default();
     if first_run {
@@ -416,6 +431,8 @@ fn main() {
             alerts: alerts::Alerts::default(),
             toast,
             toast_panel: None,
+            toast_settings: false,
+            updated_from,
             watching_processes: false,
             toast_uri: None,
             settings,
@@ -991,8 +1008,57 @@ impl App {
         self.metrics.net_jitter = jit;
     }
 
+    /// Updates: the card after an update, the daily check, installing what it found when no
+    /// window is open (or saying so when installing is left to the user).
+    fn tick_update(&mut self) {
+        if self.ticks == 3 {
+            if let Some(old) = self.updated_from.take() {
+                self.toast_panel = None;
+                self.toast_uri = None;
+                self.toast_settings = false;
+                let theme = self.toast_theme();
+                let light = self.is_light();
+                let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
+                self.toast.show(&theme, light, &t("update.done_title"), &body);
+            }
+        }
+        if self.cfg.update_check && self.ticks > 120 {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            if now.saturating_sub(self.cfg.update_last_check) >= 24 * 3600 && !update::busy() {
+                self.cfg.update_last_check = now;
+                self.cfg.save();
+                update::check(true);
+            }
+        }
+        if update::FOUND_AUTO.load(std::sync::atomic::Ordering::SeqCst) {
+            let update::State::Available(rel) = update::state() else {
+                update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
+                return;
+            };
+            if self.cfg.update_auto {
+                // not while something is being looked at
+                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.visible && !self.drives.visible && !self.fullscreen_hidden;
+                if quiet {
+                    update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
+                    log!("update: installing {} automatically", rel.version);
+                    update::install();
+                }
+            } else {
+                update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.toast_panel = None;
+                self.toast_uri = None;
+                self.toast_settings = true;
+                let theme = self.toast_theme();
+                let light = self.is_light();
+                let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
+                self.toast.show(&theme, light, &t("update.available_title"), &body);
+            }
+        }
+    }
+
     fn tick(&mut self) {
         self.ticks += 1;
+        self.tick_update();
         if !self.ensure_bar() {
             return;
         }
@@ -1306,7 +1372,8 @@ impl App {
     fn open_settings(&mut self) {
         self.popup.hide("settings");
         let light = self.is_light();
-        self.settings.show(light, &self.cfg.settings_window);
+        let th = self.settings_theme();
+        self.settings.show(light, &self.cfg.settings_window, &th, &self.cfg, &self.metrics, admin::autostart_enabled());
     }
 
     /// A click in the settings window: change the config (save, apply everywhere) or act.
@@ -1325,6 +1392,8 @@ impl App {
             Effect::LanguageMenu => {}
             // on a thread of their own; the settings window repaints as they go
             Effect::LhmCheck => lhm::check(),
+            Effect::UpdateCheck => update::check(false),
+            Effect::UpdateInstall => update::install(),
             Effect::LhmInstall => lhm::install(),
             // handled by the settings window itself
             Effect::Focus(_) | Effect::OpenPicker(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) => {}
@@ -1727,6 +1796,13 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             with_app(|app| app.open_settings());
             LRESULT(0)
         }
+        update::WM_APP_UPDATE_RESTART => {
+            // the new version is in place: it starts once this one has ended
+            if update::start_new_version() {
+                PostQuitMessage(0);
+            }
+            LRESULT(0)
+        }
         taskbar_uia::WM_APP_TASKBAR_ITEMS => {
             with_app(|app| {
                 if !app.fullscreen_hidden {
@@ -1907,6 +1983,10 @@ unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                 if let Some(kind) = app.toast_panel.take() {
                     app.open_panel(kind);
                     None
+                } else if std::mem::take(&mut app.toast_settings) {
+                    app.settings.page = 0;
+                    app.open_settings();
+                    None
                 } else {
                     app.toast_uri.take()
                 }
@@ -1938,9 +2018,41 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let x = (lparam.0 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            with_app(|app| {
+            let bar = with_app(|app| {
+                if app.popup.press_bar(x, y) {
+                    app.render_popup(false);
+                    return Some(app.popup.bar_dragging());
+                }
                 if let Some(action) = app.popup.click(x, y) {
                     app.popup_action(action);
+                }
+                None
+            })
+            .flatten();
+            if bar == Some(true) {
+                SetCapture(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if with_app(|app| app.popup.bar_dragging()).unwrap_or(false) {
+                let _ = ReleaseCapture();
+            }
+            LRESULT(0)
+        }
+        WM_CAPTURECHANGED => {
+            with_app(|app| {
+                if app.popup.release_bar() && app.popup.visible {
+                    app.render_popup(false);
+                }
+            });
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            with_app(|app| {
+                if app.popup.visible && app.popup.wheel(delta) {
+                    app.render_popup(false);
                 }
             });
             LRESULT(0)
@@ -2075,6 +2187,10 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         WM_SIZE => {
             with_app(|app| app.settings.invalidate());
             LRESULT(0)
+        }
+        WM_SIZING => {
+            with_app(|app| app.settings.fit.user_sized());
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
             let (x, y) = xy();
@@ -2245,6 +2361,10 @@ unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             with_app(|app| app.drives.invalidate());
             LRESULT(0)
         }
+        WM_SIZING => {
+            with_app(|app| app.drives.fit.user_sized());
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_MOUSEMOVE => {
             let (x, y) = xy();
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
@@ -2258,7 +2378,18 @@ unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let (x, y) = xy();
-            with_app(|app| app.drives.press(x, y));
+            if with_app(|app| app.drives.press(x, y)).unwrap_or(false) {
+                SetCapture(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let _ = ReleaseCapture();
+            with_app(|app| app.drives.release());
+            LRESULT(0)
+        }
+        WM_CAPTURECHANGED => {
+            with_app(|app| app.drives.release());
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
@@ -2324,6 +2455,10 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
         WM_SIZE => {
             with_app(|app| app.traffic.invalidate());
             LRESULT(0)
+        }
+        WM_SIZING => {
+            with_app(|app| app.traffic.fit.user_sized());
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
             let (x, y) = xy();

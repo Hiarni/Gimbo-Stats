@@ -12,6 +12,30 @@
 
 </div>
 
+## 2.1.0
+
+- Updates: Einstellungen > Allgemein zeigt die Version, sucht auf GitHub nach einer neuen und installiert sie per Klick (gegen die SHA-256-Prüfsumme geprüft, danach Neustart); ab Werk einmal am Tag automatisch, sobald kein Fenster offen ist (abschaltbar)
+- Einstellungen, Statistik und Laufwerke öffnen so hoch wie ihr Inhalt; reicht der Bildschirm nicht, erscheint eine schmale Bildlaufleiste, auch in den Detailfenstern
+- Eigene Textfarben greifen jetzt einheitlich: „Werte in den Fenstern“ für alle Messwerte, Ø/Min/Max für alle Durchschnitte und Extremwerte, Empfangen/Gesendet überall im Netzwerk
+- Neuer Abschnitt „Über“ unter Einstellungen > Allgemein mit Lizenz, Drittanbieter-Hinweisen und Projektseite; unten in der Navigation der Einstellungen ein Link zu GitHub, ein Klick auf die Version öffnet ihre Neuerungen
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-7.svg" alt="7 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ein Detailfenster, das höher als der Platz über der Taskleiste ist (große Schrift, viele Laufwerke), wird nicht mehr unten abgeschnitten, sondern lässt sich scrollen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | System, Benutzer, Leerlauf, Zugesichert, Dateicache, Prozesswerte, Adressen, Lüfter, Latenz und Takte unter Sensoren nehmen die Farbe „Werte in den Fenstern“ an wie die übrigen Messwerte |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Datenverkehr und Raten der Schnittstellen im Netzwerk-Fenster in den Farben für Empfangen und Gesendet; Grafikspeicher-Budget als feste Größe neutral |
+| <picture><img src="https://img.shields.io/badge/Datenstatistik-8B5CF6?style=flat-square" alt="Datenstatistik"></picture> | Heute, Diesen Monat und Gesamt in derselben Farbe, Ø pro Tag in der Farbe der Durchschnitte; Stärkster Tag und Verteilung nach Adapter ebenfalls eingefärbt |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-14B8A6?style=flat-square" alt="Laufwerke"></picture> | Partitionen: nur der freie Platz in der Wertfarbe statt der ganzen Zeile; SMART-Tabelle mit „Schlechtester“ in der Farbe für Min./Max. und der Grenze in Grau |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Der Farbwähler beginnt bei der Farbe, die „Automatisch“ zeigt (bei den Werten und bei Ø/Min/Max waren sie vertauscht) |
+| <picture><img src="https://img.shields.io/badge/Fenster-0EA5E9?style=flat-square" alt="Fenster"></picture> | Statistik, Laufwerke und Einstellungen öffnen an der gespeicherten Stelle, aber so hoch wie ihre Seite, und bleiben auf dem Bildschirm, auf dem sie liegen |
+
+</details>
+
 ## 2.0.0
 
 - Datenträger neu geordnet: eine Karte je Laufwerk mit seinen Laufwerksbuchstaben, Temperatur, Lesen/Schreiben und SMART-Zustand

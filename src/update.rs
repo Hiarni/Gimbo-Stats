@@ -1,0 +1,265 @@
+//! Update of Windows Stats from its GitHub releases: looked for by a click in the settings or,
+//! with "Check for updates automatically", once a day. The sensor helper does the network part
+//! (`--app-check`, `--app-download`: download, SHA-256 against the digest GitHub publishes,
+//! unpack into `update\` next to the program); this module stops the running helper, moves the
+//! new files over the old ones (the running program is renamed to `*.old` first, which Windows
+//! allows), starts the new version and ends this one. The next start removes the leftovers.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::Mutex;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Stopping,
+    Download,
+    Verify,
+    Install,
+    Restart,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    Idle,
+    Checking,
+    /// this is the newest version
+    Current,
+    Available(Release),
+    Busy(Step),
+    /// error code of the helper: net, hash, access, other
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Release {
+    pub version: String,
+    url: String,
+    sha256: String,
+    /// the release on GitHub (what is new)
+    pub page: String,
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Idle);
+/// the settings window, repainted when the state changes
+static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// the app's hidden window: told to restart once the files are in place
+static MAIN: AtomicIsize = AtomicIsize::new(0);
+/// an automatic check found a version: the app installs it (or says so) when it suits
+pub static FOUND_AUTO: AtomicBool = AtomicBool::new(false);
+
+/// The project on GitHub.
+pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Windows-Stats";
+
+/// Posted to the hidden window when the new version is in place.
+pub const WM_APP_UPDATE_RESTART: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 9;
+
+pub fn state() -> State {
+    STATE.lock().map(|s| s.clone()).unwrap_or(State::Idle)
+}
+
+pub fn busy() -> bool {
+    matches!(state(), State::Checking | State::Busy(_))
+}
+
+pub fn set_window(hwnd: HWND) {
+    WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
+}
+
+pub fn set_main(hwnd: HWND) {
+    MAIN.store(hwnd.0 as isize, Ordering::Relaxed);
+}
+
+fn set(s: State) {
+    if let Ok(mut g) = STATE.lock() {
+        *g = s;
+    }
+    let h = WINDOW.load(Ordering::Relaxed);
+    if h != 0 {
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::InvalidateRect(HWND(h as _), None, false);
+        }
+    }
+}
+
+/// The folder of the running program.
+fn install_dir() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
+}
+
+/// Ask GitHub for the newest release; `auto`: from the daily check (the app decides what next).
+pub fn check(auto: bool) {
+    if busy() || crate::sensorhost::helper_path().is_none() {
+        return;
+    }
+    set(State::Checking);
+    spawn(move || {
+        let mut found = None;
+        let mut error = None;
+        crate::lhm::run_helper(&["--app-check"], |parts| match parts {
+            ["L", version, url, sha, page, ..] => {
+                found = Some(Release { version: version.to_string(), url: url.to_string(), sha256: sha.to_string(), page: page.to_string() });
+            }
+            ["ERR", code, rest @ ..] => {
+                crate::log!("update check failed: {code} {}", rest.join(" "));
+                error = Some(code.to_string());
+            }
+            _ => {}
+        });
+        match (error, found) {
+            (Some(code), _) => set(State::Failed(code)),
+            (None, Some(r)) if crate::lhm::newer(&r.version, crate::util::VERSION) => {
+                crate::log!("update: version {} available", r.version);
+                set(State::Available(r));
+                if auto {
+                    FOUND_AUTO.store(true, Ordering::SeqCst);
+                }
+            }
+            (None, Some(_)) => set(State::Current),
+            (None, None) => set(State::Failed("other".into())),
+        }
+    });
+}
+
+/// Download, check and install the version the last check found, then restart.
+pub fn install() {
+    let State::Available(rel) = state() else { return };
+    let Some(dir) = install_dir() else { return };
+    set(State::Busy(Step::Stopping));
+    spawn(move || {
+        // the sensor helper keeps its files open: stopped for the swap (the new version starts
+        // its own)
+        crate::sensorhost::PAUSED.store(true, Ordering::SeqCst);
+        let t0 = std::time::Instant::now();
+        while crate::sensorhost::RUNNING.load(Ordering::SeqCst) && t0.elapsed() < std::time::Duration::from_secs(30) {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let staging = dir.join("update");
+        let mut result: Result<(), String> = Err("other".into());
+        crate::lhm::run_helper(&["--app-download", &rel.url, &rel.sha256, &staging.to_string_lossy()], |parts| match parts {
+            ["P", "download", ..] => set(State::Busy(Step::Download)),
+            ["P", ..] => set(State::Busy(Step::Verify)),
+            ["OK", ..] => result = Ok(()),
+            ["ERR", code, rest @ ..] => {
+                crate::log!("update download failed: {code} {}", rest.join(" "));
+                result = Err(code.to_string());
+            }
+            _ => {}
+        });
+        if result.is_ok() {
+            set(State::Busy(Step::Install));
+            result = swap(&staging, &dir).map_err(|e| {
+                crate::log!("update: installing failed: {e}");
+                if e.kind() == std::io::ErrorKind::PermissionDenied { "access".to_string() } else { "other".to_string() }
+            });
+        }
+        match result {
+            Ok(()) => {
+                crate::log!("update: version {} installed, restarting", rel.version);
+                set(State::Busy(Step::Restart));
+                let h = MAIN.load(Ordering::Relaxed);
+                unsafe {
+                    let _ = PostMessageW(HWND(h as _), WM_APP_UPDATE_RESTART, WPARAM(0), LPARAM(0));
+                }
+            }
+            Err(code) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                crate::sensorhost::PAUSED.store(false, Ordering::SeqCst);
+                set(State::Failed(code));
+            }
+        }
+    });
+}
+
+/// Move every file of `from` to the same place under `to`; a file in use (the running program)
+/// is renamed to `<name>.old` first.
+fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            std::fs::create_dir_all(&dst)?;
+            swap(&src, &dst)?;
+            continue;
+        }
+        if dst.exists() && std::fs::remove_file(&dst).is_err() {
+            let old = old_name(&dst);
+            let _ = std::fs::remove_file(&old);
+            std::fs::rename(&dst, &old)?;
+        }
+        std::fs::rename(&src, &dst)?;
+    }
+    Ok(())
+}
+
+fn old_name(p: &Path) -> PathBuf {
+    let mut s = p.as_os_str().to_owned();
+    s.push(".old");
+    PathBuf::from(s)
+}
+
+/// Start the new version (it waits until this one has ended) and say so; the caller quits.
+pub fn start_new_version() -> bool {
+    use std::os::windows::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg("--wait-pid").arg(std::process::id().to_string());
+    if let Some(home) = std::env::var_os("WINDOWS_STATS_HOME") {
+        cmd.arg("--home").arg(home);
+    }
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    match cmd.creation_flags(DETACHED_PROCESS).spawn() {
+        Ok(_) => true,
+        Err(e) => {
+            crate::log!("update: new version not started: {e}");
+            false
+        }
+    }
+}
+
+/// Leftovers of an update: the old program files and the unpacked download.
+pub fn cleanup() {
+    let Some(dir) = install_dir() else { return };
+    let _ = std::fs::remove_dir_all(dir.join("update"));
+    fn walk(d: &Path) {
+        let Ok(entries) = std::fs::read_dir(d) else { return };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p);
+            } else if p.extension().is_some_and(|x| x == "old") {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+    walk(&dir);
+}
+
+fn spawn(f: impl FnOnce() + Send + 'static) {
+    if std::thread::Builder::new().name("update".into()).spawn(f).is_err() {
+        set(State::Failed("other".into()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_in_use_are_moved_aside() {
+        let base = std::env::temp_dir().join(format!("ws-update-test-{}", std::process::id()));
+        let (from, to) = (base.join("new"), base.join("app"));
+        std::fs::create_dir_all(from.join("sensors")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.txt"), "new").unwrap();
+        std::fs::write(from.join("sensors").join("b.dll"), "new").unwrap();
+        std::fs::write(to.join("a.txt"), "old").unwrap();
+        swap(&from, &to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("a.txt")).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(to.join("sensors").join("b.dll")).unwrap(), "new");
+        assert_eq!(old_name(&to.join("a.txt")), to.join("a.txt.old"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

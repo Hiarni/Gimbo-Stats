@@ -22,7 +22,7 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   RAM, Datenträger, Netzwerk, Akku und Temperatur, dazu Ringanzeigen für CPU, RAM und GPU. Lässt
   Windows das Einbetten nicht zu, schwebt die Leiste an derselben Stelle über der Taskleiste.
 - **Ein Klick auf ein Widget öffnet ein Detailfenster**, in Gruppen gegliedert und nur so hoch wie
-  sein Inhalt: Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
+  sein Inhalt (reicht der Bildschirm nicht, lässt es sich scrollen): Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
   Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch, Takte), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
   und Verbindungsgeschwindigkeit), Akku.
 - **Akku**: Ladestand mit Verlauf der letzten 3 Stunden, beim Laden die Zeit bis voll, im
@@ -56,8 +56,8 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
   „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
   Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte der Taskleiste,
-  die Werte in den Fenstern (aktuelle Werte in Tabellen, Auslastung, Temperaturen, Raten,
-  Gesamtsummen, Datum und Uhrzeit der Rekorde), Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
+  alle Messwerte in den Fenstern (feste Angaben wie Modell oder Größe bleiben neutral),
+  Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
   einzelnen Zeile.
@@ -72,6 +72,12 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   der Akku beim Laden einen Stand erreicht (z. B. 80 %, um ihn zu schonen).
   Während ein Vollbildspiel oder eine Präsentation läuft oder „Nicht stören“ an ist, warten die
   Benachrichtigungen.
+- **Updates**: Einstellungen > Allgemein zeigt die Version; ein Klick sucht auf GitHub nach einer
+  neuen, ein zweiter lädt sie, prüft sie gegen die SHA-256-Prüfsumme von GitHub, ersetzt die Dateien
+  und startet neu. Ab Werk sucht Windows Stats einmal am Tag selbst und installiert ein Update, sobald
+  kein Fenster offen ist (beides abschaltbar).
+- **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke öffnen so hoch wie ihre Seite; ist
+  der Bildschirm zu klein, erscheint eine schmale Bildlaufleiste wie in Windows 11.
 - **LibreHardwareMonitor-Update auf Knopfdruck**: Einstellungen > Sensoren zeigt die Version der
   Sensor-Bibliothek; ein Klick sucht nach einer neueren, ein zweiter installiert sie (Details unter
   [Sensoren](#sensoren)).
@@ -220,9 +226,10 @@ Administratorrechten laufendes Windows Stats).
 
 ## Datenschutz und Sicherheit
 
-- **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Nur ein Klick
-  auf **Nach Updates suchen** (Einstellungen > Sensoren) fragt nuget.org nach einer neueren
-  LibreHardwareMonitor-Version.
+- **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Einmal am Tag
+  fragt Windows Stats GitHub nach der neuesten Version (abschaltbar unter Einstellungen > Allgemein >
+  Updates); mitgeschickt wird nur, was jede Webanfrage enthält. **Nach Updates suchen** unter
+  Einstellungen > Sensoren fragt nuget.org nach einer neueren LibreHardwareMonitor-Version.
 - **Die externe IP ist ab Werk an** (abschaltbar unter Einstellungen > Datenschutz; ausgeschaltet
   schaltet sie erst ein Klick auf **Abrufen** im Netzwerk-Fenster wieder ein). Windows Stats fragt, nur solange das
   Netzwerk-Fenster offen ist und etwa alle 5 Minuten sowie nach einem Netzwechsel, `https://1.1.1.1/cdn-cgi/trace` von
@@ -250,12 +257,22 @@ Administratorrechten laufendes Windows Stats).
 
 ## Leistung
 
-Gemessen auf einem Intel Core 7 240H (16 logische Kerne) mit der Version, auf der dieser Fork
-aufbaut: etwa **0,05 % der gesamten CPU** (0,8 % eines Kerns) und etwa **16 MB** privater Speicher;
-die CPU-Last weicht höchstens 2 Punkte vom Task-Manager ab (`scripts\compare-taskmgr.ps1`, Details in
-[REPORT.md](REPORT.md), Englisch). Animationen zeichnen die Leiste nach jedem Messwert ein paar Mal
-neu; sie lassen sich unter Einstellungen > Darstellung abschalten und bleiben aus, solange Windows
-Animationseffekte abgeschaltet hat.
+Gemessen mit Version 2.0.0 auf einem AMD Ryzen 7 5700X (16 logische Kerne) mit RTX 4070 SUPER unter
+Windows 11, mit Administratorrechten, zehn Widgets (Temperatur, CPU, GPU, RAM, Datenträger,
+Netzwerk), Aktualisierung jede Sekunde, alle Fenster zu, über je zwei Minuten:
+
+| Prozess | CPU | Privater Speicher |
+|---|---|---|
+| `WindowsStats.exe` | 0,6–0,8 % eines Kerns, etwa **0,05 % der gesamten CPU** | etwa 43 MB |
+| `WindowsStats.Sensors.exe` (erweiterte Sensoren) | etwa 0,4 % eines Kerns | etwa 55 MB |
+
+Eine Messung aller Werte dauert etwa 1,8 ms. Der Sensor-Helfer liest seit 2.0.0 nur, was gerade zu
+sehen ist (vorher etwa 1,3 % eines Kerns). Die CPU-Last weicht höchstens 2 Punkte vom Task-Manager
+ab (`scripts\compare-taskmgr.ps1`, Details in [REPORT.md](REPORT.md), Englisch).
+
+Animationen zeichnen die Leiste nach jedem Messwert ein paar Mal neu; sie lassen sich unter
+Einstellungen > Darstellung abschalten und bleiben aus, solange Windows Animationseffekte
+abgeschaltet hat.
 
 ## Selbst bauen
 
@@ -344,4 +361,5 @@ Windows Stats baut auf der Arbeit anderer auf. Danke an:
 ## Lizenz
 
 MIT. Details und die verwendeten Fremdkomponenten: [LICENSE](LICENSE),
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`. Im Programm unter Einstellungen >
+Allgemein > Über.

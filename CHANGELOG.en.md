@@ -12,6 +12,30 @@
 
 </div>
 
+## 2.1.0
+
+- Updates: Settings > General shows the version, looks for a new one on GitHub and installs it with a click (checked against the SHA-256 checksum, then a restart); by default once a day by itself when no window is open (can be switched off)
+- Settings, statistics and drives open as tall as their content; when the screen is too small a slim scroll bar shows, in the detail windows too
+- Own text colours now apply consistently: “Values in the windows” to every measured value, average/min/max to every average and extreme, received/sent everywhere in the network window
+- New “About” section under Settings > General with the licence, third-party notices and the project page; at the bottom of the settings navigation a link to GitHub, a click on the version opens its release notes
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-7.svg" alt="7 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | A detail window taller than the room above the taskbar (large text, many drives) is no longer cut off at the bottom; it scrolls |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | System, user, idle, committed, file cache, process values, addresses, fans, latency and the clocks under Sensors take the “Values in the windows” colour like the other measured values |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Data traffic and interface rates in the network window in the received and sent colours; the video memory budget, a fixed size, stays neutral |
+| <picture><img src="https://img.shields.io/badge/Data_statistics-8B5CF6?style=flat-square" alt="Data statistics"></picture> | Today, this month and total in the same colour, average per day in the colour of averages; strongest day and the split by adapter coloured too |
+| <picture><img src="https://img.shields.io/badge/Drives-14B8A6?style=flat-square" alt="Drives"></picture> | Partitions: only the free space in the value colour instead of the whole line; SMART table with “Worst” in the min/max colour and the threshold in grey |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The colour picker starts at the colour “Automatic” shows (for values and for average/min/max they were swapped) |
+| <picture><img src="https://img.shields.io/badge/Windows-0EA5E9?style=flat-square" alt="Windows"></picture> | Statistics, drives and settings open where they were left but as tall as their page, and stay on the screen they are on |
+
+</details>
+
 ## 2.0.0
 
 - Disks reorganised: one card per drive with its drive letters, temperature, read/write and SMART health

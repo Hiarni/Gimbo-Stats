@@ -130,6 +130,14 @@ pub struct Config {
     pub settings_window: Vec<i32>,
     /// Where the drives window was left (x, y, width, height); empty: centred.
     pub drives_window: Vec<i32>,
+    /// Ask GitHub once a day whether there is a newer version.
+    pub update_check: bool,
+    /// Install a version the daily check found by itself (when no window is open).
+    pub update_auto: bool,
+    /// When the daily check last ran (seconds since 1970).
+    pub update_last_check: u64,
+    /// The version that ran last: a different one means an update happened.
+    pub seen_version: String,
 }
 
 /// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
@@ -224,6 +232,10 @@ impl Default for Config {
             traffic_window: Vec::new(),
             settings_window: Vec::new(),
             drives_window: Vec::new(),
+            update_check: true,
+            update_auto: true,
+            update_last_check: 0,
+            seen_version: String::new(),
         }
     }
 }

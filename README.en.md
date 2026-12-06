@@ -21,7 +21,8 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 - **A strip inside the taskbar**: CPU (a bar per core, P-core / E-core split, history chart), GPU,
   RAM, disk, network, battery and temperature widgets, and ring gauges for CPU, RAM and GPU. When
   Windows does not allow embedding, the strip floats over the taskbar in the same place.
-- **Click a widget for a detail panel**, grouped and only as tall as its content: history charts,
+- **Click a widget for a detail panel**, grouped and only as tall as its content (it scrolls when
+  the screen is too small): history charts,
   top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
   temperature, power, clocks), network adapters (Wi-Fi
   network, IP, MAC, current throughput and link speed), battery.
@@ -52,9 +53,9 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 - **Make it your own**: the text size set separately for the taskbar, detail windows, the statistics
   window and notifications, plus titles and small text on their own. Own short names such as
   “Ryzen 7” or “RTX 4070” as the title. Own colours with a colour picker (colour field, hue, hex
-  code, recently used colours) for the accent colour, every module, the values in the taskbar, the
-  values in the windows (current values in tables, load, temperatures, rates, totals, date and time of the records),
-  average, minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
+  code, recently used colours) for the accent colour, every module, the values in the taskbar,
+  every measured value in the windows (fixed details such as model or size stay neutral), average,
+  minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
 - **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
   over the window) and hide or show every part with a tick, from a whole section to a single row.
 - **Settings window** (right click > Settings…): widgets and their order, colours, theme
@@ -67,6 +68,12 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   keeps growing for hours, when a local drive is almost full, and when the battery reaches a level
   while charging (such as 80 %, to spare it). Notifications wait while a
   full-screen game or presentation runs or Focus is on.
+- **Updates**: Settings > General shows the version; a click looks for a new one on GitHub, a second
+  one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
+  restarts. By default Windows Stats looks once a day by itself and installs an update when no
+  window is open (both can be switched off).
+- **Windows sized to their content**: settings, statistics and drives open as tall as their page;
+  on a small screen a slim scroll bar shows, as in Windows 11.
 - **LibreHardwareMonitor update on request**: Settings > Sensors shows the version of the sensor
   library; a click looks for a newer one, a second click installs it (details under [Sensors](#sensors)).
 - **German and English.** The Windows display language is picked automatically; Settings > General
@@ -210,8 +217,10 @@ previous files are put back. Writing to the program folder needs the rights the 
 
 ## Privacy and security
 
-- **No** telemetry. No network ports, no internet connection needed. Only a click on **Check for
-  updates** (Settings > Sensors) asks nuget.org for a newer LibreHardwareMonitor.
+- **No** telemetry. No network ports, no internet connection needed. Once a day Windows Stats asks
+  GitHub for the newest version (can be switched off in Settings > General > Updates); it sends
+  nothing beyond what every web request contains. **Check for updates** in Settings > Sensors asks
+  nuget.org for a newer LibreHardwareMonitor.
 - **The external IP is on by default** (it can be switched off in Settings > Privacy; once off, only a
   click on **Fetch** in the network panel turns it on again). Only while the network panel is open and about
   every 5 minutes and after a network change, Windows Stats asks Cloudflare's `https://1.1.1.1/cdn-cgi/trace` for the
@@ -238,9 +247,19 @@ previous files are put back. Writing to the program folder needs the rights the 
 
 ## Performance
 
-Measured on an Intel Core 7 240H (16 logical cores) with the version this fork is based on: about
-**0.05% of the machine's CPU** (0.8% of one core) and about **16 MB** of private memory; CPU load
-matches Task Manager within 2 points (`scripts\compare-taskmgr.ps1`, details in [REPORT.md](REPORT.md)).
+Measured with version 2.0.0 on an AMD Ryzen 7 5700X (16 logical cores) with an RTX 4070 SUPER on
+Windows 11, with administrator rights, ten widgets (temperature, CPU, GPU, RAM, disk, network),
+updating every second, all windows closed, over two minutes each:
+
+| Process | CPU | Private memory |
+|---|---|---|
+| `WindowsStats.exe` | 0.6–0.8% of one core, about **0.05% of the machine's CPU** | about 43 MB |
+| `WindowsStats.Sensors.exe` (extended sensors) | about 0.4% of one core | about 55 MB |
+
+Reading every value once takes about 1.8 ms. Since 2.0.0 the sensor helper reads only what is on
+screen (before, about 1.3% of one core). CPU load matches Task Manager within 2 points
+(`scripts\compare-taskmgr.ps1`, details in [REPORT.md](REPORT.md)).
+
 Animations redraw the strip a few times after each update while the values glide; they can be turned
 off in Settings > Appearance and stay off while animation effects are off in Windows.
 
@@ -332,4 +351,5 @@ Windows Stats stands on the work of others. Thank you:
 ## Licence
 
 MIT. Details and the third-party components used: [LICENSE](LICENSE),
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`. In the app: Settings > General >
+About.

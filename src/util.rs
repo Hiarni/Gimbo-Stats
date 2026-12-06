@@ -322,6 +322,87 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w:
     }
 }
 
+/// Make a window as tall as its page: `want` = client height the page needs, `client_h` = the
+/// client height now. Never taller than the work area of its screen (the page scrolls then);
+/// `grow_only` keeps a taller window as it is (switching pages does not make it jump), `centre`
+/// centres it vertically, else its top stays where it is unless the bottom would leave the screen.
+pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i32, grow_only: bool, centre: bool) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
+    unsafe {
+        let mut win = RECT::default();
+        if GetWindowRect(hwnd, &mut win).is_err() {
+            return;
+        }
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return;
+        }
+        let work = mi.rcWork;
+        let now = win.bottom - win.top;
+        let frame = now - client_h;
+        let mut h = (want + frame).min(work.bottom - work.top);
+        if grow_only {
+            h = h.max(now);
+        }
+        let y = if centre { work.top + (work.bottom - work.top - h) / 2 } else { win.top.min(work.bottom - h).max(work.top) };
+        if h == now && y == win.top {
+            return;
+        }
+        let _ = SetWindowPos(hwnd, None, win.left, y, win.right - win.left, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+/// When a window of Windows Stats fits its height to its page: once when it opens (exactly),
+/// and when the page changes (tab, page, drive: only taller). A height the user dragged stays
+/// until the window opens again; a maximised window is left alone.
+#[derive(Default)]
+pub struct AutoHeight {
+    /// a fit is due: Some(grow_only)
+    pending: Option<bool>,
+    /// the first fit centres the window (it had no saved place)
+    centre: bool,
+    user_sized: bool,
+}
+
+impl AutoHeight {
+    pub fn opened(&mut self, centre: bool) {
+        self.pending = Some(false);
+        self.centre = centre;
+        self.user_sized = false;
+    }
+
+    /// Another page or tab: the window grows if the new one is taller.
+    pub fn page_changed(&mut self) {
+        if !self.user_sized && self.pending.is_none() {
+            self.pending = Some(true);
+        }
+    }
+
+    /// The text size changed: fitted exactly again.
+    pub fn refit(&mut self) {
+        self.pending = Some(false);
+        self.user_sized = false;
+    }
+
+    /// WM_SIZING: the user drags the frame.
+    pub fn user_sized(&mut self) {
+        self.user_sized = true;
+        self.pending = None;
+    }
+
+    /// After a layout: apply a due fit for a page of `want` pixels (client height now `client_h`).
+    pub fn apply(&mut self, hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i32) {
+        let Some(grow) = self.pending.take() else { return };
+        let centre = std::mem::take(&mut self.centre);
+        if unsafe { windows::Win32::UI::WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
+            return;
+        }
+        fit_height(hwnd, want, client_h, grow, centre);
+    }
+}
+
 pub fn app_started() -> std::time::Instant {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     let i = *START.get_or_init(std::time::Instant::now);

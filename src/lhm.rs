@@ -81,7 +81,7 @@ pub fn check() {
     set(State::Checking);
     spawn(|| {
         let (mut current, mut latest, mut error) = (None, None, None);
-        run(&["--lhm-check"], |parts| match parts {
+        run_helper(&["--lhm-check"], |parts| match parts {
             ["I", v, ..] => current = Some(v.to_string()),
             ["L", v, ..] => latest = Some(v.to_string()),
             ["ERR", code, rest @ ..] => {
@@ -111,7 +111,7 @@ pub fn install() {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         let mut result = State::Failed("other".into());
-        run(&["--lhm-update", &version], |parts| match parts {
+        run_helper(&["--lhm-update", &version], |parts| match parts {
             ["P", step, ..] => {
                 let step = match *step {
                     "download" => Step::Download,
@@ -146,7 +146,7 @@ fn spawn(f: impl FnOnce() + Send + 'static) {
 }
 
 /// Run the helper with `args`, handing each output line (split at tabs) to `on_line`.
-fn run(args: &[&str], mut on_line: impl FnMut(&[&str])) {
+pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let Some(path) = crate::sensorhost::helper_path() else { return };

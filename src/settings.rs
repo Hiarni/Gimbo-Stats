@@ -37,6 +37,9 @@ pub enum Effect {
     /// look for a newer LibreHardwareMonitor / install it
     LhmCheck,
     LhmInstall,
+    /// look for a newer Windows Stats / install it
+    UpdateCheck,
+    UpdateInstall,
     /// put the keyboard into a text field (handled by the window itself)
     Focus(Field),
     /// open the colour picker for a target (closes it when open for that one); with a colour to
@@ -364,6 +367,9 @@ pub struct Settings {
     scroll: i32,
     /// content height of the last paint, for clamping the scroll
     content_h: i32,
+    /// the height follows the page
+    pub fit: crate::util::AutoHeight,
+    bar: crate::scrollbar::ScrollBar,
     hits: Vec<Hit>,
     mouse: Option<(i32, i32)>,
     edit: Option<Edit>,
@@ -400,15 +406,16 @@ impl Settings {
         };
         // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..5>
         let page = std::env::var("WINDOWS_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
-        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
+        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
     }
 
     fn dpi(&self) -> u32 {
         crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
     }
 
-    /// Bring the window up (centred on the primary work area the first time).
-    pub fn show(&mut self, light: bool, saved: &[i32]) {
+    /// Bring the window up (centred on the primary work area the first time). A window that
+    /// opens is laid out first, so it appears at the height of its page at once.
+    pub fn show(&mut self, light: bool, saved: &[i32], base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool) {
         let s = self.dpi() as f32 / 96.0;
         unsafe {
             let title = wide(&t("settings.title"));
@@ -430,10 +437,17 @@ impl Settings {
                 };
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                // where the user left it last time, else centred
-                if !crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (420.0 * s) as i32) {
+                // where the user left it last time, else centred; either way as tall as its page
+                let placed = crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (420.0 * s) as i32);
+                if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
                 }
+                if tall.is_none() {
+                    self.fit.opened(!placed);
+                }
+                self.scroll = 0;
+                // still hidden: lay the page out and fit the height before it shows
+                self.render(base, cfg, m, autostart, false);
             }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
             let _ = SetForegroundWindow(self.hwnd);
@@ -633,11 +647,18 @@ impl Settings {
 
     /// The mouse is held on the picker's field or bar.
     pub fn dragging(&self) -> bool {
-        self.slide.is_some() || self.picker.as_ref().is_some_and(|p| p.drag.is_some())
+        self.slide.is_some() || self.bar.dragging() || self.picker.as_ref().is_some_and(|p| p.drag.is_some())
     }
 
     /// Mouse moved while held: go on picking or sliding; the change to store.
     pub fn drag_to(&mut self, x: i32, y: i32) -> Option<Effect> {
+        if let Some(s) = self.bar.drag_to(y) {
+            if s != self.scroll {
+                self.scroll = s;
+                self.invalidate();
+            }
+            return None;
+        }
         if let Some((s, r, last)) = self.slide.as_mut() {
             let v = s.value_at(*r, x);
             if v == *last {
@@ -670,6 +691,12 @@ impl Settings {
 
     /// Mouse released.
     pub fn drag_end(&mut self) {
+        if self.bar.release() {
+            unsafe {
+                let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+            }
+            self.invalidate();
+        }
         if self.slide.take().is_some() {
             unsafe {
                 let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
@@ -731,11 +758,13 @@ impl Settings {
         self.invalidate();
     }
 
-    /// Mouse moved (client coords): true when the hover changed.
+    /// Mouse moved (client coords): true when the hover changed (the scroll bar widens under
+    /// the mouse too).
     pub fn mouse_move(&mut self, x: i32, y: i32) -> bool {
         let before = self.hit_index(self.mouse);
+        let bar_before = self.mouse.is_some_and(|(mx, my)| self.bar.over(mx, my));
         self.mouse = Some((x, y));
-        before != self.hit_index(self.mouse)
+        before != self.hit_index(self.mouse) || bar_before != self.bar.over(x, y)
     }
 
     pub fn mouse_leave(&mut self) {
@@ -755,6 +784,20 @@ impl Settings {
     /// The effect of a click at (x, y), taken out of the hit list (it is rebuilt on the next paint).
     /// A click outside the text field being edited leaves it.
     pub fn click(&mut self, x: i32, y: i32, cfg: &Config, shift: bool) -> Option<Effect> {
+        let mut rc = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut rc);
+        }
+        let page = ((rc.bottom - rc.top) as f32 * 0.85) as i32;
+        if self.bar.press(x, y, &mut self.scroll, page) {
+            if self.bar.dragging() {
+                unsafe {
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(self.hwnd);
+                }
+            }
+            self.invalidate();
+            return None;
+        }
         let Some(i) = self.hit_index(Some((x, y))) else {
             self.end_edit();
             return None;
@@ -773,6 +816,7 @@ impl Settings {
                 self.end_edit();
                 self.page = p;
                 self.scroll = 0;
+                self.fit.page_changed();
                 self.invalidate();
                 None
             }
@@ -823,7 +867,14 @@ impl Settings {
 
     /// WM_PAINT: lay the page out with the current config and data, then copy it to the window.
     pub fn paint(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool) {
+        self.render(base, cfg, m, autostart, true);
+    }
+
+    /// Lay the page out; `present` = paint it into the window, else only measure (and fit the
+    /// height when due).
+    fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool, present: bool) {
         crate::lhm::set_window(self.hwnd);
+        crate::update::set_window(self.hwnd);
         // screenshots of a field being edited: WINDOWS_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)
         if self.edit.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
             if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_EDIT") {
@@ -863,7 +914,8 @@ impl Settings {
 
         // page content, scrolled
         let nav = th.s(NAV_DIP);
-        let max_scroll = (self.content_h - h + th.s(24.0)).max(0);
+        let bottom = th.s(24.0);
+        let max_scroll = (self.content_h + bottom - h).max(0);
         self.scroll = self.scroll.min(max_scroll);
         let hover = self.mouse;
         let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors };
@@ -877,6 +929,11 @@ impl Settings {
         }
         self.content_h = ui.y + self.scroll;
         self.edit_origin = ui.edit_origin;
+        self.bar.draw(&mut self.canvas, th.scale, th.text, w, 0, h, self.content_h + bottom, self.scroll, hover);
+        self.fit.apply(self.hwnd, self.content_h + bottom, h);
+        if !present {
+            return;
+        }
 
         // navigation column on top of everything scrolled under it
         self.canvas.fill_rect(0, 0, nav, h, pal.nav);
@@ -901,10 +958,31 @@ impl Settings {
             self.hits.push(Hit { rect: r, effect: Effect::Page(i), keep_picker: false });
             y += item_h + th.s(2.0);
         }
+        // bottom of the navigation: the project on GitHub and the version (its release notes),
+        // both links: underlined under the mouse
         let vf = FontSpec { px: th.s(11.0), weight: FW_NORMAL };
+        let gf = FontSpec { px: th.s(12.0), weight: FW_SEMIBOLD };
         let ver = tf_ver();
-        let vh = self.canvas.measure_text(&ver, vf).1;
-        self.canvas.draw_text(&ver, th.s(20.0), h - vh - th.s(14.0), vf, th.dim);
+        let github = format!("{} \u{2197}", t("settings.github"));
+        let (vw, vh) = self.canvas.measure_text(&ver, vf);
+        let (gw, gh) = self.canvas.measure_text(&github, gf);
+        let lx = th.s(20.0);
+        let vy = h - vh - th.s(14.0);
+        let gy = vy - gh - th.s(6.0);
+        let links = [
+            (github, gf, gy, gw, gh, th.accent, crate::update::PROJECT_PAGE.to_string()),
+            (ver, vf, vy, vw, vh, th.dim, format!("{}/releases/tag/v{}", crate::update::PROJECT_PAGE, crate::util::VERSION)),
+        ];
+        for (text, font, y, w_, h_, col, url) in links {
+            let r = RECT { left: lx, top: y, right: lx + w_, bottom: y + h_ };
+            let over = hover.is_some_and(|(mx, my)| mx >= r.left && mx < r.right && my >= r.top && my < r.bottom);
+            let c = if over && col == th.dim { th.text } else { col };
+            self.canvas.draw_text(&text, lx, y, font, c);
+            if over {
+                self.canvas.fill_rect(lx, y + h_ - th.s(1.0).max(1), w_, th.s(1.0).max(1), c);
+            }
+            self.hits.push(Hit { rect: r, effect: Effect::Open(url), keep_picker: false });
+        }
 
         if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("settings-{}.bmp", self.page)));
@@ -1582,6 +1660,62 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
         let v = *n;
         cfg_fx(move |c| c.top_processes = v)
     }).collect());
+
+    ui.section(&t("settings.updates"));
+    app_update(ui);
+    let r = ui.row(&t("settings.update_check"), &t("settings.update_check_desc"));
+    let on = cfg.update_check;
+    ui.toggle(r, on, cfg_fx(move |c| c.update_check = !on));
+    let r = ui.row(&t("settings.update_auto"), &t("settings.update_auto_desc"));
+    let on = cfg.update_auto;
+    ui.toggle(r, on, cfg_fx(move |c| c.update_auto = !on));
+
+    ui.section(&t("settings.about"));
+    ui.note(&tf("settings.about_text", &[("v", crate::util::VERSION)]));
+    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    if let Some(notices) = dir.as_ref().map(|d| d.join("THIRD-PARTY-NOTICES.txt")).filter(|p| p.is_file()) {
+        ui.button(None, &t("settings.licenses"), Effect::Open(notices.display().to_string()));
+    }
+    if let Some(license) = dir.as_ref().map(|d| d.join("LICENSE.txt")).filter(|p| p.is_file()) {
+        ui.button(None, &t("settings.license"), Effect::Open(license.display().to_string()));
+    }
+    ui.button(None, &t("settings.project_page"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
+}
+
+/// The installed version and its update (a click, or the daily check when it is on).
+fn app_update(ui: &mut Ui) {
+    use crate::update::{State, Step};
+    let state = crate::update::state();
+    let desc = match &state {
+        State::Idle => t("settings.update_desc"),
+        State::Checking => t("settings.update_checking"),
+        State::Current => t("settings.update_current"),
+        State::Available(r) => tf("settings.update_available", &[("v", &r.version)]),
+        State::Busy(Step::Stopping) => t("settings.lhm_stopping"),
+        State::Busy(Step::Download) => t("settings.lhm_downloading"),
+        State::Busy(Step::Verify) => t("settings.update_verifying"),
+        State::Busy(Step::Install) => t("settings.lhm_installing"),
+        State::Busy(Step::Restart) => t("settings.update_restarting"),
+        State::Failed(code) => t(match code.as_str() {
+            "net" => "settings.update_err_net",
+            "hash" => "settings.update_err_hash",
+            "access" => "settings.update_err_access",
+            _ => "settings.lhm_err_other",
+        }),
+    };
+    let r = ui.row(&tf("settings.update_version", &[("v", crate::util::VERSION)]), &desc);
+    match &state {
+        State::Available(rel) => {
+            ui.button(Some(r), &tf("settings.lhm_install", &[("v", &rel.version)]), Effect::UpdateInstall);
+            if !rel.page.is_empty() {
+                ui.button(None, &t("settings.update_whats_new"), Effect::Open(rel.page.clone()));
+            }
+        }
+        State::Checking | State::Busy(_) => {}
+        _ => {
+            ui.button(Some(r), &t("settings.lhm_check"), Effect::UpdateCheck);
+        }
+    }
 }
 
 /// A text size row: title, description, [−] 115 % [+] walking the steps up to `max`.
@@ -1695,8 +1829,9 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let auto = vec![t("settings.color_auto")];
     for (title, desc, target, value, start) in [
         (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
-        (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
-        (t("settings.color_stats"), t("settings.color_stats_desc"), ColorTarget::Stats, &cfg.stats_text_color, ui.t.text),
+        // the picker starts at what "Automatic" shows: values in the text colour, averages grey
+        (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, ui.t.text),
+        (t("settings.color_stats"), t("settings.color_stats_desc"), ColorTarget::Stats, &cfg.stats_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
     ] {
         let own = Color::from_hex(value);
         let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));

@@ -135,8 +135,9 @@ pub struct DriveWin {
     selected: Option<u32>,
     scroll: i32,
     content_h: i32,
-    /// just opened: the next paint fits the window height to the page
-    fit: bool,
+    /// the height follows the page
+    pub fit: crate::util::AutoHeight,
+    bar: crate::scrollbar::ScrollBar,
     /// text size the window was laid out for (its width follows it)
     zoom: f32,
     /// drive cards on the left
@@ -167,7 +168,7 @@ impl DriveWin {
             )
             .ok()?
         };
-        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, selected: None, scroll: 0, content_h: 0, fit: false, zoom: 1.0, hits: Vec::new(), tips: Vec::new(), mouse: None })
+        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, selected: None, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), zoom: 1.0, hits: Vec::new(), tips: Vec::new(), mouse: None })
     }
 
     fn dpi(&self) -> u32 {
@@ -176,9 +177,12 @@ impl DriveWin {
 
     /// Bring the window up on drive `select` (None: keep the one shown); `zoom` = its text size.
     pub fn show(&mut self, light: bool, zoom: f32, base: &Theme, cfg: &Config, m: &MetricsData, select: Option<u32>) {
-        if select.is_some() {
+        if select.is_some() && select != self.selected {
             self.selected = select;
             self.scroll = 0;
+            if self.visible {
+                self.fit.page_changed();
+            }
         }
         let s = self.dpi() as f32 / 96.0 * zoom;
         unsafe {
@@ -193,12 +197,13 @@ impl DriveWin {
                 let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                // where the user left it last time, else centred at the height of its page
+                // where the user left it last time, else centred; either way as tall as its page
                 let s96 = (s * 96.0 / zoom) as i32;
-                self.fit = !crate::util::place_saved(self.hwnd, &cfg.drives_window, MIN_W_DIP * s96 / 96, MIN_H_DIP * s96 / 96);
-                if self.fit {
+                let placed = crate::util::place_saved(self.hwnd, &cfg.drives_window, MIN_W_DIP * s96 / 96, MIN_H_DIP * s96 / 96);
+                if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
+                self.fit.opened(!placed);
                 self.zoom = zoom;
                 self.render(base, cfg, m, false);
             }
@@ -207,24 +212,6 @@ impl DriveWin {
             let _ = InvalidateRect(self.hwnd, None, false);
         }
         self.visible = true;
-    }
-
-    /// Set the client height to `want` (pixels), within the work area, centred vertically again.
-    fn fit_height(&self, want: i32, client_h: i32) {
-        unsafe {
-            let mut win = RECT::default();
-            let _ = GetWindowRect(self.hwnd, &mut win);
-            let mut work = RECT::default();
-            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-            let frame = (win.bottom - win.top) - client_h;
-            let min_h = MIN_H_DIP * self.dpi() as i32 / 96;
-            let h = (want + frame).max(min_h).min(work.bottom - work.top);
-            if h == win.bottom - win.top {
-                return;
-            }
-            let y = work.top + (work.bottom - work.top - h) / 2;
-            let _ = SetWindowPos(self.hwnd, None, win.left, y, win.right - win.left, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        }
     }
 
     pub fn hide(&mut self) {
@@ -254,7 +241,17 @@ impl DriveWin {
 
     pub fn mouse_move(&mut self, x: i32, y: i32) {
         self.mouse = Some((x, y));
+        if let Some(s) = self.bar.drag_to(y) {
+            self.scroll = s;
+        }
         self.invalidate();
+    }
+
+    /// Button up or capture lost: a drag of the scroll bar ends.
+    pub fn release(&mut self) {
+        if self.bar.release() {
+            self.invalidate();
+        }
     }
 
     pub fn mouse_leave(&mut self) {
@@ -262,15 +259,32 @@ impl DriveWin {
         self.invalidate();
     }
 
-    /// A click on a drive card shows that drive.
-    pub fn press(&mut self, x: i32, y: i32) {
+    /// A click on a drive card shows that drive; true when the scroll bar took the mouse (the
+    /// window captures it).
+    pub fn press(&mut self, x: i32, y: i32) -> bool {
+        let page = self.page_step();
+        if self.bar.press(x, y, &mut self.scroll, page) {
+            self.invalidate();
+            return self.bar.dragging();
+        }
         if let Some((_, i)) = self.hits.iter().find(|(r, _)| rect_has(r, x, y)) {
             if self.selected != Some(*i) {
                 self.selected = Some(*i);
                 self.scroll = 0;
+                self.fit.page_changed();
             }
             self.invalidate();
         }
+        false
+    }
+
+    /// A click on the scroll track moves the page by most of the window's height.
+    fn page_step(&self) -> i32 {
+        let mut rc = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut rc);
+        }
+        ((rc.bottom - rc.top) as f32 * 0.85) as i32
     }
 
     pub fn paint(&mut self, base: &Theme, cfg: &Config, m: &MetricsData) {
@@ -292,11 +306,12 @@ impl DriveWin {
         canvas.resize(w, h);
         let pal = Palette::new(th.light);
         canvas.fill_rect(0, 0, w, h, pal.bg);
-        let max_scroll = (self.content_h - h + th.s(24.0)).max(0);
-        self.scroll = self.scroll.min(max_scroll);
         let pad = th.s(24.0);
+        let max_scroll = (self.content_h + pad - h).max(0);
+        self.scroll = self.scroll.min(max_scroll);
         let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, mouse: self.mouse, hits: Vec::new(), tips: Vec::new() };
         let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, th.s(18.0) - self.scroll) + self.scroll;
+        self.bar.draw(ui.c, th.scale, th.text, w, 0, h, end + pad, self.scroll, self.mouse);
         let (hits, tips) = (std::mem::take(&mut ui.hits), std::mem::take(&mut ui.tips));
         if let Some((mx, my)) = self.mouse {
             if let Some((_, text)) = tips.iter().find(|(r, _)| rect_has(r, mx, my)) {
@@ -306,9 +321,7 @@ impl DriveWin {
         self.hits = hits;
         self.tips = tips;
         self.content_h = end;
-        if std::mem::take(&mut self.fit) {
-            self.fit_height(end + pad, h);
-        }
+        self.fit.apply(self.hwnd, end + pad, h);
         if present {
             if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
                 // the whole page, however tall (the window stops at the screen edge)
@@ -570,16 +583,34 @@ fn volumes(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, x0: i32, w: i32, y: i
         ui.c.draw_text_clipped(&name, x, ry, name_w, f, ui.t.text);
         // spread over several drives (spanned, striped)
         let on = m.disks.iter().filter(|x| x.letters.contains(&v.name)).count();
-        let right = if v.readonly {
-            tf("popup.total", &[("size", &format_bytes(v.total))])
+        // "1,23 TB frei von 1,82 TB · über 2 Laufwerke": the free space is the measured value,
+        // the size a fixed one, the words dim
+        let mut parts: Vec<(String, Color)> = Vec::new();
+        if v.readonly {
+            parts.push((tf("popup.total", &[("size", &format_bytes(v.total))]), ui.t.text));
         } else {
-            tf("drives.free_of", &[("free", &format_bytes(v.free)), ("total", &format_bytes(v.total))])
-        };
-        let right = if on > 1 { format!("{right} \u{00B7} {}", tf("drives.spans", &[("n", &on.to_string())])) } else { right };
-        let (rw_, _) = ui.c.measure_text(&right, fs);
+            let mut word = String::new();
+            for ch in tf("drives.free_of", &[("free", "\u{1}"), ("total", "\u{2}")]).chars() {
+                if ch == '\u{1}' || ch == '\u{2}' {
+                    parts.push((std::mem::take(&mut word), ui.t.dim));
+                    parts.push(if ch == '\u{1}' { (format_bytes(v.free), ui.t.minor) } else { (format_bytes(v.total), ui.t.text) });
+                } else {
+                    word.push(ch);
+                }
+            }
+            parts.push((word, ui.t.dim));
+        }
+        if on > 1 {
+            parts.push((format!(" \u{00B7} {}", tf("drives.spans", &[("n", &on.to_string())])), ui.t.dim));
+        }
+        parts.retain(|(s, _)| !s.is_empty());
+        let rw_: i32 = parts.iter().map(|(s, _)| ui.c.measure_text(s, fs).0).sum();
         let rx = x0 + w - pad - rw_;
         let sh = ui.c.measure_text("X", fs).1;
-        ui.c.draw_text(&right, rx, ry + (lh - sh) / 2, fs, ui.t.minor);
+        let mut px = rx;
+        for (s, c) in &parts {
+            px += ui.c.draw_text(s, px, ry + (lh - sh) / 2, fs, *c).0;
+        }
         let bx = x + name_w + ui.t.s(14.0);
         let bw = rx - ui.t.s(14.0) - bx;
         if bw > ui.t.s(40.0) && !v.readonly {
@@ -670,10 +701,14 @@ fn table(ui: &mut Ui, s: &SmartDrive, x0: i32, w: i32, y: i32) -> i32 {
         let mut x = x0 + pad;
         let vcol = attr_color(ui.t, a);
         for (i, c) in row.iter().enumerate() {
+            // current normalised value, the worst one so far (like a minimum), the threshold
+            // (fixed by the maker) and the raw value
             let col = match i {
                 0 => ui.t.dim,
                 1 => ui.t.text,
                 _ if i == last => vcol,
+                3 => ui.t.stat,
+                4 => ui.t.dim,
                 _ => ui.t.minor,
             };
             if i >= 2 {

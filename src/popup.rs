@@ -153,6 +153,12 @@ pub struct Popup {
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
     /// window stays open, so it never jumps back and forth
     extra_dip: f32,
+    /// a card taller than the room beside the taskbar scrolls: how far, the page height and
+    /// the most it can scroll (from the last render)
+    scroll: i32,
+    content_h: i32,
+    max_scroll: i32,
+    bar: crate::scrollbar::ScrollBar,
     /// slide-in under way: when it began, where the window ends up (top-left, shadow margin
     /// included), the offset it starts from, and the halo of the shadow window to move along
     anim: Option<Instant>,
@@ -220,6 +226,10 @@ impl Popup {
             // captures show the "Customise" mode: WINDOWS_STATS_POPUP_EDIT=1
             editing: std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() && std::env::var_os("WINDOWS_STATS_POPUP_EDIT").is_some(),
             extra_dip: 0.0,
+            scroll: 0,
+            content_h: 0,
+            max_scroll: 0,
+            bar: Default::default(),
             anim: None,
             anim_to: (0, 0),
             anim_from: (0, 0),
@@ -277,6 +287,8 @@ impl Popup {
         self.kind = Some(kind);
         self.widget = Some(widget);
         self.extra_dip = 0.0;
+        self.scroll = 0;
+        self.bar.release();
         self.anchor = anchor;
         self.tray = tray;
         self.visible = true;
@@ -407,13 +419,47 @@ impl Popup {
         }
     }
 
+    /// Wheel over the popup: true when it scrolled.
+    pub fn wheel(&mut self, delta: i32) -> bool {
+        if self.max_scroll == 0 {
+            return false;
+        }
+        let notch = 48.0 * crate::util::dpi_for_window(self.hwnd).unwrap_or(96) as f32 / 96.0;
+        let s = (self.scroll - (delta as f32 * notch / 120.0).round() as i32).clamp(0, self.max_scroll);
+        let moved = s != self.scroll;
+        self.scroll = s;
+        moved
+    }
+
+    /// Button down on the scroll bar (window coords): true when it took the click; then the
+    /// window captures the mouse while the thumb is held.
+    pub fn press_bar(&mut self, x: i32, y: i32) -> bool {
+        let page = ((self.content_h - self.max_scroll) as f32 * 0.85) as i32;
+        self.bar.press(x, y, &mut self.scroll, page)
+    }
+
+    pub fn bar_dragging(&self) -> bool {
+        self.bar.dragging()
+    }
+
+    /// Button up or capture lost: true when a drag of the scroll bar ended.
+    pub fn release_bar(&mut self) -> bool {
+        self.bar.release()
+    }
+
     /// Mouse moved over the popup (window coords): returns true when the hovered slice or
     /// truncated label changed.
     pub fn mouse_move(&mut self, x: i32, y: i32) -> bool {
+        if let Some(s) = self.bar.drag_to(y) {
+            let moved = s != self.scroll;
+            self.scroll = s;
+            return moved;
+        }
+        let bar_before = self.mouse.is_some_and(|(mx, my)| self.bar.over(mx + self.pad, my + self.pad));
         let (cx, cy) = (x - self.pad, y - self.pad);
         let tip = self.tips.iter().position(|t| cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h);
-        // entering shows the "Customise" button
-        let mut changed = self.mouse.is_none();
+        // entering shows the "Customise" button; the scroll bar widens under the mouse
+        let mut changed = self.mouse.is_none() || bar_before != self.bar.over(x, y);
         if tip != self.tip {
             self.tip = tip;
             changed = true;
@@ -546,6 +592,8 @@ impl Popup {
         let mut w = t.s(WIDTH_DIP + self.extra_dip).min(max_w);
         let copied = self.copy_progress();
         let mut widened = false;
+        let mut rescrolled = false;
+        self.scroll = self.scroll.clamp(0, (self.content_h + pad * 2 - max_h).max(0));
         let (end_y, groups) = loop {
         // pass 1: content on a tall transparent canvas
         self.content.resize(w - pad * 2, (max_h - pad * 2).max(t.s(40.0)));
@@ -569,7 +617,7 @@ impl Popup {
             x0: 0,
             group_top: None,
             groups: Vec::new(),
-            y: 0,
+            y: -self.scroll,
             hover: self.hover,
             pie: None,
             tips: Vec::new(),
@@ -608,6 +656,14 @@ impl Popup {
             self.extra_dip = (w as f32 / t.scale - WIDTH_DIP).max(self.extra_dip);
             continue;
         }
+        // the page got shorter than the scroll: once more, scrolled less
+        let full = ui.y + self.scroll;
+        let most = (full.max(t.s(40.0)) + pad * 2 - max_h).max(0);
+        if self.scroll > most && !rescrolled {
+            rescrolled = true;
+            self.scroll = most;
+            continue;
+        }
         // layout cursor: the height follows the content
         let end_y = ui.y;
         let groups = std::mem::take(&mut ui.groups);
@@ -628,8 +684,10 @@ impl Popup {
         self.draw_tooltip(t, light, w - pad * 2);
         // the height follows the content (no reserved rows): the card grows and shrinks with it,
         // anchored at the taskbar side
-        let content_h = end_y.max(t.s(40.0));
+        let content_h = (end_y + self.scroll).max(t.s(40.0));
+        self.content_h = content_h;
         let h = (content_h + pad * 2).min(max_h);
+        self.max_scroll = (content_h + pad * 2 - h).max(0);
 
         // pass 2: background + content
         self.canvas.resize(w + sh * 2, h + sh * 2);
@@ -653,11 +711,15 @@ impl Popup {
         let gr = t.s(6.0) as f32;
         let tint = if light { Color::rgba(0, 0, 0, 10) } else { Color::rgba(0xFF, 0xFF, 0xFF, 13) };
         for (gx, gy, gw, gh) in groups {
-            if gy + gh > 0 && gy < h - pad * 2 {
-                self.canvas.fill_round_rect(sh + pad + gx, sh + pad + gy, gw, gh.min(h - pad * 2 - gy), gr, tint);
+            // scrolled: only the part in view (the content is cut at the same lines)
+            let (top, bottom) = (gy.max(0), (gy + gh).min(h - pad * 2));
+            if bottom > top {
+                self.canvas.fill_round_rect(sh + pad + gx, sh + pad + top, gw, bottom - top, gr, tint);
             }
         }
         self.canvas.blit(&self.content, sh + pad, sh + pad);
+        let mouse = self.mouse.map(|(mx, my)| (mx + sh + pad, my + sh + pad));
+        self.bar.draw(&mut self.canvas, t.scale, t.text, sh + w, sh + pad, h - pad * 2, content_h, self.scroll, mouse);
         // Export only our rendered pixels; no desktop or other windows are captured.
         if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
             let name = match kind {
@@ -1098,8 +1160,8 @@ impl Ui<'_> {
 
     /// Process row: name, an optional small dim tag in front of the value, the value.
     fn proc_row(&mut self, label: &str, tag: Option<&str>, value: &str) {
-        let tc = self.t.minor.alpha(0.8);
-        self.tag_row(label, tag.map(|s| (s, tc)), value, self.t.text);
+        let tc = self.t.dim;
+        self.tag_row(label, tag.map(|s| (s, tc)), value, self.t.minor);
     }
 
     /// Row with a small dim tag in front of a coloured value (processes, sensor averages).
@@ -1496,7 +1558,7 @@ impl Ui<'_> {
             let (vw, _) = self.c.measure_text(&value, lf);
             let colour = if self.hover == Some(i) { self.t.text } else { self.t.dim };
             self.clipped(label, lx + sw + self.t.s(6.0), ly, self.right() - lx - sw - self.t.s(6.0) - vw - self.t.s(6.0), lf, colour);
-            self.c.draw_text(&value, self.right() - vw, ly, lf, self.t.text);
+            self.c.draw_text(&value, self.right() - vw, ly, lf, self.t.minor);
             ly += th + self.t.s(4.0);
         }
         self.y = (self.y + d + self.t.s(6.0)).max(ly + self.t.s(2.0));
@@ -1798,7 +1860,7 @@ impl Ui<'_> {
             self.c.fill_round_rect(vx - pad, self.y, vw + pad * 2, h, pad as f32, self.t.accent.alpha(0.4 * (1.0 - p)));
         }
         self.clipped(label, self.x0, self.y, vx - self.x0 - self.t.s(8.0), f, self.t.dim);
-        self.c.draw_text(value, vx, self.y, f, self.t.text);
+        self.c.draw_text(value, vx, self.y, f, self.t.minor);
         // dotted underline: it can be clicked
         let uy = self.y + h - self.t.s(1.0).max(1);
         let step = self.t.s(3.0).max(2);
@@ -1966,9 +2028,10 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
     ui.chart(&hist, 70.0, ui.t.accent);
     ui.group_begin();
     ui.row_colored(&t("popup.load"), &pct(m.cpu_total), load_color(m.cpu_total, ui.t.minor));
-    ui.row(&t("popup.system"), &pct(m.cpu_system));
-    ui.row(&t("popup.user"), &pct(m.cpu_user));
-    ui.row(&t("popup.idle"), &pct((1.0 - m.cpu_total).max(0.0)));
+    let minor = ui.t.minor;
+    ui.row_colored(&t("popup.system"), &pct(m.cpu_system), minor);
+    ui.row_colored(&t("popup.user"), &pct(m.cpu_user), minor);
+    ui.row_colored(&t("popup.idle"), &pct((1.0 - m.cpu_total).max(0.0)), minor);
     if m.cpu_sockets > 1 {
         ui.row(&t("popup.sockets"), &m.cpu_sockets.to_string());
     }
@@ -1978,8 +2041,8 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
         let (pn, en, pl, el) = m.cpu_pe();
         let top = m.cpu_classes.iter().cloned().max().unwrap_or(0);
         let low = m.cpu_classes.iter().cloned().min().unwrap_or(0);
-        ui.row(&tf("popup.p_cores", &[("n", &pn.to_string())]), &with_clock(pct(pl), m.cpu_clock(Some(top))));
-        ui.row(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock(Some(low))));
+        ui.row_colored(&tf("popup.p_cores", &[("n", &pn.to_string())]), &with_clock(pct(pl), m.cpu_clock(Some(top))), minor);
+        ui.row_colored(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock(Some(low))), minor);
         if let Some(mhz) = m.cpu_clock(Some(top)) {
             stat_row(ui, &tf("popup.clock_of", &[("what", "P")]), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK_P), ghz_short));
         }
@@ -2030,7 +2093,9 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
     ui.row_colored(&t("popup.usage"), &pct(m.mem.pct), load_color(m.mem.pct, ui.t.minor));
     ui.row_colored(&t("popup.used"), &format_bytes(m.mem.used), ui.t.minor);
     ui.row_colored(&t("popup.free"), &format_bytes(m.mem.total.saturating_sub(m.mem.used)), ui.t.minor);
-    ui.row(&t("popup.committed"), &format!("{} / {}", format_bytes(m.mem.commit_used), format_bytes(m.mem.commit_total)));
+    let (used, limit) = (format_bytes(m.mem.commit_used), format_bytes(m.mem.commit_total));
+    let minor = ui.t.minor;
+    ui.row_parts(&t("popup.committed"), &[(used.as_str(), minor), (" / ", ui.t.dim), (limit.as_str(), minor)], ui.t.dim);
     if m.mem_processes > 0 {
         // where the physical memory goes: process private sets, kernel pools, the rest of "used"
         // (driver-locked pages such as VM memory, shared/mapped pages, hardware reserved) and
@@ -2045,7 +2110,7 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
             (t("popup.other_memory"), other, Color::rgb(0xFF, 0x95, 0x00)),
             (t("popup.available_memory"), available, ui.t.dim.alpha(0.45)),
         ]);
-        ui.row(&t("popup.file_cache"), &format_bytes(m.mem_cache));
+        ui.row_colored(&t("popup.file_cache"), &format_bytes(m.mem_cache), ui.t.minor);
     }
     ui.group(&t("popup.top_processes"));
     ui.processes(&m.top_mem, ProcMode::Mem, m.top_n, true);
@@ -2080,11 +2145,11 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
         _ => None,
     });
     match fan {
-        Some((rpm, Some(c))) => ui.row(&t("popup.fan"), &format!("{rpm:.0} RPM \u{00B7} {c:.0}%")),
-        Some((rpm, None)) => ui.row(&t("popup.fan"), &format!("{rpm:.0} RPM")),
+        Some((rpm, Some(c))) => ui.row_colored(&t("popup.fan"), &format!("{rpm:.0} RPM \u{00B7} {c:.0}%"), ui.t.minor),
+        Some((rpm, None)) => ui.row_colored(&t("popup.fan"), &format!("{rpm:.0} RPM"), ui.t.minor),
         None => {
             if let Some(rpm) = m.gpu_fan_rpm {
-                ui.row(&t("popup.fan"), &format!("{rpm} RPM"));
+                ui.row_colored(&t("popup.fan"), &format!("{rpm} RPM"), ui.t.minor);
             }
         }
     }
@@ -2107,10 +2172,9 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
         ui.group(&t("popup.video_memory"));
         if m.vram_budget > 0 {
             let frac = m.vram_used as f32 / m.vram_budget as f32;
-            // in use in the colour of received data, the budget in that of sent data (as VRAM
-            // under Sensors)
+            // in use: a value of the moment; budget and dedicated memory are fixed sizes
             ui.bar_row_vc(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent, load_color(frac, ui.t.minor));
-            ui.row_lv(&t("popup.budget"), &format_bytes(m.vram_budget), ui.t.dim, ui.t.minor);
+            ui.row(&t("popup.budget"), &format_bytes(m.vram_budget));
         }
         if m.vram_total > 0 {
             ui.row(&t("popup.dedicated"), &format_bytes(m.vram_total));
@@ -2185,20 +2249,20 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
         // ICMP probe to the configured host while the popup is open
         let ms = |v: Option<f32>| v.map(|v| format!("{v:.1} ms")).unwrap_or_else(|| t("popup.na"));
         ui.group(&tf("popup.ping", &[("host", &m.net_ping_host)]));
-        ui.row(&t("popup.latency"), &ms(m.net_latency));
-        ui.row(&t("popup.jitter"), &ms(m.net_jitter));
+        ui.row_colored(&t("popup.latency"), &ms(m.net_latency), ui.t.minor);
+        ui.row_colored(&t("popup.jitter"), &ms(m.net_jitter), ui.t.minor);
     }
 
     // traffic: since the start, today, this month and everything counted so far
     ui.group(&t("popup.traffic"));
     let tr = &m.traffic;
-    let text = ui.t.text;
-    let cell = |v: u64, bold: bool| (format_bytes(v), text, bold);
+    let (text, down, up) = (ui.t.text, ui.t.down, ui.t.up);
+    let cells = |rx: u64, tx: u64, bold: bool| vec![(format_bytes(rx), down, bold), (format_bytes(tx), up, bold)];
     let rows = vec![
-        TableRow { label: tf("popup.since_time", &[("when", &crate::util::start_text())]), label_color: None, cells: vec![cell(m.net_total_rx, false), cell(m.net_total_tx, false)], part: Some("popup.since_start") },
-        TableRow { label: t("popup.today"), label_color: None, cells: vec![cell(tr.today.0, false), cell(tr.today.1, false)], part: None },
-        TableRow { label: t("popup.this_month"), label_color: None, cells: vec![cell(tr.month.0, false), cell(tr.month.1, false)], part: None },
-        TableRow { label: t("popup.total_all"), label_color: Some(text), cells: vec![(format_bytes(tr.total.0), ui.t.down, true), (format_bytes(tr.total.1), ui.t.up, true)], part: None },
+        TableRow { label: tf("popup.since_time", &[("when", &crate::util::start_text())]), label_color: None, cells: cells(m.net_total_rx, m.net_total_tx, false), part: Some("popup.since_start") },
+        TableRow { label: t("popup.today"), label_color: None, cells: cells(tr.today.0, tr.today.1, false), part: None },
+        TableRow { label: t("popup.this_month"), label_color: None, cells: cells(tr.month.0, tr.month.1, false), part: None },
+        TableRow { label: t("popup.total_all"), label_color: Some(text), cells: cells(tr.total.0, tr.total.1, true), part: None },
     ];
     ui.table(&[t("popup.received"), t("popup.sent")], &rows);
     let since = tr.since.map(crate::traffic::date_text).unwrap_or_default();
@@ -2214,9 +2278,14 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             let start = ui.y;
             // hardware name (the Windows alias when an agent sends none)
             let name = if i.description.is_empty() { i.alias.clone() } else { i.description.clone() };
-            let value = if i.up { format!("{} / {}", format_bytes_rate(i.rx_bps), format_bytes_rate(i.tx_bps)) } else { t("popup.disconnected") };
-            let (lc, vc) = (ui.on_off(ui.t.text, i.enabled), ui.on_off(ui.t.text, i.enabled));
-            ui.row_lv(&name, &value, lc, if i.up { vc } else { ui.on_off(ui.t.dim, i.enabled) });
+            let lc = ui.on_off(ui.t.text, i.enabled);
+            if i.up {
+                let (rx, tx) = (format_bytes_rate(i.rx_bps), format_bytes_rate(i.tx_bps));
+                let parts = [(rx.as_str(), ui.on_off(ui.t.down, i.enabled)), (" / ", ui.on_off(ui.t.dim, i.enabled)), (tx.as_str(), ui.on_off(ui.t.up, i.enabled))];
+                ui.row_parts(&name, &parts, lc);
+            } else {
+                ui.row_lv(&name, &t("popup.disconnected"), lc, ui.on_off(ui.t.dim, i.enabled));
+            }
             // one line each: IPv4 addresses (every one copies on click), MAC (copies), link speed
             let dc = ui.on_off(ui.t.minor, i.enabled);
             if !i.ssid.is_empty() {
@@ -2635,18 +2704,16 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                     };
                     let col = match r.value {
                         Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
-                        Value::Temp(_) => ui.t.minor,
-                        // current watts in red everywhere
-                        Value::Power(_) => ui.t.minor,
-                        Value::Text(_) if r.key.ends_with("|temp") || own_tag.is_some() => ui.t.minor,
-                        _ => ui.t.text,
+                        // module details (type, speed) are no measurement
+                        Value::Text(_) if !(r.key.ends_with("|temp") || own_tag.is_some()) => ui.t.text,
+                        _ => ui.t.minor,
                     };
                     let tc = if own_tag.is_some() {
                         ui.t.text
                     } else if stats {
                         ui.t.stat
                     } else {
-                        ui.t.minor.alpha(0.8)
+                        ui.t.dim
                     };
                     let tag = own_tag.as_deref().or(tag.as_deref()).map(|s| (s, tc));
                     match r.value {
