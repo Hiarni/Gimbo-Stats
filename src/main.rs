@@ -371,6 +371,13 @@ fn main() {
 
     // the first start of a new version: say so once (not on a fresh install)
     let updated_from = (cfg.seen_version != util::VERSION).then(|| std::mem::replace(&mut cfg.seen_version, util::VERSION.to_string()));
+    if updated_from.as_deref() == Some("2.1.0") {
+        // 2.1.0 stretched these windows to the screen height and saved that as their size: they
+        // start over at their own size once
+        cfg.settings_window.clear();
+        cfg.traffic_window.clear();
+        cfg.drives_window.clear();
+    }
     if updated_from.is_some() {
         cfg.save();
     }

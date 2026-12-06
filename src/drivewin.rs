@@ -43,12 +43,31 @@ const SMART_ZERO: [&str; 12] = [
 
 /// "Gut" in green, "Vorsicht" orange, "Schlecht" red, unknown dim.
 pub fn status(th: &Theme, s: &SmartDrive) -> (String, Color) {
-    match s.status {
+    match health(s) {
         1 => (t("smart.good"), GREEN),
         2 => (t("smart.caution"), WARM),
         3 => (t("smart.bad"), CRIT),
         _ => (t("smart.unknown"), th.dim),
     }
+}
+
+/// The drive's rating: the one the helper reports, else worked out from its values the way
+/// CrystalDiskInfo does (many drives report none): an attribute at its threshold or under 10 %
+/// life left is bad, a counter that should stay 0 or under 30 % life is a caution.
+pub fn health(s: &SmartDrive) -> u8 {
+    if s.status != 0 {
+        return s.status;
+    }
+    if s.attrs.is_empty() && s.life.is_none() {
+        return 0;
+    }
+    let attrs = s.attrs.iter().map(attr_level).max().unwrap_or(0);
+    let life = match s.life {
+        Some(l) if l <= 10 => 2,
+        Some(l) if l <= 30 => 1,
+        _ => 0,
+    };
+    1 + attrs.max(life)
 }
 
 /// Remaining life: orange from 30 %, red from 10 %.
@@ -180,9 +199,6 @@ impl DriveWin {
         if select.is_some() && select != self.selected {
             self.selected = select;
             self.scroll = 0;
-            if self.visible {
-                self.fit.page_changed();
-            }
         }
         let s = self.dpi() as f32 / 96.0 * zoom;
         unsafe {
@@ -203,7 +219,7 @@ impl DriveWin {
                 if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
-                self.fit.opened(!placed);
+                self.fit.opened(placed);
                 self.zoom = zoom;
                 self.render(base, cfg, m, false);
             }
@@ -271,7 +287,6 @@ impl DriveWin {
             if self.selected != Some(*i) {
                 self.selected = Some(*i);
                 self.scroll = 0;
-                self.fit.page_changed();
             }
             self.invalidate();
         }
@@ -743,5 +758,12 @@ mod tests {
         assert_eq!(attr_level(&a("ReallocatedSectorsCount", 100, 10, 8)), 1);
         assert_eq!(attr_level(&a("ReallocatedSectorsCount", 9, 10, 300)), 2);
         assert_eq!(attr_level(&a("PowerOnHours", 96, 0, 18733)), 0);
+        let d = |status: u8, life: Option<u8>, attrs: Vec<SmartAttr>| SmartDrive { status, life, attrs, ..Default::default() };
+        assert_eq!(health(&d(0, None, vec![])), 0);
+        assert_eq!(health(&d(0, Some(97), vec![a("PowerOnHours", 96, 0, 18733)])), 1);
+        assert_eq!(health(&d(0, Some(25), vec![])), 2);
+        assert_eq!(health(&d(0, None, vec![a("PendingSectorCount", 100, 0, 2)])), 2);
+        assert_eq!(health(&d(0, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), 3);
+        assert_eq!(health(&d(2, Some(100), vec![])), 2);
     }
 }

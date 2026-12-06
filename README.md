@@ -38,9 +38,9 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   Linie oder Tabelle, Monatsübersicht, Rekorde (Höchstraten auch in Mbit/s), Verteilung nach Adapter und CSV-Export. Optional
   warnt Windows Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
   wählbar, ab Werk aus).
-- **Datenträger mit SMART**: im Detailfenster eine Karte je Laufwerk mit seinen
-  Laufwerksbuchstaben (auch über mehrere Laufwerke verteilte), Temperatur, Lesen/Schreiben und
-  SMART-Zustand. **Laufwerksdetails öffnen** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
+- **Datenträger mit SMART**: im Detailfenster eine Tabelle mit einer Zeile je Laufwerk (bei nur einem
+  eine Karte): Partitionen mit freiem Platz (auch über mehrere Laufwerke verteilte), Temperatur,
+  Lesen/Schreiben und SMART mit Zustand, Lebensdauer und Betrieb. **Details** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
   Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle
   SMART-Werte als Tabelle (etwa neu zugewiesene, schwebende und nicht korrigierbare Sektoren,
   Verschleiß, Reserve), jeder mit Erklärung beim Darüberfahren; auffällige Werte orange, kritische
@@ -76,8 +76,9 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   neuen, ein zweiter lädt sie, prüft sie gegen die SHA-256-Prüfsumme von GitHub, ersetzt die Dateien
   und startet neu. Ab Werk sucht Windows Stats einmal am Tag selbst und installiert ein Update, sobald
   kein Fenster offen ist (beides abschaltbar).
-- **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke öffnen so hoch wie ihre Seite; ist
-  der Bildschirm zu klein, erscheint eine schmale Bildlaufleiste wie in Windows 11.
+- **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke merken sich die Größe, die Sie
+  ihnen geben; beim ersten Öffnen richten sie sich nach dem Inhalt, höchstens 70 % der
+  Bildschirmhöhe, der Rest scrollt mit einer schmalen Bildlaufleiste wie in Windows 11.
 - **LibreHardwareMonitor-Update auf Knopfdruck**: Einstellungen > Sensoren zeigt die Version der
   Sensor-Bibliothek; ein Klick sucht nach einer neueren, ein zweiter installiert sie (Details unter
   [Sensoren](#sensoren)).

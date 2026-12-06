@@ -253,7 +253,7 @@ impl TrafficWin {
                 if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
-                self.fit.opened(!placed);
+                self.fit.opened(placed);
                 self.zoom = zoom;
                 self.scroll = 0;
                 // still hidden: lay the page out and fit the height before it shows
@@ -397,7 +397,6 @@ impl TrafficWin {
                 self.tab = tab;
                 self.offset = 0;
                 self.custom = None;
-                self.fit.page_changed();
             }
             Effect::Nav(d) => {
                 if self.custom.is_some() {

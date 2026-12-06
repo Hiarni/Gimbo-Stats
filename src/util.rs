@@ -322,10 +322,14 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w:
     }
 }
 
+/// Share of the screen height a window takes at most when it sizes itself (the first opening,
+/// without a size of the user's): a long page scrolls instead of filling the screen.
+pub const AUTO_HEIGHT_SHARE: f32 = 0.7;
+
 /// Make a window as tall as its page: `want` = client height the page needs, `client_h` = the
-/// client height now. Never taller than the work area of its screen (the page scrolls then);
-/// `grow_only` keeps a taller window as it is (switching pages does not make it jump), `centre`
-/// centres it vertically, else its top stays where it is unless the bottom would leave the screen.
+/// client height now. Never taller than `AUTO_HEIGHT_SHARE` of the work area of its screen (the
+/// page scrolls then); `grow_only` keeps a taller window as it is, `centre` centres it
+/// vertically, else its top stays where it is unless the bottom would leave the screen.
 pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i32, grow_only: bool, centre: bool) {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
@@ -342,7 +346,8 @@ pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i
         let work = mi.rcWork;
         let now = win.bottom - win.top;
         let frame = now - client_h;
-        let mut h = (want + frame).min(work.bottom - work.top);
+        let most = ((work.bottom - work.top) as f32 * AUTO_HEIGHT_SHARE) as i32;
+        let mut h = (want + frame).min(most);
         if grow_only {
             h = h.max(now);
         }
@@ -354,9 +359,10 @@ pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i
     }
 }
 
-/// When a window of Windows Stats fits its height to its page: once when it opens (exactly),
-/// and when the page changes (tab, page, drive: only taller). A height the user dragged stays
-/// until the window opens again; a maximised window is left alone.
+/// When a window of Windows Stats fits its height to its page: only when it opens without a
+/// size of the user's (the first time, or after the saved place left the screens), and then no
+/// taller than `AUTO_HEIGHT_SHARE` of the screen. A size the user gave it is kept as it is (it
+/// is saved when the window is moved, resized or closed); a maximised window is left alone.
 #[derive(Default)]
 pub struct AutoHeight {
     /// a fit is due: Some(grow_only)
@@ -367,23 +373,19 @@ pub struct AutoHeight {
 }
 
 impl AutoHeight {
-    pub fn opened(&mut self, centre: bool) {
-        self.pending = Some(false);
-        self.centre = centre;
-        self.user_sized = false;
+    /// The window opens; `own_size` = it took the place and size the user left it at.
+    pub fn opened(&mut self, own_size: bool) {
+        self.pending = (!own_size).then_some(false);
+        self.centre = !own_size;
+        self.user_sized = own_size;
     }
 
-    /// Another page or tab: the window grows if the new one is taller.
-    pub fn page_changed(&mut self) {
-        if !self.user_sized && self.pending.is_none() {
-            self.pending = Some(true);
-        }
-    }
-
-    /// The text size changed: fitted exactly again.
+    /// The text size changed: a window that sized itself fits again (one the user sized keeps
+    /// its height).
     pub fn refit(&mut self) {
-        self.pending = Some(false);
-        self.user_sized = false;
+        if !self.user_sized {
+            self.pending = Some(false);
+        }
     }
 
     /// WM_SIZING: the user drags the frame.

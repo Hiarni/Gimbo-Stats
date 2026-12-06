@@ -443,7 +443,7 @@ impl Settings {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
                 }
                 if tall.is_none() {
-                    self.fit.opened(!placed);
+                    self.fit.opened(placed);
                 }
                 self.scroll = 0;
                 // still hidden: lay the page out and fit the height before it shows
@@ -816,7 +816,6 @@ impl Settings {
                 self.end_edit();
                 self.page = p;
                 self.scroll = 0;
-                self.fit.page_changed();
                 self.invalidate();
                 None
             }

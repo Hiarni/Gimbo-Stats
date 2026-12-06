@@ -37,9 +37,9 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
   table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Windows Stats warns at
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
-- **Disks with SMART**: in the detail panel one card per drive with its drive letters (including
-  volumes spread over several drives), temperature, read/write and SMART health. **Open drive
-  details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
+- **Disks with SMART**: in the detail panel a table with one row per drive (a card when there is
+  only one): volumes with free space (including volumes spread over several drives), temperature,
+  read/write and SMART with health, life left and use. **Details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
   data read and written, volumes and every SMART value as a table (such as reallocated, pending and
   uncorrectable sectors, wear, spare), each explained on hover; values worth a look in orange,
   critical ones in red. SMART needs administrator rights.
@@ -72,8 +72,9 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
   restarts. By default Windows Stats looks once a day by itself and installs an update when no
   window is open (both can be switched off).
-- **Windows sized to their content**: settings, statistics and drives open as tall as their page;
-  on a small screen a slim scroll bar shows, as in Windows 11.
+- **Windows sized to their content**: settings, statistics and drives remember the size you give
+  them; the first time they fit their content, at most 70 % of the screen height, the rest scrolls
+  with a slim scroll bar as in Windows 11.
 - **LibreHardwareMonitor update on request**: Settings > Sensors shows the version of the sensor
   library; a click looks for a newer one, a second click installs it (details under [Sensors](#sensors)).
 - **German and English.** The Windows display language is picked automatically; Settings > General

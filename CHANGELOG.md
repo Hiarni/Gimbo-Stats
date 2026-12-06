@@ -12,6 +12,24 @@
 
 </div>
 
+## 2.2.0
+
+- Datenträger mit mehreren Laufwerken als breite Tabelle: je Laufwerk Partitionen mit Füllstand, Temperatur, Lesen/Schreiben und eine eigene SMART-Spalte mit Zustand, Lebensdauer, Betriebsstunden und „Details ›“ zum Laufwerke-Fenster
+- Einstellungen, Statistik und Laufwerke öffnen kompakter: Ihre eigene Fenstergröße bleibt gespeichert, ohne sie höchstens 70 % der Bildschirmhöhe
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Fenster-0EA5E9?style=flat-square" alt="Fenster"></picture> | Einstellungen, Statistik und Laufwerke nahmen beim Öffnen die ganze Bildschirmhöhe ein und vergaßen die selbst eingestellte Größe; Größen aus 2.1.0 werden einmal zurückgesetzt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Der Wechsel zu einer längeren Seite vergrößert das Fenster nicht mehr, sie scrollt stattdessen |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-14B8A6?style=flat-square" alt="Laufwerke"></picture> | SMART-Zustand „Unbekannt“ bei Laufwerken ohne eigene Bewertung: jetzt aus den Werten ermittelt (Gut, Vorsicht bei auffälligen Sektoren oder wenig Lebensdauer, Schlecht bei erreichter Grenze) |
+
+</details>
+
 ## 2.1.0
 
 - Updates: Einstellungen > Allgemein zeigt die Version, sucht auf GitHub nach einer neuen und installiert sie per Klick (gegen die SHA-256-Prüfsumme geprüft, danach Neustart); ab Werk einmal am Tag automatisch, sobald kein Fenster offen ist (abschaltbar)

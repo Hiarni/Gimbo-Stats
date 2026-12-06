@@ -12,6 +12,24 @@
 
 </div>
 
+## 2.2.0
+
+- Disks with several drives as a wide table: per drive the volumes with their fill, temperature, read/write and a SMART column of its own with health, life left, power-on hours and “Details ›” to the drives window
+- Settings, statistics and drives open more compactly: the size you give them is kept, without one at most 70 % of the screen height
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Windows-0EA5E9?style=flat-square" alt="Windows"></picture> | Settings, statistics and drives took the whole screen height on opening and forgot the size you gave them; sizes saved by 2.1.0 are reset once |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Switching to a longer page no longer makes the window taller, it scrolls instead |
+| <picture><img src="https://img.shields.io/badge/Drives-14B8A6?style=flat-square" alt="Drives"></picture> | SMART health “Unknown” on drives that give no rating of their own: now worked out from the values (good, caution on suspicious sectors or little life left, bad once a limit is reached) |
+
+</details>
+
 ## 2.1.0
 
 - Updates: Settings > General shows the version, looks for a new one on GitHub and installs it with a click (checked against the SHA-256 checksum, then a restart); by default once a day by itself when no window is open (can be switched off)

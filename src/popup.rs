@@ -588,8 +588,10 @@ impl Popup {
         let max_h = (room - margin * 2).max(t.s(120.0));
 
         // the window grows (up to MAX_EXTRA_DIP and the screen width) instead of cutting text off
-        let max_w = (t.s(WIDTH_DIP + MAX_EXTRA_DIP)).min(mon.right - mon.left - margin * 2).max(t.s(WIDTH_DIP));
-        let mut w = t.s(WIDTH_DIP + self.extra_dip).min(max_w);
+        // several drives make the disk window a wide table
+        let base = if kind == Kind::Disk && m.disks.len() >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
+        let max_w = (t.s(base + MAX_EXTRA_DIP)).min(mon.right - mon.left - margin * 2).max(t.s(WIDTH_DIP));
+        let mut w = t.s(base + self.extra_dip).min(max_w);
         let copied = self.copy_progress();
         let mut widened = false;
         let mut rescrolled = false;
@@ -653,7 +655,7 @@ impl Popup {
         if ui.overflow > 0 && !widened && w < max_w {
             widened = true;
             w = (w + ui.overflow + t.s(4.0)).min(max_w);
-            self.extra_dip = (w as f32 / t.scale - WIDTH_DIP).max(self.extra_dip);
+            self.extra_dip = (w as f32 / t.scale - base).max(self.extra_dip);
             continue;
         }
         // the page got shorter than the scroll: once more, scrolled less
@@ -2363,8 +2365,13 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     ui.group_begin();
     ui.row_colored(&read, &format_bytes_rate(m.disk_read), READ);
     ui.row_colored(&write, &format_bytes_rate(m.disk_write), WRITE);
+    // several drives: one table row each; a single drive keeps its card
+    if m.disks.len() >= 2 {
+        ui.group(&t("smart.drives_heading"));
+        disk_table(ui, m);
+    }
     // one card per drive: its volumes, temperature, rates and SMART
-    for (n, d) in m.disks.iter().enumerate() {
+    for (n, d) in m.disks.iter().enumerate().filter(|_| m.disks.len() < 2) {
         let mut parts: Vec<String> = Vec::new();
         if !d.bus.is_empty() {
             parts.push(d.bus.to_string());
@@ -2457,6 +2464,214 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
     let accent = ui.t.accent;
     ui.row_lv(&format!("{} \u{203A}", t("smart.details")), "", accent, accent);
     ui.clickable(start, Action::OpenDrives(d.index));
+}
+
+/// Width of a text.
+fn wm(ui: &mut Ui, text: &str, font: FontSpec) -> i32 {
+    ui.c.measure_text(text, font).0
+}
+
+/// Width of the disk window while it shows its drives as a table.
+const DISK_TABLE_DIP: f32 = 600.0;
+
+/// One volume in a drive's row: label, fill (none: read-only or a part of another volume's
+/// bar), the value on the right, faded.
+struct VolCell {
+    label: String,
+    frac: Option<f32>,
+    value: String,
+    faded: bool,
+}
+
+/// The drives as a table, one row each: model, volumes with their bars, temperature, rates
+/// and SMART (rating, life, use and the way to all values in the drives window).
+fn disk_table(ui: &mut Ui, m: &MetricsData) {
+    let f = ui.font(11.0, FW_NORMAL);
+    let fv = ui.font(10.5, FW_NORMAL);
+    let fs = ui.font(9.5, FW_NORMAL);
+    let fh = ui.font(9.0, FW_NORMAL);
+    let gap = ui.t.s(12.0);
+    let lh = ui.c.measure_text("X", f).1;
+    let lv = ui.c.measure_text("X", fv).1;
+    let ls = ui.c.measure_text("X", fs).1;
+    let bar_h = ui.t.s(4.0);
+    let heads = [t("smart.col_drive"), t("smart.col_volumes"), t("smart.col_temp"), t("popup.read_write"), t("smart.col_smart")];
+    let details = format!("{} \u{203A}", t("smart.details_short"));
+
+    // what each row shows, measured before anything is drawn
+    struct Row<'a> {
+        d: &'a crate::metrics::disks::PhysicalDisk,
+        kind: String,
+        vols: Vec<VolCell>,
+        temp: Option<(String, Color)>,
+        read: String,
+        write: String,
+        smart: Option<&'a crate::sensorhost::SmartDrive>,
+    }
+    let rows: Vec<Row> = m
+        .disks
+        .iter()
+        .enumerate()
+        .map(|(n, d)| {
+            let mut vols = Vec::new();
+            for l in &d.letters {
+                let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
+                let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
+                let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
+                if on.len() > 1 && on[0] != n {
+                    let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
+                    vols.push(VolCell { label, frac: None, value: tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), faded: true });
+                    continue;
+                }
+                let label = if on.len() > 1 { tf("smart.spans", &[("label", &label), ("n", &on.len().to_string())]) } else { label };
+                if v.readonly {
+                    vols.push(VolCell { label, frac: None, value: tf("popup.total", &[("size", &format_bytes(v.total))]), faded: false });
+                    continue;
+                }
+                let frac = v.total.saturating_sub(v.free) as f32 / v.total.max(1) as f32;
+                vols.push(VolCell { label, frac: Some(frac), value: format_bytes(v.free), faded: false });
+            }
+            let temp = m.disk_temp(d).map(|tc| {
+                let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
+                (format!("{tc:.0} \u{00B0}C"), col)
+            });
+            Row {
+                d,
+                kind: crate::drivewin::disk_kind(d),
+                vols,
+                temp,
+                read: format_bytes_rate(d.read_bps),
+                write: format_bytes_rate(d.write_bps),
+                smart: m.smart.iter().find(|s| s.index == d.index),
+            }
+        })
+        .collect();
+    let admin = m.helper_enabled && m.helper.running && !m.helper.elevated;
+    let smart_lines = |s: &crate::sensorhost::SmartDrive| {
+        let (word, col) = crate::drivewin::status(ui.t, s);
+        let life = s.life.map(|l| format!(" \u{00B7} {l} %")).unwrap_or_default();
+        let usage = tf("smart.usage_short", &[("h", &crate::util::format_int(s.hours)), ("c", &crate::util::format_int(s.cycles))]);
+        (word, col, life, usage)
+    };
+
+    // columns: drive, volumes (takes the rest), temperature, rates, SMART
+    let mut w_drive = wm(ui, &heads[0], fh);
+    let mut w_temp = wm(ui, &heads[2], fh);
+    let mut w_rw = wm(ui, &heads[3], fh);
+    let mut w_smart = wm(ui, &heads[4], fh).max(wm(ui, &details, fs));
+    for r in &rows {
+        w_drive = w_drive.max(wm(ui, &r.d.model, f)).max(wm(ui, &r.kind, fs));
+        if let Some((s, _)) = &r.temp {
+            w_temp = w_temp.max(wm(ui, s, f));
+        }
+        w_rw = w_rw.max(wm(ui, &r.read, f)).max(wm(ui, &r.write, f));
+        match r.smart {
+            Some(s) => {
+                let (word, _, life, usage) = smart_lines(s);
+                w_smart = w_smart.max(wm(ui, &format!("{word}{life}"), f)).max(wm(ui, &usage, fs));
+            }
+            None if admin => w_smart = w_smart.max(wm(ui, &t("smart.admin_short"), fs)),
+            None => {}
+        }
+    }
+    w_drive = w_drive.min(ui.w * 3 / 10);
+    let min_vol = ui.t.s(170.0);
+    let mut w_vol = ui.w - w_drive - w_temp - w_rw - w_smart - gap * 4;
+    if w_vol < min_vol {
+        ui.overflow = ui.overflow.max(min_vol - w_vol);
+        w_vol = min_vol;
+    }
+    let x_drive = ui.x0;
+    let x_vol = x_drive + w_drive + gap;
+    let x_temp = x_vol + w_vol + gap;
+    let x_rw = x_temp + w_temp + gap;
+    let x_smart = x_rw + w_rw + gap;
+
+    // header
+    let head_c = ui.t.dim.alpha(0.85);
+    ui.c.draw_text(&heads[0], x_drive, ui.y, fh, head_c);
+    ui.c.draw_text(&heads[1], x_vol, ui.y, fh, head_c);
+    let (h2, h3) = (wm(ui, &heads[2], fh), wm(ui, &heads[3], fh));
+    ui.c.draw_text(&heads[2], x_temp + w_temp - h2, ui.y, fh, head_c);
+    ui.c.draw_text(&heads[3], x_rw + w_rw - h3, ui.y, fh, head_c);
+    ui.c.draw_text(&heads[4], x_smart, ui.y, fh, head_c);
+    ui.y += ui.c.measure_text("X", fh).1 + ui.t.s(4.0);
+
+    let line_c = ui.t.dim.alpha(0.15);
+    for (i, r) in rows.iter().enumerate() {
+        let d = r.d;
+        let on = |c: Color| if d.enabled { c } else { c.alpha(0.45) };
+        let part = ui.begin_in(&d.model);
+        if i > 0 {
+            ui.c.fill_rect(ui.x0, ui.y, ui.w, 1, line_c);
+            ui.y += ui.t.s(5.0);
+        }
+        let y0 = ui.y;
+        // drive: model and kind; a click takes it out of the totals (or back in)
+        ui.clipped(&d.model, x_drive, y0, w_drive, f, on(ui.t.text));
+        ui.clipped(&r.kind, x_drive, y0 + lh, w_drive, fs, on(ui.t.dim));
+        let mut bottom = y0 + lh + ls;
+        // volumes: label and free space, the bar under them
+        let mut y = y0;
+        for v in &r.vols {
+            let vw = wm(ui, &v.value, fv);
+            let lc = if v.faded { ui.t.dim } else { ui.t.text };
+            let vc = if v.faded { ui.t.dim } else { ui.t.minor };
+            ui.clipped(&v.label, x_vol, y, w_vol - vw - ui.t.s(8.0), fv, on(lc));
+            ui.c.draw_text(&v.value, x_vol + w_vol - vw, y, fv, on(vc));
+            y += lv + ui.t.s(1.0);
+            if let Some(frac) = v.frac {
+                ui.c.fill_round_rect(x_vol, y, w_vol, bar_h, bar_h as f32 / 2.0, ui.t.dim.alpha(0.18));
+                let fw = (w_vol as f32 * frac.clamp(0.0, 1.0)).round() as i32;
+                if fw > 0 {
+                    ui.c.fill_round_rect(x_vol, y, fw.max(bar_h), bar_h, bar_h as f32 / 2.0, on(load_color(frac, ui.t.accent)));
+                }
+                y += bar_h;
+            }
+            y += ui.t.s(4.0);
+        }
+        bottom = bottom.max(y - ui.t.s(4.0));
+        // temperature and rates, right-aligned
+        if let Some((s, c)) = &r.temp {
+            let sw = wm(ui, s, f);
+            ui.c.draw_text(s, x_temp + w_temp - sw, y0, f, on(*c));
+        }
+        let (rw, ww) = (wm(ui, &r.read, f), wm(ui, &r.write, f));
+        ui.c.draw_text(&r.read, x_rw + w_rw - rw, y0, f, on(READ));
+        ui.c.draw_text(&r.write, x_rw + w_rw - ww, y0 + lh, f, on(WRITE));
+        bottom = bottom.max(y0 + lh * 2);
+        // SMART: rating and life, use, and all values in the drives window
+        match r.smart {
+            Some(s) => {
+                let (word, col, life, usage) = smart_lines(s);
+                let (ww, _) = ui.c.draw_text(&word, x_smart, y0, f, on(col));
+                ui.c.draw_text(&life, x_smart + ww, y0, f, on(ui.t.minor));
+                let tip = ui.font(9.5, FW_NORMAL);
+                ui.tips.push(Tip { x: x_smart, y: y0, w: w_smart, h: lh, font: tip, text: t("smart.status_tip") });
+                let mut sy = y0 + lh;
+                ui.c.draw_text(&usage, x_smart, sy, fs, on(ui.t.minor));
+                sy += ls + ui.t.s(1.0);
+                let (dw, dh) = ui.c.measure_text(&details, fs);
+                let hovered = ui.mouse.is_some_and(|(mx, my)| mx >= x_smart && mx < x_smart + dw && my >= sy && my < sy + dh);
+                ui.c.draw_text(&details, x_smart, sy, fs, ui.t.accent);
+                if hovered {
+                    ui.c.fill_rect(x_smart, sy + dh - ui.t.s(1.0).max(1), dw, ui.t.s(1.0).max(1), ui.t.accent);
+                }
+                ui.hits.push(Hit { x: x_smart, y: sy, w: dw, h: dh, action: Action::OpenDrives(d.index) });
+                bottom = bottom.max(sy + dh);
+            }
+            None if admin => {
+                let note = t("smart.admin_short");
+                ui.c.draw_text(&note, x_smart, y0, fs, ui.t.dim);
+                let tip = ui.font(9.5, FW_NORMAL);
+                ui.tips.push(Tip { x: x_smart, y: y0, w: w_smart, h: ls, font: tip, text: t("popup.needs_admin") });
+            }
+            None => {}
+        }
+        ui.hits.push(Hit { x: x_drive, y: y0, w: w_drive, h: bottom - y0, action: Action::ToggleDisk(d.key.clone()) });
+        ui.y = bottom + ui.t.s(5.0);
+        ui.finish(part);
+    }
 }
 
 fn draw_battery(ui: &mut Ui, m: &MetricsData) {
