@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.3.3
+
+- The sensor helper reads the drives one after another instead of all at once: reading them at once ended it after a few minutes on some PCs
+- Disks: “Caution” and “Bad” now come with a percentage too, worked out from the life left and suspicious sectors (the tooltip explains the calculation)
+- Settings: updates have their own page in the sidebar; a slider sets how many processes the detail panels list (1–20, 5 by default)
+- Battery panel and battery widget in the colours of the other panels
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-6.svg" alt="6 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | Since 2.3.0 many drives showed no temperature: the sensor helper left out drives it was reading at that moment |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A drive was blamed for a crash and read only through Windows for 7 days even when the sensor helper had not crashed; only real crashes count now, old marks are dropped |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | When the sensor library once gave no SMART values, the drive stayed with Windows for good and often showed none; now the library is asked first every time |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | Drives read only through Windows show their temperature from their SMART values |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A crash of the sensor helper is now in `sensors.log` with its reason |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | On short settings pages the GitHub link sat on top of the menu items |
+
+</details>
+
 ## 2.3.2
 
 - The sensor helper no longer quits unnoticed: a driver or the library can no longer close its connection to Windows Stats, and every unexpected stop is in `sensors.log` with its reason

@@ -20,8 +20,9 @@
 //     <temperature> <warning temperature> <critical temperature> <nvme 0|1> <firmware>
 //   A <drive> <id> <type> <name> <current> <worst> <threshold> <raw>
 //
-// Each drive is read on a thread of its own (DriveWorker): a drive that does not answer (asleep,
-// a hanging controller) holds up only itself and is reported as D <drive> NoResponse. Where the
+// Each drive is read on a thread of its own (DriveWorker), one drive at a time through the
+// library: a drive that does not answer (asleep, a hanging controller) holds up only the drives,
+// never the other readings, and is reported as D <drive> NoResponse. Where the
 // library has no SMART data for a drive, fails on it or crashed on it, the values come from
 // Windows (WMI, ATA/SATA drives).
 //
@@ -66,7 +67,12 @@ static class Program
     {
         // a failure must end the helper quietly (Windows Stats starts it again), never with a
         // crash dialog or an error report
-        AppDomain.CurrentDomain.UnhandledException += (s, e) => Environment.Exit(3);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+        {
+            // its reason in sensors.log first: the handler ends the process
+            Log.Write($"helper {Version} crashed: {e.ExceptionObject}");
+            Environment.Exit(3);
+        };
 
         // the library update must not load the library it replaces: dispatched before any code
         // that uses it is compiled
@@ -90,8 +96,6 @@ static class Program
             else if (args[i] == "--needs" && i + 1 < args.Length) Needs = args[++i];
             else if (args[i] == "--after-crash") AfterCrash = true;
         }
-        // a crash on any thread: its reason in sensors.log (the process still ends)
-        AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write($"helper {Version} crashed: {e.ExceptionObject}");
         interval = Math.Max(500, Math.Min(60000, interval));
 
         // the parent is opened once and its handle kept: a reused process id cannot fool the
@@ -172,7 +176,10 @@ static class Program
                 foreach (var hw in computer.Hardware)
                 {
                     if (!Sent(needs, hw.HardwareType)) continue;
-                    if (hw.HardwareType == HardwareType.Storage && drives.Any(w => w.Hardware == hw && w.Busy)) continue;
+                    // a drive: the readings of its last finished read (its thread may be reading
+                    // it again right now; skipping it then left its temperature out)
+                    var worker = hw.HardwareType == HardwareType.Storage ? drives.FirstOrDefault(w => w.Hardware == hw) : null;
+                    if (worker != null) { output.Write(worker.SensorLines); continue; }
                     // one device failing (a driver error) does not end the others
                     // read into a buffer: an error of the device (even an IOException, such as a
                     // locked BitLocker volume) must not look like Windows Stats closing stdout
@@ -319,7 +326,7 @@ static class Program
         }
     }
 
-    static void Emit(TextWriter o, IHardware hw, bool ring0)
+    internal static void Emit(TextWriter o, IHardware hw, bool ring0)
     {
         foreach (var s in hw.Sensors)
         {
@@ -404,30 +411,40 @@ sealed class UpdateVisitor : IVisitor
     public void VisitParameter(IParameter parameter) { }
 }
 
-/// Reads one drive on its own thread: its update (sensors and SMART) can take seconds on a
-/// sleeping hard disk or never return on a hanging controller, and must not hold up the others.
-/// When the library gets no SMART data from a drive, fails on it or crashed the helper reading it
-/// (a marker file in %TEMP% names the drive while it is being read), the drive's SMART values are
-/// read through Windows instead (WmiSmart). Failures go to sensors.log next to the app's log.
+/// Reads one drive on its own thread, so a drive that does not answer (asleep, a hanging
+/// controller) holds up only the drives, never the CPU and GPU readings. The library is used for
+/// one drive at a time (Gate): it is not made for reading several drives at once, and doing so
+/// ended the helper on some machines. When the library has no SMART data for a drive or fails on
+/// it, that read takes the drive's SMART values from Windows instead (WmiSmart). A drive the
+/// library itself crashed on (a marker file in %TEMP% names the drive while it is read) is read
+/// only through Windows for a week. Failures go to sensors.log next to the app's log.
 sealed class DriveWorker
 {
     /// a read running this long counts as no answer
     const int HungMs = 10000;
     /// how long the library is not used again for a drive the helper crashed on
     static readonly TimeSpan AvoidFor = TimeSpan.FromDays(7);
+    /// the marker of a drive the library crashed on (2.3.1 and 2.3.2 also blamed drives for
+    /// ends that were no crash: their "crash" markers are dropped)
+    const string CrashKind = "libcrash";
+
+    /// One drive read through the library at a time.
+    static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
 
     public readonly IHardware Hardware;
     readonly AutoResetEvent go = new AutoResetEvent(false);
     readonly int drive = -1;
     /// the library crashed the helper on this drive: Windows only
     readonly bool avoid;
-    /// the library has given no SMART data for this drive: Windows from now on
-    volatile bool viaWindows;
-    /// Windows had none either (NVMe, USB): not asked again
+    /// the library gave no SMART data last time (logged once)
+    bool told;
+    /// Windows has none for this drive either (NVMe, USB): not asked again
     bool windowsEmpty;
     volatile bool busy;
     volatile bool smart;
     volatile bool answered;
+    /// reading through the library right now, since this tick
+    volatile bool reading;
     int started;
     volatile string[] lines = new string[0];
 
@@ -437,8 +454,9 @@ sealed class DriveWorker
         try { drive = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage?.DriveNumber ?? -1; } catch { }
         try
         {
-            var crash = Marker("crash");
+            var crash = Marker(CrashKind);
             avoid = File.Exists(crash) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crash) < AvoidFor;
+            if (avoid) Log.Write($"drive {drive} ({hw.Name}): the library crashed on it before; read through Windows until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
         }
         catch { }
         new Thread(Run) { IsBackground = true, Name = "drive " + drive }.Start();
@@ -448,56 +466,48 @@ sealed class DriveWorker
 
     static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
 
-    /// At start: the "reading" markers the last helper left. Only after a crash (not when
-    /// Windows Stats ended it) and only when it was reading a single drive is that drive the
-    /// culprit; the library then leaves it alone. The first read of every drive happens one at
-    /// a time (Probe), so a crash on it names one drive.
+    /// At start: the "reading" marker the last helper left. Only after a real crash (Windows
+    /// Stats passes --after-crash only then, not when the helper was ended or ended itself) is
+    /// that drive the culprit; drives are read one at a time, so there is at most one.
     public static void CheckMarkers(bool afterCrash)
     {
         try
         {
             var dir = Path.GetTempPath();
-            // 2.3.0 also blamed drives when Windows Stats ended the helper: forget those
             foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.crashed")) File.Delete(old);
+            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.crash")) File.Delete(old);
             var left = Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.reading");
             if (afterCrash && left.Length == 1)
             {
                 var name = Path.GetFileName(left[0]);
                 var num = name.Substring("WindowsStats.Sensors.drive".Length).Split('.')[0];
-                File.WriteAllText(MarkerOf(int.Parse(num, CultureInfo.InvariantCulture), "crash"), DateTime.Now.ToString("s"));
-                Log.Write($"drive {num}: the helper ended while reading it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
-            }
-            else if (afterCrash && left.Length > 1)
-            {
-                Log.Write("the helper ended while reading several drives; they are now read one at a time to find the one");
+                File.WriteAllText(MarkerOf(int.Parse(num, CultureInfo.InvariantCulture), CrashKind), DateTime.Now.ToString("s"));
+                Log.Write($"drive {num}: the helper crashed while the library read it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
             }
             foreach (var f in left) File.Delete(f);
         }
         catch { }
     }
 
-    /// The first read of each drive, one drive at a time.
-    static readonly SemaphoreSlim Probe = new SemaphoreSlim(1, 1);
-    bool probed;
-
-    /// Reading now (its sensors are not sent meanwhile), or read only through Windows (the
-    /// library's sensors of it are not updated).
-    public bool Busy => busy || avoid;
+    /// The sensor lines ("S ...") of the last finished read through the library; empty for a
+    /// drive read only through Windows.
+    public string SensorLines => sensorLines;
+    volatile string sensorLines = "";
 
     /// Read again if the last read is done; `withSmart`: also collect the SMART lines.
     public void Kick(bool withSmart)
     {
         if (busy || (avoid && !withSmart)) return;
         smart = withSmart;
-        started = Environment.TickCount;
         busy = true;
         go.Set();
     }
 
-    /// The SMART lines of the last read, or a "no answer" line while a read hangs.
+    /// The SMART lines of the last read, or a "no answer" line while a read through the library
+    /// hangs (waiting for another drive's read does not count).
     public string[] SmartLines()
     {
-        if (busy && drive >= 0 && Environment.TickCount - started > HungMs)
+        if (reading && drive >= 0 && Environment.TickCount - started > HungMs)
             return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "") };
         return lines;
     }
@@ -508,25 +518,30 @@ sealed class DriveWorker
         {
             go.WaitOne();
             string[] got = null;
-            if (!avoid)
+            // another drive hanging in the library: this read is skipped (last values stay)
+            if (!avoid && Gate.Wait(HungMs))
             {
-                // a drive that hangs on its first read lets the others go on after a while
-                bool held = !probed && Probe.Wait(HungMs);
-                try { File.WriteAllText(Marker("reading"), DateTime.Now.ToString("s")); } catch { }
-                got = ReadLibrary();
-                try { File.Delete(Marker("reading")); } catch { }
-                probed = true;
-                if (held) Probe.Release();
+                try
+                {
+                    try { File.WriteAllText(Marker("reading"), DateTime.Now.ToString("s")); } catch { }
+                    started = Environment.TickCount;
+                    reading = true;
+                    got = ReadLibrary();
+                    reading = false;
+                    try { File.Delete(Marker("reading")); } catch { }
+                }
+                finally { Gate.Release(); }
             }
             if (smart && (got == null || got.Length == 0) && !windowsEmpty)
             {
-                // the library had nothing (or failed): Windows' own SMART data
-                if (!viaWindows && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
-                viaWindows = true;
-                got = WmiSmart.Read(drive);
-                windowsEmpty = got.Length == 0;
+                // the library had nothing this time (or failed): Windows' own SMART data
+                if (!told && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
+                told = true;
+                var win = WmiSmart.Read(drive);
+                windowsEmpty = win.Length == 0;
+                if (win.Length > 0 || got == null) got = win;
             }
-            if (smart && got != null)
+            if (smart && got != null && (got.Length > 0 || lines.Length == 0))
             {
                 lines = got;
                 // the first SMART read: show it at once instead of after the next interval
@@ -544,14 +559,17 @@ sealed class DriveWorker
         try
         {
             Hardware.Update();
-            if (!smart || viaWindows) return new string[0];
+            var s = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+            Program.Emit(s, Hardware, false);
+            sensorLines = s.ToString();
+            if (!smart) return new string[0];
             var w = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
             Program.EmitSmart(w, Hardware);
             return w.ToString().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
         }
         catch (Exception e)
         {
-            Log.Write($"drive {drive} ({Hardware.Name}): {e.GetType().Name}: {e.Message}");
+            Log.Once("drive " + drive, $"drive {drive} ({Hardware.Name}): {e.GetType().Name}: {e.Message}");
             return null;
         }
     }

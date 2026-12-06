@@ -106,8 +106,8 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
 impl SensorHost {
     /// The unsigned sensor helper always runs with the caller's user privileges.
     /// Do not introduce UAC elevation without a protected, authenticated deployment.
-    /// `after_crash`: the helper before this one ended by itself or hung; the drives it was
-    /// reading then are the suspects (the helper checks its marker files only then).
+    /// `after_crash`: the helper before this one crashed (see `crashed`); the drive it was
+    /// reading then is the suspect (the helper checks its marker files only then).
     pub fn start(interval_ms: u32, needs: &str, after_crash: bool) -> Option<SensorHost> {
         let path = helper_path()?;
         if !dotnet48() {
@@ -212,11 +212,18 @@ pub struct Supervisor {
     failures: u32,
     /// the helper stopped by itself and is waiting to be started again
     stopped: bool,
-    /// the last helper ended by itself or hung: the next one is told so
+    /// the last helper crashed: the next one is told so
     after_crash: bool,
 }
 
 impl SensorHost {
+    /// The helper crashed (not: ended itself on purpose, was ended, or hangs). Its own ends have
+    /// exit codes 0 (Windows Stats gone), 2 (an error it logged) and 4 (its output failed); only
+    /// after a real crash may a drive it was reading be blamed (`--after-crash`).
+    fn crashed(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(st)) if !matches!(st.code(), Some(0 | 2 | 4)))
+    }
+
     /// How the process ended, for the log: its exit code, or that it still ran (hung).
     fn end_reason(&mut self) -> String {
         match self.child.try_wait() {
@@ -257,7 +264,7 @@ impl Supervisor {
             let wait = restart_delay(self.failures);
             let why = h.end_reason();
             crate::log!("sensor helper stopped or stopped answering ({why}); starting it again in {} s", wait.as_secs());
-            self.after_crash = true;
+            self.after_crash = h.crashed();
             self.host = None;
             self.stopped = true;
             self.retry_at = Some(now + wait);

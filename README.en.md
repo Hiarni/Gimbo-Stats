@@ -31,7 +31,8 @@
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
 - **Disks with SMART**: in the detail panel a table with one row per drive (a card when there is
   only one): volumes with free space (including volumes spread over several drives), temperature,
-  read/write and SMART with health, life left and use. Which drives it lists, and how many before
+  read/write and SMART with health in percent (life left, with “Caution” or “Bad” minus suspicious
+  sectors) and use. Which drives it lists, and how many before
   the rest can be expanded, is set under Settings > Appearance; drives with a warning always come
   first. **Details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
   data read and written, volumes and every SMART value as a table (such as reallocated, pending and
@@ -62,7 +63,7 @@
   keeps growing for hours, when a local drive is almost full, and when the battery reaches a level
   while charging (such as 80 %, to spare it). Notifications wait while a
   full-screen game or presentation runs or Focus is on.
-- **Updates**: Settings > General shows the version; a click looks for a new one on GitHub, a second
+- **Updates**: Settings > Updates shows the version; a click looks for a new one on GitHub, a second
   one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
   restarts. By default Windows Stats looks once a day by itself and installs an update when no
   window is open (both can be switched off).
@@ -130,6 +131,10 @@ traffic figures, the SMART values and the battery values are made-up sample data
 **Privacy**
 
 ![Privacy settings](docs/images/en/settings-5.png)
+
+**Updates**
+
+![Updates with the version, the daily check and the automatic install](docs/images/en/settings-6.png)
 
 </details>
 
@@ -200,8 +205,8 @@ Advanced sensors are on by default (they can be switched off in **Settings > Sen
 `sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 60 MB of memory)
 and ends together with it. It reads only what is on screen: the CPU all the time, the GPU every few
 seconds in the background, and the motherboard, memory modules, drives and SMART only while their
-window is open. Each drive is read on its own: one that is asleep or hangs does not hold up the
-other readings and shows “No answer”. Where the sensor library cannot handle a drive, the helper
+window is open. The drives are read one after another on threads of their own: one that is asleep or hangs
+does not hold up the CPU, GPU and other readings and shows “No answer”. Where the sensor library cannot handle a drive, the helper
 reads its SMART values straight from Windows (SATA drives); why is noted in
 `%APPDATA%\WindowsStats\sensors.log`. Windows Stats **never installs a driver**. Unsupported readings stay empty
 instead of showing made-up values.
@@ -216,7 +221,7 @@ previous files are put back. Writing to the program folder needs the rights the 
 ## Privacy and security
 
 - **No** telemetry. No network ports, no internet connection needed. Once a day Windows Stats asks
-  GitHub for the newest version (can be switched off in Settings > General > Updates); it sends
+  GitHub for the newest version (can be switched off in Settings > Updates); it sends
   nothing beyond what every web request contains. **Check for updates** in Settings > Sensors asks
   nuget.org for a newer LibreHardwareMonitor.
 - **The external IP is on by default** (it can be switched off in Settings > Privacy; once off, only a

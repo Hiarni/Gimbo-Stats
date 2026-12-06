@@ -148,6 +148,8 @@ pub struct Config {
 pub const GAP_MAX: u32 = 40;
 /// Most drives the disk window can be set to list before folding.
 pub const DISK_ROWS_MAX: u32 = 16;
+/// Most rows of a process list in the detail panels (CPU, memory, disk, network).
+pub const TOP_MAX: u32 = 20;
 pub const EDGE_MAX: u32 = 60;
 
 impl Default for Config {
@@ -200,7 +202,7 @@ impl Default for Config {
             chart_width: 64,
             bar_width: "small".into(),
             mode: "auto".into(),
-            top_processes: 10,
+            top_processes: 5,
             stretched: Vec::new(),
             language: "auto".into(),
             net_disabled: Vec::new(),
@@ -408,7 +410,7 @@ impl Config {
         self.widget_gap = self.widget_gap.min(GAP_MAX);
         self.edge_left = self.edge_left.min(EDGE_MAX);
         self.edge_right = self.edge_right.min(EDGE_MAX);
-        self.top_processes = self.top_processes.clamp(1, 30);
+        self.top_processes = self.top_processes.clamp(1, TOP_MAX);
         self.disk_rows = self.disk_rows.clamp(1, DISK_ROWS_MAX);
         self.offset = self.offset.clamp(-2000, 2000);
         if !matches!(self.theme.as_str(), "auto" | "dark" | "light") {

@@ -79,6 +79,42 @@ pub fn health(s: &SmartDrive) -> u8 {
     1 + attrs.max(life)
 }
 
+/// The drive's condition in %, shown next to its rating: its own life figure (SSDs), lowered by
+/// what makes it a caution or bad. Every counter that should stay 0 costs 20·log10(1 + n)
+/// points (1 sector 6, 10 sectors 21, 100 sectors 40), reallocated, pending and uncorrectable
+/// sectors fully, the other such counters half; a caution stays at most 95 %, a bad drive or an
+/// attribute at its threshold at most 10 %. None without SMART values or while it does not answer.
+pub fn condition(s: &SmartDrive) -> Option<u8> {
+    let rating = health(s);
+    if rating == 0 || rating == 4 || (s.attrs.is_empty() && s.life.is_none() && rating < 2) {
+        return None;
+    }
+    let mut cost = 0.0f32;
+    for a in &s.attrs {
+        let n = a.raw & 0xFFFF_FFFF;
+        if n == 0 || !SMART_ZERO.contains(&a.kind.as_str()) {
+            continue;
+        }
+        let weight = match a.kind.as_str() {
+            "ReallocatedSectorsCount" | "PendingSectorCount" | "UncorrectableSectorCount" => 1.0,
+            _ => 0.5,
+        };
+        cost += weight * 20.0 * (1.0 + n as f32).log10();
+    }
+    let mut p = (100.0 - cost).min(s.life.map_or(100.0, f32::from));
+    if rating >= 3 || s.attrs.iter().any(|a| attr_level(a) >= 2) {
+        p = p.min(10.0);
+    } else if rating == 2 {
+        p = p.min(95.0);
+    }
+    Some(p.round().clamp(1.0, 100.0) as u8)
+}
+
+/// " · 92 %" after the rating, or nothing.
+pub fn condition_suffix(s: &SmartDrive) -> String {
+    condition(s).map(|p| format!(" \u{00B7} {p} %")).unwrap_or_default()
+}
+
 /// Remaining life: orange from 30 %, red from 10 %.
 fn life_color(th: &Theme, life: u8) -> Color {
     if life <= 10 {
@@ -482,9 +518,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
                 let (word, col) = status(ui.t, s);
                 let (ww, _) = ui.c.draw_text(&word, tx, y3, f2, col);
                 let mut rest = String::new();
-                if let Some(l) = s.life {
-                    rest.push_str(&format!(" \u{00B7} {l} %"));
-                }
+                rest.push_str(&condition_suffix(s));
                 if let Some(tc) = s.temp.map(|v| v as f32).or(m.disk_temp(d)) {
                     rest.push_str(&format!(" \u{00B7} {tc:.0} \u{00B0}C"));
                 }
@@ -540,6 +574,11 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
     items.push((t("smart.status"), word, col, String::new(), Some(status_tip(s))));
     if let Some(l) = s.life {
         items.push((t("drives.life"), format!("{l} %"), life_color(ui.t, l), String::new(), Some(t("drives.life_tip"))));
+    }
+    // the condition where it says more than the life figure (a caution, an HDD without one)
+    if let Some(p) = condition(s).filter(|p| s.life != Some(*p)) {
+        let pc = if health(s) >= 2 { col } else { ui.t.minor };
+        items.push((t("drives.condition"), format!("{p} %"), pc, String::new(), Some(t("drives.condition_tip"))));
     }
     if let Some(tc) = s.temp.map(|v| v as f32).or(m.disk_temp(d)) {
         let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
@@ -774,5 +813,14 @@ mod tests {
         assert_eq!(health(&d(0, None, vec![a("PendingSectorCount", 100, 0, 2)])), 2);
         assert_eq!(health(&d(0, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), 3);
         assert_eq!(health(&d(2, Some(100), vec![])), 2);
+        // condition: life as it is for a good drive, lowered by bad sectors, capped by the rating
+        assert_eq!(condition(&d(0, None, vec![])), None);
+        assert_eq!(condition(&d(0, Some(92), vec![a("PowerOnHours", 96, 0, 18733)])), Some(92));
+        assert_eq!(condition(&d(0, None, vec![a("PowerOnHours", 96, 0, 18733)])), Some(100));
+        assert_eq!(condition(&d(0, None, vec![a("PendingSectorCount", 100, 0, 9)])), Some(80));
+        assert_eq!(condition(&d(0, Some(97), vec![a("ReallocatedSectorsCount", 100, 10, 1)])), Some(94));
+        assert_eq!(condition(&d(2, Some(100), vec![])), Some(95));
+        assert_eq!(condition(&d(0, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), Some(10));
+        assert_eq!(condition(&d(4, None, vec![])), None);
     }
 }

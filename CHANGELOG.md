@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.3.3
+
+- Das Sensor-Hilfsprogramm liest die Laufwerke nacheinander statt gleichzeitig: das gleichzeitige Lesen beendete es auf manchen PCs nach einigen Minuten
+- Datenträger: neben „Vorsicht“ und „Schlecht“ steht jetzt auch ein Prozentwert, berechnet aus der Lebensdauer und auffälligen Sektoren (der Tooltip erklärt die Rechnung)
+- Einstellungen: Updates haben eine eigene Seite in der Seitenleiste; wie viele Prozesse die Detailfenster zeigen, stellt ein Schieberegler ein (1–20, ab Werk 5)
+- Akku-Fenster und Akku-Widget in den Farben der übrigen Fenster
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-6.svg" alt="6 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Seit 2.3.0 fehlte die Temperatur vieler Laufwerke: Laufwerke, die gerade gelesen wurden, ließ das Sensor-Hilfsprogramm aus |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Laufwerk galt als Absturzursache und wurde 7 Tage nur über Windows gelesen, auch wenn das Sensor-Hilfsprogramm gar nicht abgestürzt war; jetzt zählen nur echte Abstürze, alte Markierungen werden verworfen |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Lieferte die Sensor-Bibliothek einmal keine SMART-Werte, blieb das Laufwerk für immer bei Windows und zeigte oft gar keine; jetzt wird jedes Mal zuerst die Bibliothek gefragt |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Laufwerke, die nur über Windows gelesen werden, zeigen ihre Temperatur aus den SMART-Werten |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Hilfsprogramms steht jetzt mit Grund in `sensors.log` |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Auf kurzen Einstellungsseiten lag der GitHub-Link über den Menüpunkten |
+
+</details>
+
 ## 2.3.2
 
 - Das Sensor-Hilfsprogramm beendet sich nicht mehr unbemerkt: Treiber oder Bibliothek können seine Verbindung zu Windows Stats nicht mehr schließen, jeder unerwartete Abbruch steht mit Grund in `sensors.log`

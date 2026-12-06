@@ -1,7 +1,7 @@
 //! Taskbar widgets: BarChart, LineChart, Mini, Speed, DualChart, Battery.
 //! Every widget draws into a horizontal strip of height `Theme::inner_h`.
 
-use crate::canvas::{ramp, Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD, usage_color, GREEN, RED, YELLOW};
+use crate::canvas::{ramp, Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD, usage_color};
 use crate::metrics::MetricsData;
 use crate::util::{format_bytes_rate, format_size};
 
@@ -794,12 +794,14 @@ impl Widget for BatteryWidget {
         let by = y + (t.inner_h - bh) / 2;
         c.stroke_round_rect(bx, by, bw, bh, t.dim);
         c.fill_rect(bx + bw, by + bh / 2 - t.s(1.5), t.s(1.5), t.s(3.0), t.dim); // nub
+        // plugged in: the accent colour; on battery white, warm under 30 %, critical under 15 %
+        // (the two warning levels of every other widget)
         let fill_col = if b.charging || b.on_ac {
-            GREEN
+            t.accent
         } else if b.level < 0.15 {
-            RED
+            crate::canvas::CRIT
         } else if b.level < 0.3 {
-            YELLOW
+            crate::canvas::WARM
         } else {
             t.text
         };

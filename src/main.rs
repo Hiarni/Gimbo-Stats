@@ -378,6 +378,10 @@ fn main() {
         cfg.traffic_window.clear();
         cfg.drives_window.clear();
     }
+    if updated_from.as_deref().is_some_and(|v| !v.is_empty() && lhm::newer("2.3.3", v)) && cfg.top_processes == 10 {
+        // the old default of the process lists: the new one (5) unless it was chosen
+        cfg.top_processes = 5;
+    }
     if updated_from.is_some() {
         cfg.save();
     }
@@ -1993,7 +1997,7 @@ unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                     app.open_panel(kind);
                     None
                 } else if std::mem::take(&mut app.toast_settings) {
-                    app.settings.page = 0;
+                    app.settings.page = settings::PAGE_UPDATES;
                     app.open_settings();
                     None
                 } else {

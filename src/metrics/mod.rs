@@ -199,6 +199,8 @@ impl MetricsData {
             .or_else(|| temps.iter().find(|r| unique_name && named(r)))
             .or_else(|| temps.iter().find(|r| number(r) == Some(d.index)))
             .map(|r| r.value)
+            // a drive read only through Windows has no sensor readings, only its SMART values
+            .or_else(|| self.smart.iter().find(|s| s.index == d.index).and_then(|s| s.temp).map(|t| t as f32).filter(|t| sensorview::temp_ok(*t)))
     }
 
     /// What the strip's temperature widget shows, left to right: the CPU and the GPU when each

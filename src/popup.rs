@@ -2476,7 +2476,11 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
     };
     let font = ui.font(9.5, FW_NORMAL);
     let (word, col) = crate::drivewin::status(ui.t, s);
-    let life = s.life.map(|l| format!(" \u{00B7} {}", tf("smart.life", &[("v", &l.to_string())]))).unwrap_or_default();
+    let life = match crate::drivewin::condition(s) {
+        Some(p) if s.life == Some(p) => format!(" \u{00B7} {}", tf("smart.life", &[("v", &p.to_string())])),
+        Some(p) => format!(" \u{00B7} {}", tf("smart.condition", &[("v", &p.to_string())])),
+        None => String::new(),
+    };
     let start = ui.y;
     let minor = ui.t.minor;
     ui.row_parts(&t("smart.status"), &[(&word, col), (&life, minor)], ui.t.dim);
@@ -2583,7 +2587,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     let admin = m.helper_enabled && m.helper.running && !m.helper.elevated;
     let smart_lines = |s: &crate::sensorhost::SmartDrive| {
         let (word, col) = crate::drivewin::status(ui.t, s);
-        let life = s.life.map(|l| format!(" \u{00B7} {l} %")).unwrap_or_default();
+        let life = crate::drivewin::condition_suffix(s);
         let usage = tf("smart.usage_short", &[("h", &crate::util::format_int(s.hours)), ("c", &crate::util::format_int(s.cycles))]);
         (word, col, life, usage)
     };
@@ -2755,8 +2759,9 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         more => tf("popup.batteries_n", &[("n", &more.len().to_string())]),
     };
     ui.title_r(&t("popup.battery"), &sub, &state);
-    let col = if b.charging || b.on_ac {
-        GREEN
+    // like every other chart and level: the accent colour, warm and critical only when it runs low
+    let col = if b.on_ac {
+        ui.t.accent
     } else if b.level < 0.15 {
         CRIT
     } else if b.level < 0.3 {
@@ -2791,7 +2796,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.row_colored(&t("popup.charge_power"), &format!("+{}", watt_now(rate / 1000.0)), ui.t.minor);
     }
     if let Some(mv) = packs.iter().find_map(|p| p.voltage_mv) {
-        ui.row(&t("popup.voltage"), &format!("{} V", crate::util::format_decimal(mv as f64 / 1000.0, 2)));
+        ui.row_colored(&t("popup.voltage"), &format!("{} V", crate::util::format_decimal(mv as f64 / 1000.0, 2)), ui.t.minor);
     }
     ui.row(&t("popup.battery_saver"), &t(if b.saver { "popup.on" } else { "popup.off" }));
     if !b.on_ac {
@@ -2804,7 +2809,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
         };
         let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
-        // current watts in red everywhere
+        // measured values white, average / min / max grey (as in every table)
         let now_c = ui.t.minor;
         ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, now_c, true), (a, dim, false), (lo, dim, false), (hi, dim, false)], part: None }]);
         ui.note(&tf("popup.since_app_start", &[("when", &crate::util::start_text())]));
@@ -2819,7 +2824,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
                 Some(w) => format!("{} \u{00B7} {} Wh", pct(used_pct), crate::util::format_decimal(w as f64 / 1000.0, 1)),
                 None => pct(used_pct),
             };
-            ui.row_colored(&t("popup.used_energy"), &used, ui.t.stat);
+            ui.row_colored(&t("popup.used_energy"), &used, ui.t.minor);
             // the average over this time on battery: energy used per hour, else the sampled power
             let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.avg());
             if let Some(w) = avg_w {
@@ -2842,14 +2847,14 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         let (designed, full): (u32, u32) = (packs.iter().map(|p| p.designed_mwh).sum(), packs.iter().map(|p| p.full_mwh).sum());
         let wh = |mwh: u32| format!("{} Wh", crate::util::format_decimal(mwh as f64 / 1000.0, 1));
         ui.row_colored(&t("popup.capacity_now"), &wh(full), ui.t.minor);
-        ui.row_colored(&t("popup.capacity_new"), &wh(designed), ui.t.minor);
+        ui.row(&t("popup.capacity_new"), &wh(designed));
         ui.row_colored(&t("popup.wear"), &pct(1.0 - h), ui.t.minor);
         if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
-            ui.row(&t("popup.cycles"), &c.to_string());
+            ui.row_colored(&t("popup.cycles"), &crate::util::format_int(c as u64), ui.t.minor);
         }
     } else if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
         ui.group(&t("popup.health_group"));
-        ui.row(&t("popup.cycles"), &c.to_string());
+        ui.row_colored(&t("popup.cycles"), &crate::util::format_int(c as u64), ui.t.minor);
     }
     for p in packs {
         let made = p.made.map(|(y, mo)| format!("{} {y}", crate::traffic::month_name(mo as u32, false)));

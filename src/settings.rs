@@ -381,7 +381,9 @@ pub struct Settings {
     edit_origin: Option<(i32, FontSpec)>,
 }
 
-pub const PAGES: &[&str] = &["settings.page_general", "settings.page_appearance", "settings.page_widgets", "settings.page_sensors", "settings.page_alerts", "settings.page_privacy"];
+pub const PAGES: &[&str] = &["settings.page_general", "settings.page_appearance", "settings.page_widgets", "settings.page_sensors", "settings.page_alerts", "settings.page_privacy", "settings.page_updates"];
+/// The page of the app updates (a click on the update notification opens it).
+pub const PAGE_UPDATES: usize = 6;
 
 impl Settings {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
@@ -404,7 +406,7 @@ impl Settings {
             )
             .ok()?
         };
-        // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..5>
+        // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..6>
         let page = std::env::var("WINDOWS_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
         Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
     }
@@ -932,12 +934,15 @@ impl Settings {
             2 => page_widgets(&mut ui, cfg, m),
             3 => page_sensors(&mut ui, cfg, m),
             4 => page_alerts(&mut ui, cfg, m),
-            _ => page_privacy(&mut ui, cfg),
+            5 => page_privacy(&mut ui, cfg),
+            _ => page_updates(&mut ui, cfg),
         }
         self.content_h = ui.y + self.scroll;
         self.edit_origin = ui.edit_origin;
         self.bar.draw(&mut self.canvas, th.scale, th.text, w, 0, h, self.content_h + bottom, self.scroll, hover);
-        self.fit.apply(self.hwnd, self.content_h + bottom, h);
+        // never shorter than the navigation with the links under it (a short page like Updates)
+        let nav_h = th.s(64.0 + PAGES.len() as f32 * 38.0 + 80.0);
+        self.fit.apply(self.hwnd, (self.content_h + bottom).max(nav_h), h);
         if !present {
             return;
         }
@@ -1661,21 +1666,7 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     let on = cfg.cpu_utility;
     ui.toggle(r, on, cfg_fx(move |c| c.cpu_utility = !on));
 
-    let r = ui.row(&t("menu.top_processes"), &t("settings.top_desc"));
-    let sel = crate::TOP_COUNTS.iter().position(|n| *n == cfg.top_processes);
-    ui.segmented(r, &crate::TOP_COUNTS.iter().map(|n| n.to_string()).collect::<Vec<_>>(), sel, crate::TOP_COUNTS.iter().map(|n| {
-        let v = *n;
-        cfg_fx(move |c| c.top_processes = v)
-    }).collect());
-
-    ui.section(&t("settings.updates"));
-    app_update(ui);
-    let r = ui.row(&t("settings.update_check"), &t("settings.update_check_desc"));
-    let on = cfg.update_check;
-    ui.toggle(r, on, cfg_fx(move |c| c.update_check = !on));
-    let r = ui.row(&t("settings.update_auto"), &t("settings.update_auto_desc"));
-    let on = cfg.update_auto;
-    ui.toggle(r, on, cfg_fx(move |c| c.update_auto = !on));
+    top_rows_row(ui, cfg.top_processes);
 
     ui.section(&t("settings.about"));
     ui.note(&tf("settings.about_text", &[("v", crate::util::VERSION)]));
@@ -1687,6 +1678,18 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
         ui.button(None, &t("settings.license"), Effect::Open(license.display().to_string()));
     }
     ui.button(None, &t("settings.project_page"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
+}
+
+/// Updates of Windows Stats: the installed version, the check and the automatic install.
+fn page_updates(ui: &mut Ui, cfg: &Config) {
+    ui.heading(&t("settings.page_updates"));
+    app_update(ui);
+    let r = ui.row(&t("settings.update_check"), &t("settings.update_check_desc"));
+    let on = cfg.update_check;
+    ui.toggle(r, on, cfg_fx(move |c| c.update_check = !on));
+    let r = ui.row(&t("settings.update_auto"), &t("settings.update_auto_desc"));
+    let on = cfg.update_auto;
+    ui.toggle(r, on, cfg_fx(move |c| c.update_auto = !on));
 }
 
 /// The installed version and its update (a click, or the daily check when it is on).
@@ -1895,6 +1898,23 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
 }
 
 /// How many drives the disk window lists: slider and [−] bis 6 [+].
+/// How many processes the lists of the detail panels show: slider and [−] 5 [+].
+fn top_rows_row(ui: &mut Ui, value: u32) {
+    let max = crate::config::TOP_MAX;
+    let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
+    let r = ui.row_ex(&t("menu.top_processes"), &t("settings.top_desc"), step_w + ui.t.s(12.0 + 170.0), 0);
+    ui.stepper_w(
+        r,
+        0,
+        64.0,
+        ("\u{2212}", "+"),
+        &value.to_string(),
+        cfg_fx(|c| c.top_processes = c.top_processes.saturating_sub(1).max(1)),
+        cfg_fx(move |c| c.top_processes = (c.top_processes + 1).min(max)),
+    );
+    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 1, max, value: |c| &mut c.top_processes });
+}
+
 fn disk_rows_row(ui: &mut Ui, value: u32) {
     let max = crate::config::DISK_ROWS_MAX;
     let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);

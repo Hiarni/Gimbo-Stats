@@ -141,12 +141,16 @@ pub fn sample_smart(index: u32, nvme: bool) -> SmartDrive {
     // a second SATA drive should not look like a copy of the first
     if !nvme && index % 2 == 1 {
         (d.life, d.hours, d.cycles, d.read_gb, d.written_gb) = (Some(98), 9418, 1377, Some(12204), Some(19873));
+        // reallocated sectors (below): rated a caution, as the library does
+        d.status = 2;
         for a in &mut d.attrs {
             match a.kind.as_str() {
                 "PowerOnHours" => a.raw = 9418,
                 "PowerCycleCount" => a.raw = 1377,
                 "WearLevelingCount" => (a.current, a.worst, a.raw) = (98, 98, 21),
                 "UnexpectedPowerLoss" => a.raw = 12,
+                // and one with a caution, to show its condition
+                "ReallocatedSectorsCount" => a.raw = 9,
                 _ => {}
             }
         }
