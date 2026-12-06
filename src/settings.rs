@@ -408,7 +408,7 @@ impl Settings {
     }
 
     /// Bring the window up (centred on the primary work area the first time).
-    pub fn show(&mut self, light: bool) {
+    pub fn show(&mut self, light: bool, saved: &[i32]) {
         let s = self.dpi() as f32 / 96.0;
         unsafe {
             let title = wide(&t("settings.title"));
@@ -430,7 +430,10 @@ impl Settings {
                 };
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
+                // where the user left it last time, else centred
+                if !crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (420.0 * s) as i32) {
+                    let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
+                }
             }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
             let _ = SetForegroundWindow(self.hwnd);

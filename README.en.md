@@ -23,7 +23,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   Windows does not allow embedding, the strip floats over the taskbar in the same place.
 - **Click a widget for a detail panel**, grouped and only as tall as its content: history charts,
   top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
-  temperature, power), disks by drive letter (SSD/HDD, temperature), network adapters (Wi-Fi
+  temperature, power, clocks), network adapters (Wi-Fi
   network, IP, MAC, current throughput and link speed), battery.
 - **Battery**: charge level with a chart of the last 3 hours, the time until full while charging and
   the time left on battery, each with the clock time. Charging and discharge power (Now · Avg · Min ·
@@ -36,6 +36,15 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
   table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Windows Stats warns at
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
+- **Disks with SMART**: in the detail panel one card per drive with its drive letters (including
+  volumes spread over several drives), temperature, read/write and SMART health. **Open drive
+  details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
+  data read and written, volumes and every SMART value as a table (such as reallocated, pending and
+  uncorrectable sectors, wear, spare), each explained on hover; values worth a look in orange,
+  critical ones in red. SMART needs administrator rights.
+- **Colours with a meaning**: values in one colour, colour only where it says something
+  (read/write, received/sent, health). Two-step warnings, orange first, then red: temperatures,
+  load, nearly full drives, battery level, SMART.
 - **Sensors panel**: CPU, GPU, motherboard, memory modules and drives in groups, each value with its
   average and peak since start (temperatures, clocks, fans, voltages, power). Memory modules with
   slot and channel, maker, active timings (CL-tRCD-tRP-tRAS, command rate), JEDEC standard values and
@@ -44,7 +53,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   window and notifications, plus titles and small text on their own. Own short names such as
   “Ryzen 7” or “RTX 4070” as the title. Own colours with a colour picker (colour field, hue, hex
   code, recently used colours) for the accent colour, every module, the values in the taskbar, the
-  secondary values in the windows (current values in tables, load, temperatures, rates, totals, date and time of the records),
+  values in the windows (current values in tables, load, temperatures, rates, totals, date and time of the records),
   average, minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
 - **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
   over the window) and hide or show every part with a tick, from a whole section to a single row.
@@ -67,7 +76,7 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
 
 Captures of the application's own canvas from an isolated test instance without administrator rights
 (so without CPU temperature), dark theme. Process names and IP and MAC addresses are redacted, the
-traffic figures and the battery values are made-up sample data (the machine has no battery).
+traffic figures, the SMART values and the battery values are made-up sample data (the machine has no battery).
 
 | CPU | Memory |
 |---|---|
@@ -84,6 +93,10 @@ traffic figures and the battery values are made-up sample data (the machine has 
 **Traffic statistics**
 
 ![Traffic statistics window](docs/images/en/traffic.png)
+
+**Drives with SMART values**
+
+![Drives window with health, volumes and the SMART table](docs/images/en/drives.png)
 
 **Settings**
 
@@ -174,6 +187,7 @@ Copy-Item -Recurse -Force .\* $dir
 | Value | Source | Administrator rights / driver |
 |---|---|---|
 | Disk temperature, SSD/HDD | Windows storage queries | Not needed |
+| SMART (health, life left, every value) | LibreHardwareMonitor helper | **Required** |
 | Battery: capacity, cycles, voltage, manufacturing date | Windows battery driver | Not needed |
 | GPU temperature, fan | Display driver (what Task Manager shows) | Not needed (dedicated GPUs) |
 | GPU clock, voltage, hot spot, memory | LibreHardwareMonitor helper | Not needed |
@@ -181,8 +195,10 @@ Copy-Item -Recurse -Force .\* $dir
 | Active memory timings | LibreHardwareMonitor + PawnIO driver (memory controller) | **Required**; JEDEC values and module temperature from the SPD chip |
 
 Advanced sensors are on by default (they can be switched off in **Settings > Sensors**). A separate process,
-`sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 80–100 MB of memory)
-and ends together with it. Windows Stats **never installs a driver**. Unsupported readings stay empty
+`sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 60 MB of memory)
+and ends together with it. It reads only what is on screen: the CPU all the time, the GPU every few
+seconds in the background, and the motherboard, memory modules, drives and SMART only while their
+window is open. Windows Stats **never installs a driver**. Unsupported readings stay empty
 instead of showing made-up values.
 
 **Updating LibreHardwareMonitor:** Settings > Sensors shows the installed version. **Check for

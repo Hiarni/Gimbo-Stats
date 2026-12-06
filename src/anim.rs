@@ -7,7 +7,7 @@ use crate::metrics::MetricsData;
 
 /// How long values glide to a new sample, and how often the strip is redrawn meanwhile.
 pub const GLIDE_MS: u64 = 280;
-pub const GLIDE_FRAME_MS: u32 = 40;
+pub const GLIDE_FRAME_MS: u32 = 50;
 /// How long the panel takes to slide in, its frame interval and distance (DIP).
 pub const PANEL_MS: u64 = 170;
 pub const PANEL_FRAME_MS: u32 = 15;
@@ -142,6 +142,11 @@ impl Glider {
     /// is nothing to move.
     pub fn start(shown: Glide, to: Glide) -> Option<Glider> {
         (shown != to).then(|| Glider { from: shown, to, start: std::time::Instant::now() })
+    }
+
+    /// Where the glide ends: the newest sample's values.
+    pub fn target(&self) -> &Glide {
+        &self.to
     }
 
     /// Values for this frame and whether the glide is over.

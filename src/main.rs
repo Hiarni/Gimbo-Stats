@@ -28,6 +28,7 @@ mod taskbar;
 mod taskbar_uia;
 mod toast;
 mod traffic;
+mod drivewin;
 mod trafficwin;
 mod extip;
 mod util;
@@ -99,6 +100,7 @@ const CLASS_SHADOW: &str = "WindowsStatsShadow";
 const CLASS_TOAST: &str = "WindowsStatsToast";
 const CLASS_SETTINGS: &str = "WindowsStatsSettings";
 const CLASS_TRAFFIC: &str = "WindowsStatsTraffic";
+const CLASS_DRIVES: &str = "WindowsStatsDrives";
 
 struct App {
     cfg: Config,
@@ -124,6 +126,8 @@ struct App {
     ping: metrics::ping::Ping,
     /// what the collector was last told about the popup (detail collection on / off)
     details: bool,
+    /// the popup the sensor helper was last told about
+    helper_popup: Option<widgets::Kind>,
     /// last logged layout (widget kinds and widths), to log only changes
     layout_sig: String,
     /// floating mode: the strip is hidden while a full-screen game or presentation runs
@@ -163,6 +167,8 @@ struct App {
     settings: settings::Settings,
     /// the traffic statistics window
     traffic: trafficwin::TrafficWin,
+    /// the drives window (SMART)
+    drives: drivewin::DriveWin,
     /// animations: the strip's values gliding to the newest sample
     glider: Option<anim::Glider>,
     /// the widget under the pointer (index into `widgets`), drawn with a soft highlight
@@ -320,6 +326,7 @@ fn main() {
         register_class(hinstance, CLASS_TOAST, Some(toast_wndproc));
         register_class(hinstance, CLASS_SETTINGS, Some(settings_wndproc));
         register_class(hinstance, CLASS_TRAFFIC, Some(trafficwin_wndproc));
+        register_class(hinstance, CLASS_DRIVES, Some(drivewin_wndproc));
     }
 
     // a top-level (not message-only) window: it has to receive the TaskbarCreated broadcast
@@ -373,6 +380,7 @@ fn main() {
     let toast = toast::Toast::new(hinstance, CLASS_TOAST).expect("toast window");
     let settings = settings::Settings::new(hinstance, CLASS_SETTINGS).expect("settings window");
     let traffic = trafficwin::TrafficWin::new(hinstance, CLASS_TRAFFIC).expect("traffic window");
+    let drives = drivewin::DriveWin::new(hinstance, CLASS_DRIVES).expect("drives window");
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
             cfg: cfg.clone(),
@@ -390,6 +398,7 @@ fn main() {
             popup,
             ping: metrics::ping::Ping::new(&cfg.ping_host),
             details: false,
+            helper_popup: None,
             layout_sig: String::new(),
             fullscreen_hidden: false,
             wm_taskbar_created,
@@ -411,6 +420,7 @@ fn main() {
             toast_uri: None,
             settings,
             traffic,
+            drives,
             glider: None,
             hover: None,
             hover_tracked: false,
@@ -684,9 +694,9 @@ impl App {
         };
         let (text, dim) = default_text_colors(light);
         // own colour of the small values (not of labels and notes)
-        let minor = Color::from_hex(&self.cfg.small_text_color).unwrap_or(dim);
-        // own colour of averages, minimum and maximum, else the plain text colour
-        let stat = Color::from_hex(&self.cfg.stats_text_color).unwrap_or(text);
+        let minor = Color::from_hex(&self.cfg.small_text_color).unwrap_or(text);
+        // own colour of averages, minimum and maximum, else grey like labels
+        let stat = Color::from_hex(&self.cfg.stats_text_color).unwrap_or(dim);
         let mut modes = [ColorMode::Accent; 7];
         for (i, k) in widgets::MODULES.iter().enumerate() {
             modes[i] = match self.cfg.colors.get(module_key(*k)) {
@@ -791,6 +801,7 @@ impl App {
             self.check_alerts();
             self.check_traffic_cap();
             self.traffic.invalidate();
+            self.drives.invalidate();
             self.debug_samples += 1;
             // the settings show the helper's state: redraw them when it changes
             if self.settings.visible && helper_state(&self.metrics) != before {
@@ -815,6 +826,12 @@ impl App {
                 Ok("traffic") => {
                     // the window fits its height to the page by itself
                     self.open_traffic();
+                    None
+                }
+                Ok("drives") => {
+                    // a SATA drive if there is one: its table has every column
+                    let pick = self.metrics.disks.iter().find(|d| d.bus != "NVMe").map(|d| d.index);
+                    self.open_drives(pick);
                     None
                 }
                 Ok("toast") => {
@@ -869,6 +886,14 @@ impl App {
         let theme = self.toast_theme();
         let light = self.is_light();
         self.toast.show(&theme, light, &t("traffic.cap_title_toast"), &body);
+    }
+
+    /// Open the drives window, on drive `select` (PhysicalDrive number).
+    fn open_drives(&mut self, select: Option<u32>) {
+        self.popup.hide("drives");
+        let light = self.is_light();
+        let th = self.theme();
+        self.drives.show(light, self.cfg.traffic_font_scale, &th, &self.cfg, &self.metrics, select);
     }
 
     /// Open the traffic statistics window.
@@ -990,11 +1015,18 @@ impl App {
                 }
             }
         }
-        // the collector reads the per-process lists and other details only while a popup is open
-        let want = self.popup.visible;
+        // the collector reads the per-process lists and other details only while a popup (or the
+        // drives window: volumes, temperatures) is open
+        let want = self.popup.visible || self.drives.visible;
         if want != self.details {
             self.details = want;
             self.send(Cmd::Details(want));
+        }
+        // the sensor helper reads only what the open window shows (the drives window: SMART)
+        let open = if self.popup.visible { self.popup.kind } else if self.drives.visible { Some(Kind::Disk) } else { None };
+        if open != self.helper_popup {
+            self.helper_popup = open;
+            self.send(Cmd::Popup(open));
         }
         // latency probe only while the network popup is open, and only with a configured host
         let net_open = self.popup.visible && self.popup.kind == Some(Kind::Net);
@@ -1060,13 +1092,21 @@ impl App {
         if self.taskbar.is_none() || self.fullscreen_hidden {
             return;
         }
-        // mid-glide the strip draws the in-between values; panels always use the sample
-        let glided: Option<MetricsData> = self.glider.as_ref().map(|g| {
-            let mut m = self.metrics.clone();
-            g.frame().0.apply(&mut m);
-            m
-        });
-        let m: &MetricsData = glided.as_ref().unwrap_or(&self.metrics);
+        // mid-glide the strip draws the in-between values: they are put into the sample for
+        // this frame and the sample's own values back afterwards (no copy of all the data on
+        // every frame); panels always see the sample
+        let frame = self.glider.as_ref().map(|g| (g.frame().0, g.target().clone()));
+        if let Some((now, _)) = &frame {
+            now.apply(&mut self.metrics);
+        }
+        self.draw_strip();
+        if let Some((_, sample)) = frame {
+            sample.apply(&mut self.metrics);
+        }
+    }
+
+    fn draw_strip(&mut self) {
+        let m: &MetricsData = &self.metrics;
         let theme = self.strip_theme();
         let tb = self.taskbar.as_ref().unwrap();
         // on a vertical taskbar the widgets are stacked top to bottom, each in a row of `h`
@@ -1246,10 +1286,27 @@ impl App {
         }
     }
 
+    /// Remember where the statistics (`traffic`) or the settings window is, saved only when it
+    /// changed.
+    fn keep_window_rect(&mut self, hwnd: HWND, traffic: bool) {
+        let r = util::window_rect(hwnd);
+        let slot = if hwnd == self.drives.hwnd {
+            &mut self.cfg.drives_window
+        } else if traffic {
+            &mut self.cfg.traffic_window
+        } else {
+            &mut self.cfg.settings_window
+        };
+        if r.len() == 4 && *slot != r {
+            *slot = r;
+            self.cfg.save();
+        }
+    }
+
     fn open_settings(&mut self) {
         self.popup.hide("settings");
         let light = self.is_light();
-        self.settings.show(light);
+        self.settings.show(light, &self.cfg.settings_window);
     }
 
     /// A click in the settings window: change the config (save, apply everywhere) or act.
@@ -2152,8 +2209,96 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             with_app(|app| app.settings.invalidate());
             LRESULT(0)
         }
+        WM_EXITSIZEMOVE => {
+            // keep the place and size the user gave it
+            with_app(|app| app.keep_window_rect(hwnd, false));
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_CLOSE => {
-            with_app(|app| app.settings.hide());
+            with_app(|app| {
+                app.keep_window_rect(hwnd, false);
+                app.settings.hide();
+            });
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+    match msg {
+        WM_PAINT => {
+            let painted = with_app(|app| {
+                let th = app.theme();
+                app.drives.paint(&th, &app.cfg, &app.metrics);
+            });
+            if painted.is_none() {
+                let mut ps = PAINTSTRUCT::default();
+                BeginPaint(hwnd, &mut ps);
+                let _ = EndPaint(hwnd, &ps);
+            }
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_SIZE => {
+            with_app(|app| app.drives.invalidate());
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let (x, y) = xy();
+            let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+            let _ = TrackMouseEvent(&mut tme);
+            with_app(|app| app.drives.mouse_move(x, y));
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            with_app(|app| app.drives.mouse_leave());
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            let (x, y) = xy();
+            with_app(|app| app.drives.press(x, y));
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            with_app(|app| app.drives.wheel(delta));
+            LRESULT(0)
+        }
+        WM_SETCURSOR => {
+            let mut pt = POINT::default();
+            let _ = GetCursorPos(&mut pt);
+            let _ = ScreenToClient(hwnd, &mut pt);
+            if with_app(|app| app.drives.over_control(pt.x, pt.y)).unwrap_or(false) {
+                if let Ok(c) = LoadCursorW(None, IDC_HAND) {
+                    SetCursor(c);
+                }
+                return LRESULT(1);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_GETMINMAXINFO => {
+            let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
+            let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
+            mmi.ptMinTrackSize = POINT { x: drivewin::MIN_W_DIP * s / 96, y: drivewin::MIN_H_DIP * s / 96 };
+            LRESULT(0)
+        }
+        WM_DPICHANGED => {
+            let r = &*(lparam.0 as *const RECT);
+            let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            with_app(|app| app.drives.invalidate());
+            LRESULT(0)
+        }
+        WM_EXITSIZEMOVE => {
+            with_app(|app| app.keep_window_rect(hwnd, false));
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_CLOSE => {
+            with_app(|app| {
+                app.keep_window_rect(hwnd, false);
+                app.drives.hide();
+            });
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -2282,8 +2427,15 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             with_app(|app| app.traffic.invalidate());
             LRESULT(0)
         }
+        WM_EXITSIZEMOVE => {
+            with_app(|app| app.keep_window_rect(hwnd, true));
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_CLOSE => {
-            with_app(|app| app.traffic.hide());
+            with_app(|app| {
+                app.keep_window_rect(hwnd, true);
+                app.traffic.hide();
+            });
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -2617,6 +2769,10 @@ impl App {
             popup::Action::Customize => {
                 self.popup.editing = !self.popup.editing;
                 self.render_popup(false);
+                return;
+            }
+            popup::Action::OpenDrives(index) => {
+                self.open_drives(Some(*index));
                 return;
             }
             popup::Action::ToggleItem(key) => {

@@ -124,6 +124,12 @@ pub struct Config {
     /// mainboard values): a normal start asks Windows for them, starting with Windows goes through
     /// a logon task in Task Scheduler.
     pub run_as_admin: bool,
+    /// Where the statistics window was last (x, y, width, height in pixels); empty = centred.
+    pub traffic_window: Vec<i32>,
+    /// The same for the settings window.
+    pub settings_window: Vec<i32>,
+    /// Where the drives window was left (x, y, width, height); empty: centred.
+    pub drives_window: Vec<i32>,
 }
 
 /// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
@@ -168,23 +174,42 @@ impl Default for Config {
             cpu_name: String::new(),
             gpu_name: String::new(),
             text_color: String::new(),
-            small_text_color: "#F19C2E".into(),
+            small_text_color: String::new(),
             stats_text_color: String::new(),
             rx_color: String::new(),
             tx_color: String::new(),
-            recent_colors: vec!["#F19C2E".into(), "#2E9AAC".into()],
+            recent_colors: vec!["#5D8831".into(), "#678330".into(), "#5E7A27".into(), "#769C2E".into(), "#E63434".into(), "#F19C2E".into()],
             font_family: String::new(),
             cpu_utility: true,
             group_pe_cores: false,
             split_pe_cores: true,
             chart_width: 64,
-            bar_width: "large".into(),
+            bar_width: "small".into(),
             mode: "auto".into(),
             top_processes: 10,
             stretched: Vec::new(),
             language: "auto".into(),
             net_disabled: Vec::new(),
-            hidden_items: Vec::new(),
+            // rows the user's own setup hides: fans without a reading, the memory modules' JEDEC
+            // table, maker and temperature, the traffic since start and the interface details
+            hidden_items: [
+                // hints such as why values are missing: shown again in "Customise"
+                "sensors/popup.why_missing",
+                "sensors/popup.mainboard/board|fan|CPU Fan",
+                "sensors/popup.mainboard/board|fan|System Fan #1",
+                "sensors/popup.memory/memory|0|jedec",
+                "sensors/popup.memory/memory|1|jedec",
+                "sensors/popup.memory/memory|1|maker",
+                "sensors/popup.memory/memory|0|temp",
+                "sensors/popup.memory/memory|0|maker",
+                "sensors/popup.memory/memory|1|temp",
+                "net/popup.traffic/popup.since_start",
+                "net/popup.interfaces/Xbox Wireless Adapter for Windows",
+                "net/popup.interfaces/info",
+                "net/popup.interfaces/info#2",
+            ]
+            .map(String::from)
+            .to_vec(),
             disks_disabled: Vec::new(),
             net_chart_rx: true,
             net_chart_tx: true,
@@ -196,6 +221,9 @@ impl Default for Config {
             lhm_sensors: true,
             animations: true,
             run_as_admin: true,
+            traffic_window: Vec::new(),
+            settings_window: Vec::new(),
+            drives_window: Vec::new(),
         }
     }
 }

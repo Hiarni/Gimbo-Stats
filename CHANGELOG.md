@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.0.0
+
+- Datenträger neu geordnet: eine Karte je Laufwerk mit seinen Laufwerksbuchstaben, Temperatur, Lesen/Schreiben und SMART-Zustand
+- Neues Fenster „Laufwerke“ (Laufwerksdetails öffnen): Zustand, Lebensdauer, Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle SMART-Werte als Tabelle (etwa neu zugewiesene Sektoren), jeder mit Erklärung beim Darüberfahren
+- Detailfenster werden breiter statt Texte mit „…“ abzuschneiden, auch bei großer Schrift; Hinweise wie „Warum fehlen Werte?“ sind ab Werk ausgeblendet (unter „Anpassen“ wieder einblendbar)
+- Ruhigere Farben: Werte einheitlich, Farbe nur für Wichtiges, Warnungen zweistufig (orange, dann rot) für Temperaturen, Auslastung, volle Laufwerke, Akku und SMART
+- CPU- und GPU-Takt sowie Speichertakt mit Durchschnitt und Höchstwert, auch unter Sensoren
+- Deutlich sparsamer: das Sensor-Hilfsprogramm liest nur, was gerade zu sehen ist (Mainboard, Speicher, Laufwerke und SMART nur bei offenem Fenster); Hauptprogramm unter 1 % eines Kerns
+- Fenstergröße und -position von Statistik und Einstellungen bleiben gespeichert
+- „Seit Windows Stats läuft“ heißt jetzt „Seit“ mit Datum und Uhrzeit des Starts
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | VRAM zeigt denselben belegten Grafikspeicher wie das GPU-Fenster und der Task-Manager statt eines höheren Werts mit Treiber-Reserven |
+| <picture><img src="https://img.shields.io/badge/Datenstatistik-8B5CF6?style=flat-square" alt="Datenstatistik"></picture> | Nur die Gesamtsumme oben ist hervorgehoben; Heute, Diesen Monat und Durchschnitt stehen in normaler Textfarbe |
+
+</details>
+
 ## 1.4.7
 
 - Arbeitsspeicher in denselben Farben: Belegung in der Farbe der Nebenwerte (bei hoher Last weiter in den Warnfarben), Belegt rot, Frei blau

@@ -128,15 +128,15 @@ pub struct TrafficWin {
 }
 
 /// Colours like the settings window.
-struct Palette {
-    bg: Color,
-    card: Color,
-    border: Color,
-    control: Color,
+pub(crate) struct Palette {
+    pub bg: Color,
+    pub card: Color,
+    pub border: Color,
+    pub control: Color,
 }
 
 impl Palette {
-    fn new(light: bool) -> Self {
+    pub fn new(light: bool) -> Self {
         if light {
             Palette { bg: Color::rgb(0xF3, 0xF3, 0xF3), card: Color::rgb(0xFF, 0xFF, 0xFF), border: Color::rgba(0, 0, 0, 22), control: Color::rgba(0, 0, 0, 14) }
         } else {
@@ -163,7 +163,7 @@ fn year_of(d: Day) -> i32 {
     traffic::date_of(d).0
 }
 
-fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
+pub(crate) fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
 
@@ -245,8 +245,12 @@ impl TrafficWin {
                 let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
-                let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-                self.fit = true;
+                // where the user left it last time, else centred at the height of its page
+                let s96 = (s * 96.0 / zoom) as i32;
+                self.fit = !crate::util::place_saved(self.hwnd, &cfg.traffic_window, 760 * s96 / 96, 480 * s96 / 96);
+                if self.fit {
+                    let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
                 self.zoom = zoom;
                 self.scroll = 0;
                 // still hidden: lay the page out and fit the height before it shows
@@ -869,7 +873,9 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let lf = ui.f(11.0, FW_NORMAL);
             let (_, lh) = ui.c.draw_text(label, x + p, ui.y + ui.t.s(10.0), lf, ui.t.dim);
             let bf = ui.f(20.0, FW_SEMIBOLD);
-            let (_, bh) = ui.c.draw_text(&format_bytes(win.amount(*rx, *tx)), x + p, ui.y + ui.t.s(10.0) + lh, bf, ui.t.minor);
+            // only the overall total in the small-values colour, the others in the text colour
+            let amount_c = if i == 3 { ui.t.minor } else { ui.t.text };
+            let (_, bh) = ui.c.draw_text(&format_bytes(win.amount(*rx, *tx)), x + p, ui.y + ui.t.s(10.0) + lh, bf, amount_c);
             let sf = ui.f(10.0, FW_NORMAL);
             let sy = ui.y + ui.t.s(10.0) + lh + bh + ui.t.s(1.0);
             if note.is_empty() {
@@ -990,7 +996,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
                 )
             }
         };
-        let when_col = ui.t.minor;
+        let when_col = ui.t.dim;
         let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
         let rows = [(t("traffic.record_day"), top_day, ui.t.text), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
         let ch = rh * rows.len() as i32 + ui.t.s(12.0);

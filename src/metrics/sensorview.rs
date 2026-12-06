@@ -49,8 +49,6 @@ pub enum Track {
     None,
     /// average and peak
     AvgPeak,
-    /// peak only
-    Peak,
     /// recorded (the CPU and GPU panels show it in their table), no figures in the sensors panel
     Quiet,
 }
@@ -248,7 +246,7 @@ fn cpu_group(name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
     let clocks: Vec<f32> = rs.iter().filter(|r| r.kind == "Clock" && (r.name.starts_with("Core #") || r.name.starts_with("CPU Core #")) && r.value > 0.0).map(|r| r.value).collect();
     if !clocks.is_empty() {
         let avg = clocks.iter().sum::<f32>() / clocks.len() as f32;
-        rows.push(Row::new(format!("{key}|clock_avg"), t("popup.clock_avg"), Value::ClockGhz(avg), Track::Peak));
+        rows.push(Row::new(format!("{key}|clock_avg"), t("popup.clock_avg"), Value::ClockGhz(avg), Track::AvgPeak));
     }
     Group { title: if name.is_empty() { t("popup.cpu") } else { name.to_string() }, rows }
 }
@@ -270,10 +268,10 @@ fn gpu_group(name: &str, rs: &[&Reading]) -> Group {
         rows.push(Row::new(format!("{key}|power"), t("popup.power"), Value::Power(v), Track::AvgPeak));
     }
     if let Some(v) = value_of(rs, "Clock", &["GPU Core"]).filter(|v| *v > 0.0) {
-        rows.push(Row::new(format!("{key}|clock"), t("popup.clock"), Value::ClockMhz(v), Track::None));
+        rows.push(Row::new(format!("{key}|clock"), t("popup.clock"), Value::ClockMhz(v), Track::AvgPeak));
     }
     if let Some(v) = value_of(rs, "Clock", &["GPU Memory"]).filter(|v| *v > 0.0) {
-        rows.push(Row::new(format!("{key}|memory_clock"), t("popup.memory_clock"), Value::ClockMhz(v), Track::None));
+        rows.push(Row::new(format!("{key}|memory_clock"), t("popup.memory_clock"), Value::ClockMhz(v), Track::AvgPeak));
     }
     let used = value_of(rs, "SmallData", &["GPU Memory Used", "D3D Dedicated Memory Used"]);
     let total = value_of(rs, "SmallData", &["GPU Memory Total", "D3D Dedicated Memory Total"])
@@ -450,8 +448,20 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         }
     }
 
+    let main_gpu = if gpus.iter().any(|(n, _)| *n == m.gpu_name) { Some(m.gpu_name.as_str()) } else if gpus.len() == 1 { Some(gpus[0].0) } else { None };
     for (name, rs) in &gpus {
         let mut g = gpu_group(name, rs);
+        if Some(*name) == main_gpu && m.vram_used > 0 {
+            const MB: f32 = 1024.0 * 1024.0;
+            for r in g.rows.iter_mut() {
+                if let Value::Vram { used_mb, total_mb } = &mut r.value {
+                    *used_mb = m.vram_used as f32 / MB;
+                    if m.vram_total > 0 {
+                        *total_mb = m.vram_total as f32 / MB;
+                    }
+                }
+            }
+        }
         // a single GPU whose sensors the helper reads without a core temperature (some laptop
         // and Intel GPUs): the display driver's own one
         if gpus.len() == 1 && !g.rows.iter().any(|r| r.key.ends_with("|popup.temperature")) {

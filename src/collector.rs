@@ -32,6 +32,8 @@ pub struct Settings {
     pub capture: bool,
     /// the memory-growth alert rule is on
     pub growth: bool,
+    /// the drive-temperature alert rule is on (the helper reads the drives now and then)
+    pub disk_alert: bool,
 }
 
 impl Settings {
@@ -47,6 +49,7 @@ impl Settings {
             lhm: cfg.lhm_sensors,
             capture: cfg.alerts.iter().any(|r| r.enabled && r.metric.is_capture()),
             growth: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::MemGrowth),
+            disk_alert: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::DiskTemp),
         }
     }
 }
@@ -58,6 +61,8 @@ pub enum Cmd {
     Details(bool),
     /// a popup just opened: fresh per-process baseline and a sample right away
     BeginDetails,
+    /// which popup is open (None: none), for what the sensor helper reads
+    Popup(Option<crate::widgets::Kind>),
     /// an alert rule is counting: sample the per-process lists so the card can name the program
     WatchProcesses(bool),
     /// the network interfaces changed (cable, Wi-Fi, adapter): re-read them now
@@ -132,6 +137,7 @@ fn new_metrics(s: &Settings) -> Metrics {
     let mut m = Metrics::new(&s.disk, s.top_n, &s.net_disabled, &s.disks_disabled);
     m.set_group_pe(s.group_pe);
     m.cpu_utility = s.cpu_utility;
+    m.disk_alert = s.disk_alert;
     m
 }
 
@@ -170,7 +176,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     // memory growth: a process sample every 10 minutes while the rule is on
     let mut growth = crate::metrics::growth::Growth::default();
     let mut growth_at = Instant::now();
-    helper.sync(settings.lhm, settings.interval_ms.max(2000));
+    let mut popup: Option<crate::widgets::Kind> = None;
+    helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
     let interval = |s: &Settings| Duration::from_millis(s.interval_ms.clamp(250, 60_000) as u64);
     let mut next = Instant::now() + interval(&settings);
     let mut slow_logged = 0u32;
@@ -199,6 +206,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         metrics.set_disks_disabled(&s.disks_disabled);
                     }
                     metrics.cpu_utility = s.cpu_utility;
+                    metrics.disk_alert = s.disk_alert;
                     if s != settings {
                         publish(&metrics);
                     }
@@ -206,10 +214,14 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 if s.interval_ms != settings.interval_ms {
                     next = Instant::now() + interval(&s);
                 }
-                helper.sync(s.lhm, s.interval_ms.max(2000));
+                helper.sync(s.lhm, s.interval_ms.max(2000), &crate::sensorhost::needs(popup, s.disk_alert));
                 settings = s;
             }
             Ok(Cmd::Details(on)) => details = on,
+            Ok(Cmd::Popup(k)) => {
+                popup = k;
+                helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
+            }
             Ok(Cmd::WatchProcesses(on)) => metrics.watch_processes(on, details),
             Ok(Cmd::BeginDetails) => {
                 details = true;
@@ -239,10 +251,17 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 if !suspended {
                     let t0 = Instant::now();
                     metrics.update(details);
-                    helper.sync(settings.lhm, settings.interval_ms.max(2000));
+                    helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
                     match helper.host() {
                         Some(h) => {
                             let (r, info) = h.readings();
+                            let smart = h.smart();
+                            if !smart.is_empty() {
+                                metrics.data.smart = smart;
+                            } else if std::env::var_os("WINDOWS_STATS_DEBUG_SMART").is_some() {
+                                let d = &metrics.data;
+                                metrics.data.smart = d.disks.iter().map(|x| crate::sensorhost::sample_smart(x.index, x.bus == "NVMe")).collect();
+                            }
                             let first = metrics.data.ext_sensors.is_empty() && !r.is_empty();
                             metrics.data.apply_helper(r, info);
                             if first {

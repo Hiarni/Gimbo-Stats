@@ -205,6 +205,21 @@ macro_rules! log {
 }
 
 /// `v` with `decimals` digits after the decimal separator of the UI language.
+/// "12.345" / "12,345": a whole number with thousands separators (dot where the decimal
+/// separator is a comma).
+pub fn format_int(v: u64) -> String {
+    let digits = v.to_string();
+    let sep = if crate::i18n::decimal_comma() { '.' } else { ',' };
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn format_decimal(v: f64, decimals: usize) -> String {
     let s = format!("{v:.decimals$}");
     if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s }
@@ -256,9 +271,83 @@ pub fn format_bytes(b: u64) -> String {
 }
 
 /// When this instance started (the first call; main calls it right at the start).
+/// A window's normal (not minimised or maximised) place: x, y, width, height in pixels.
+pub fn window_rect(hwnd: windows::Win32::Foundation::HWND) -> Vec<i32> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, WINDOWPLACEMENT};
+    unsafe {
+        let mut r = windows::Win32::Foundation::RECT::default();
+        if IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() {
+            // the placement's rectangle is in work-area coordinates: close enough on the
+            // primary screen, and it is only a starting point
+            let mut wp = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            if GetWindowPlacement(hwnd, &mut wp).is_err() {
+                return Vec::new();
+            }
+            r = wp.rcNormalPosition;
+        } else if GetWindowRect(hwnd, &mut r).is_err() {
+            return Vec::new();
+        }
+        vec![r.left, r.top, r.right - r.left, r.bottom - r.top]
+    }
+}
+
+/// Put a window back where `saved` says (from `window_rect`), at least `min_w` x `min_h` pixels,
+/// shrunk to the work area of the screen it lands on. False when there is nothing saved or that
+/// place is on no screen any more (a monitor unplugged), or for screenshots (debug dump).
+pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w: i32, min_h: i32) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
+    let [x, y, w, h] = saved else { return false };
+    if *w <= 0 || *h <= 0 || std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
+        return false;
+    }
+    unsafe {
+        // the title bar must be on a screen to grab the window again
+        let title = RECT { left: *x, top: *y, right: x + w, bottom: y + 30 };
+        let mon = MonitorFromRect(&title, MONITOR_DEFAULTTONULL);
+        if mon.is_invalid() {
+            return false;
+        }
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() {
+            return false;
+        }
+        let work = mi.rcWork;
+        let w = (*w).max(min_w).min(work.right - work.left);
+        let h = (*h).max(min_h).min(work.bottom - work.top);
+        let x = (*x).clamp(work.left, work.right - w);
+        let y = (*y).clamp(work.top, work.bottom - h);
+        SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE).is_ok()
+    }
+}
+
 pub fn app_started() -> std::time::Instant {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    *START.get_or_init(std::time::Instant::now)
+    let i = *START.get_or_init(std::time::Instant::now);
+    start_stamp();
+    i
+}
+
+/// Local day and minute of the day when Windows Stats started.
+fn start_stamp() -> (crate::traffic::Day, u32) {
+    static STAMP: std::sync::OnceLock<(crate::traffic::Day, u32)> = std::sync::OnceLock::new();
+    *STAMP.get_or_init(|| {
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        (crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32), t.wHour as u32 * 60 + t.wMinute as u32)
+    })
+}
+
+/// When the running figures began: "14:05" today, "04.12.2026 14:05" on an earlier day.
+pub fn start_text() -> String {
+    let (day, minute) = start_stamp();
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let today = crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32);
+    if day == today {
+        clock_text(minute)
+    } else {
+        format!("{} {}", crate::traffic::date_text(day), clock_text(minute))
+    }
 }
 
 /// "2 h 05 min" / "2 sa 05 dk", "45 min" / "45 dk".

@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.0.0
+
+- Disks reorganised: one card per drive with its drive letters, temperature, read/write and SMART health
+- New “Drives” window (Open drive details): health, life left, temperature with limits, power-on hours, data read and written, volumes and every SMART value as a table (such as reallocated sectors), each explained on hover
+- Detail panels grow wider instead of cutting text off with “…”, also with large text; hints such as “Why are values missing?” are hidden by default (shown again under “Customise”)
+- Calmer colours: values in one colour, colour only where it matters, two-step warnings (orange, then red) for temperatures, load, full drives, battery and SMART
+- CPU and GPU clock and memory clock with average and maximum, also under Sensors
+- Much lighter: the sensor helper reads only what is on screen (mainboard, memory, drives and SMART only while their window is open); the main program stays below 1 % of a core
+- The statistics and settings windows keep their size and position
+- “Since Windows Stats started” now reads “Since” with the start date and time
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | VRAM shows the same video memory in use as the GPU panel and Task Manager instead of a higher figure including driver reserves |
+| <picture><img src="https://img.shields.io/badge/Statistics-8B5CF6?style=flat-square" alt="Statistics"></picture> | Only the overall total at the top is highlighted; Today, This month and Average use the normal text colour |
+
+</details>
+
 ## 1.4.7
 
 - Memory in the same colours: the load in the secondary-values colour (still in the warning colours when it is high), used red, free blue

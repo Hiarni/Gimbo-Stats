@@ -22,6 +22,11 @@ use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 /// samples kept per history chart: a stretched chart on a vertical taskbar shows a few minutes
 pub const HISTORY: usize = 360;
 
+/// Keys of the running figures of the clock Windows reports (CPU window).
+pub const CPU_CLOCK: &str = "cpu|win|clock";
+pub const CPU_CLOCK_P: &str = "cpu|win|clock_p";
+pub const CPU_CLOCK_E: &str = "cpu|win|clock_e";
+
 /// Everything the widgets and the popups read: current values, histories, hardware lists.
 /// Filled by the collector thread (`Metrics`) and handed to the UI thread as a snapshot.
 #[derive(Default, Clone)]
@@ -128,6 +133,8 @@ pub struct MetricsData {
     pub helper_restarting: bool,
     /// average and peak of every row of the sensors panel since the start
     pub sensor_stats: sensorview::SensorStats,
+    /// SMART data per drive from the helper (kept while the disk window is closed)
+    pub smart: Vec<crate::sensorhost::SmartDrive>,
 }
 
 impl MetricsData {
@@ -279,6 +286,8 @@ pub struct Metrics {
     cpu_order: Vec<usize>,
     /// CPU load as Task Manager shows it (% Processor Utility); false = busy time only
     pub cpu_utility: bool,
+    /// a drive-temperature alert is on: the drives are probed also with no window open
+    pub disk_alert: bool,
     /// samples taken, to space out the slower sensor reads
     ticks: u64,
     /// the disks were asked for their temperature at least once
@@ -350,6 +359,7 @@ impl Metrics {
             disk_letter: disk_letter.to_string(),
             cpu_order,
             cpu_utility: true,
+            disk_alert: false,
             ticks: 0,
             disks_probed: false,
             watching: false,
@@ -489,6 +499,20 @@ impl Metrics {
             d.gpu = p.gpu_pct;
             let raw = p.core_freqs();
             d.cpu_freq = if raw.len() >= self.cpu_order.len() { self.cpu_order.iter().map(|&i| raw.get(i).cloned().unwrap_or(0)).collect() } else { Vec::new() };
+            // average and peak of the clock the CPU window shows (all cores, or per core class)
+            if let Some(c) = d.cpu_clock(None) {
+                d.sensor_stats.add(CPU_CLOCK, c as f32);
+            }
+            if d.cpu_hybrid() {
+                let top = d.cpu_classes.iter().cloned().max().unwrap_or(0);
+                let low = d.cpu_classes.iter().cloned().min().unwrap_or(0);
+                if let Some(c) = d.cpu_clock(Some(top)) {
+                    d.sensor_stats.add(CPU_CLOCK_P, c as f32);
+                }
+                if let Some(c) = d.cpu_clock(Some(low)) {
+                    d.sensor_stats.add(CPU_CLOCK_E, c as f32);
+                }
+            }
             if d.disks.iter().any(|disk| !disk.enabled) {
                 // some disks are switched off: sum the per-disk counters instead of _Total
                 let (mut r, mut w) = (0.0, 0.0);
@@ -535,9 +559,15 @@ impl Metrics {
         let gpus = sensors::gpus();
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
-        // disk temperatures change slowly: every 10th sample (and once right away for the popup)
+        // disk temperatures change slowly: every 10th sample (and once right away for the popup),
+        // and only while something shows them: a window, a drive-temperature alert, or the
+        // taskbar temperature when there is no CPU or GPU temperature to show instead
         let first_details = details && !self.disks_probed;
-        if self.ticks % 10 == 0 || first_details {
+        if !details {
+            self.disks_probed = self.ticks == 0;
+        }
+        let shown = details || self.disk_alert || (d.cpu_temp.is_none() && d.gpu_temp.is_none());
+        if (self.ticks % 10 == 0 && shown) || self.ticks == 0 || first_details {
             self.disks_probed = true;
             for disk in d.disks.iter_mut() {
                 if let Some((t, ssd)) = sensors::disk(disk.index, disk.ssd) {

@@ -10,6 +10,19 @@
 //                                                      timings the memory runs at, see MemTimings)
 //   E                                                  end of a batch
 //
+// What it reads follows what Windows Stats shows (stdin lines "N <letters>", start value
+// --needs): c CPU, g GPU, h GPU every 5th interval (its running figures while no window shows
+// it; the driver query is the most expensive one), b mainboard, m memory modules, a battery,
+// s drives every interval, t drives about once a minute (a drive-temperature alert), d the SMART
+// data of the drives (the disk window):
+//
+//   D <drive> <status> <life %> <power-on hours> <power cycles> <read GB> <written GB>
+//     <temperature> <warning temperature> <critical temperature> <nvme 0|1> <firmware>
+//   A <drive> <id> <type> <name> <current> <worst> <threshold> <raw>
+//
+// (empty field: not reported; status Unknown / Good / Caution / Bad as CrystalDiskInfo rates it) Hardware that is not asked for is
+// neither read nor sent, so a closed window costs nothing.
+//
 // Output goes to stdout only: Windows Stats starts the helper as its own child. It runs with the
 // privileges of Windows Stats itself and never asks for elevation.
 //
@@ -67,6 +80,7 @@ static class Program
         {
             if (args[i] == "--interval" && i + 1 < args.Length) int.TryParse(args[++i], out interval);
             else if (args[i] == "--parent" && i + 1 < args.Length) int.TryParse(args[++i], out parent);
+            else if (args[i] == "--needs" && i + 1 < args.Length) Needs = args[++i];
         }
         interval = Math.Max(500, Math.Min(60000, interval));
 
@@ -120,26 +134,38 @@ static class Program
             // the timings the memory controller runs: set at boot, read once
             var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
+            StartNeedsReader();
+            // wake on the parent ending or on new needs (a window opened: read it at once)
+            WaitHandle parentWait = null;
+            try { if (parentProc != null) parentWait = new ManualResetEvent(false) { SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(parentProc.Handle, false) }; } catch { parentWait = null; }
+            var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
+            int tick = 0;
             while (true)
             {
+                string needs = Needs;
+                updater.Needs = needs;
+                updater.Tick = tick++;
                 computer.Accept(updater);
                 output.WriteLine("B");
                 foreach (var hw in computer.Hardware)
                 {
+                    if (!Sent(needs, hw.HardwareType)) continue;
                     // one device failing (a driver error) does not end the others
                     try { Emit(output, hw, ring0); } catch (IOException) { throw; } catch { }
                 }
-                foreach (var t in timings) EmitTimings(output, t);
+                if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
+                if (needs.IndexOf('d') >= 0)
+                {
+                    foreach (var hw in computer.Hardware)
+                    {
+                        if (hw.HardwareType != HardwareType.Storage) continue;
+                        try { EmitSmart(output, hw); } catch (IOException) { throw; } catch { }
+                    }
+                }
                 output.WriteLine("E");
                 output.Flush();
-                if (parentProc != null)
-                {
-                    if (parentProc.WaitForExit(interval)) break;
-                }
-                else
-                {
-                    Thread.Sleep(interval);
-                }
+                int woke = WaitHandle.WaitAny(waits, interval);
+                if (parentWait != null && woke == 0) break;
             }
         }
         catch (IOException)
@@ -155,6 +181,58 @@ static class Program
             try { computer.Close(); } catch { }
         }
         return 0;
+    }
+
+    /// What Windows Stats shows right now (see the header); changed through stdin.
+    static volatile string Needs = "cg";
+    static readonly AutoResetEvent Wake = new AutoResetEvent(false);
+
+    static void StartNeedsReader()
+    {
+        var t = new Thread(() =>
+        {
+            try
+            {
+                string line;
+                while ((line = Console.In.ReadLine()) != null)
+                {
+                    if (!line.StartsWith("N")) continue;
+                    Needs = line.Substring(1).Trim();
+                    Wake.Set();
+                }
+            }
+            catch { }
+        }) { IsBackground = true, Name = "needs" };
+        t.Start();
+    }
+
+    /// The letter of a hardware type in the needs.
+    internal static char Letter(HardwareType t)
+    {
+        switch (t)
+        {
+            case HardwareType.Cpu: return 'c';
+            case HardwareType.GpuNvidia:
+            case HardwareType.GpuAmd:
+            case HardwareType.GpuIntel: return 'g';
+            case HardwareType.Motherboard:
+            case HardwareType.SuperIO:
+            case HardwareType.EmbeddedController: return 'b';
+            case HardwareType.Memory: return 'm';
+            case HardwareType.Battery: return 'a';
+            case HardwareType.Storage: return 's';
+            default: return '-';
+        }
+    }
+
+    /// The slow letter of a type (read now and then, last values sent in between).
+    internal static char Slow(char l) => l == 's' ? 't' : l == 'g' ? 'h' : '-';
+
+    /// Sent this round: asked for, or asked for slowly (then with the last values read).
+    static bool Sent(string needs, HardwareType t)
+    {
+        char l = Letter(t);
+        return needs.IndexOf(l) >= 0 || needs.IndexOf(Slow(l)) >= 0;
     }
 
     /// PawnIO registers an uninstall entry; the library exposes the same check, read here
@@ -232,14 +310,51 @@ static class Program
             o.WriteLine(string.Join("\t", "S", "MemoryController", "UMC", "MemTiming", $"UMC{f[1]} {names[i]}", f[i + 2], $"/umc/{f[1]}/{names[i]}"));
     }
 
+    /// The SMART data of one drive (DiskInfoToolkit, read by the library with the drive's
+    /// update). Kept apart: a library update with another shape only loses this part.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void EmitSmart(StreamWriter o, IHardware hw)
+    {
+        var st = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage;
+        var sm = st?.Smart;
+        if (sm == null) return;
+        string n(object v) => v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture);
+        string life = sm.Life.HasValue && sm.Life.Value >= 0 ? n((int)sm.Life.Value) : "";
+        ulong hours = sm.MeasuredPowerOnHours > 0 ? sm.MeasuredPowerOnHours : sm.DetectedPowerOnHours;
+        int d = st.DriveNumber;
+        o.WriteLine(string.Join("\t", "D", n(d), sm.DiskStatus.ToString(), life, n(hours), n(sm.PowerOnCount), n(sm.HostReads), n(sm.HostWrites),
+            n(sm.Temperature), n(sm.TemperatureWarning), n(sm.TemperatureCritical), st.IsNVMe ? "1" : "0", Clean(st.FirmwareRev ?? st.Firmware)));
+        if (sm.SmartAttributes == null) return;
+        foreach (var a in sm.SmartAttributes)
+        {
+            var at = a.Attribute;
+            o.WriteLine(string.Join("\t", "A", n(d), n(at.ID), a.Info?.Type.ToString() ?? "", Clean(a.Info?.Name), n(at.CurrentValue), n(at.WorstValue), n(at.Threshold), n(at.RawValueULong)));
+        }
+    }
+
     static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Trim();
 }
 
 sealed class UpdateVisitor : IVisitor
 {
+    public string Needs = "cg";
+    public int Tick;
+
     public void VisitComputer(IComputer computer) => computer.Traverse(this);
+
+    /// Read now: asked for; slowly asked for only every so many rounds: drives for an alert about
+    /// once a minute (every read opens each drive and can keep it awake), the GPU every 5th.
+    bool Due(HardwareType t)
+    {
+        char l = Program.Letter(t);
+        if (Needs.IndexOf(l) >= 0) return true;
+        if (Needs.IndexOf(Program.Slow(l)) < 0) return false;
+        return Tick % (l == 's' ? 30 : 5) == 0;
+    }
+
     public void VisitHardware(IHardware hardware)
     {
+        if (!Due(hardware.HardwareType)) return;
         // a device whose update throws (a driver or firmware error) is skipped this round
         try { hardware.Update(); } catch { }
         foreach (var sub in hardware.SubHardware) sub.Accept(this);

@@ -1,6 +1,7 @@
 //! The optional sensor helper (`WindowsStats.Sensors.exe`, LibreHardwareMonitorLib): started as
 //! a hidden child process when the user switches "advanced sensors" on, read line by line on
-//! its own thread. It talks only through its stdout pipe: no port, no shared files. It sits in a
+//! its own thread. It talks only through its pipes (stdout: readings; stdin: which hardware to
+//! read, "N <letters>", see `needs`): no port, no shared files. It sits in a
 //! job object that ends it together with Windows Stats (also after a crash), watches its parent
 //! (`--parent`) as well, and is killed when switched off.
 
@@ -9,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 mod stream;
-pub use stream::{HelperInfo, Reading};
+pub use stream::{sample_smart, HelperInfo, Reading, SmartAttr, SmartDrive};
 use stream::Shared;
 
 /// Set while the LibreHardwareMonitor update replaces the helper's files: the helper is stopped.
@@ -27,6 +28,31 @@ pub struct SensorHost {
     spawned: std::time::Instant,
     /// the update interval the helper was started with, ms
     interval: u32,
+    /// what the helper is told to read; written to its stdin when it changes
+    stdin: Option<std::process::ChildStdin>,
+    needs: String,
+}
+
+/// Which hardware the helper reads, by what is on screen (letters as the helper takes them):
+/// the CPU always (the taskbar temperature); the GPU every interval while the GPU or sensors
+/// window is open, else every 5th (its running figures; Windows itself gives the GPU
+/// temperature, and the driver query is the helper's most expensive one); mainboard, memory
+/// modules, battery and drives only while the sensors window is open, drives also while the
+/// disk window is; a drive-temperature alert reads the drives about once a minute.
+pub fn needs(popup: Option<crate::widgets::Kind>, disk_alert: bool) -> String {
+    use crate::widgets::Kind;
+    let mut n = String::from("c");
+    n.push(if matches!(popup, Some(Kind::Gpu | Kind::Sensors)) { 'g' } else { 'h' });
+    match popup {
+        Some(Kind::Sensors) => n.push_str("bmas"),
+        Some(Kind::Disk) => n.push_str("sd"),
+        _ => {
+            if disk_alert {
+                n.push('t');
+            }
+        }
+    }
+    n
 }
 
 /// A job object that kills its processes when its last handle closes.
@@ -80,7 +106,7 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
 impl SensorHost {
     /// The unsigned sensor helper always runs with the caller's user privileges.
     /// Do not introduce UAC elevation without a protected, authenticated deployment.
-    pub fn start(interval_ms: u32) -> Option<SensorHost> {
+    pub fn start(interval_ms: u32, needs: &str) -> Option<SensorHost> {
         let path = helper_path()?;
         if !dotnet48() {
             crate::log!("sensor helper not started: it needs .NET Framework 4.8");
@@ -94,8 +120,8 @@ impl SensorHost {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let interval = interval_ms.clamp(1000, 10_000);
         let mut child = Command::new(&path)
-            .args(["--interval", &interval.to_string(), "--parent", &std::process::id().to_string()])
-            .stdin(Stdio::null())
+            .args(["--interval", &interval.to_string(), "--parent", &std::process::id().to_string(), "--needs", needs])
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
@@ -109,14 +135,34 @@ impl SensorHost {
             let _ = child.wait();
             return None;
         };
+        let stdin = child.stdin.take();
         let shared: Arc<Mutex<Shared>> = Arc::default();
         spawn_reader(stdout, shared.clone());
         crate::log!("sensor helper started: {}", path.display());
-        Some(SensorHost { child, shared, job, spawned: std::time::Instant::now(), interval })
+        Some(SensorHost { child, shared, job, spawned: std::time::Instant::now(), interval, stdin, needs: needs.to_string() })
+    }
+
+    /// Tell the helper what to read from now on (it wakes up and reads it at once).
+    fn set_needs(&mut self, needs: &str) {
+        if self.needs == needs {
+            return;
+        }
+        use std::io::Write;
+        if let Some(w) = self.stdin.as_mut() {
+            if writeln!(w, "N {needs}").and_then(|_| w.flush()).is_err() {
+                self.stdin = None;
+            }
+        }
+        self.needs = needs.to_string();
     }
 
     pub fn readings(&self) -> (Vec<Reading>, HelperInfo) {
         self.shared.lock().map(|g| (g.readings.clone(), g.info)).unwrap_or_default()
+    }
+
+    /// The last SMART data the helper sent.
+    pub fn smart(&self) -> Vec<SmartDrive> {
+        self.shared.lock().map(|g| g.smart.clone()).unwrap_or_default()
     }
 
     /// The helper is no longer useful: the process ended (crashed, killed, gave up), its output
@@ -163,13 +209,13 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    pub fn sync(&mut self, on: bool, interval_ms: u32) {
+    pub fn sync(&mut self, on: bool, interval_ms: u32, needs: &str) {
         use std::sync::atomic::Ordering;
-        self.sync_inner(on && !PAUSED.load(Ordering::SeqCst), interval_ms);
+        self.sync_inner(on && !PAUSED.load(Ordering::SeqCst), interval_ms, needs);
         RUNNING.store(self.host.is_some(), Ordering::SeqCst);
     }
 
-    fn sync_inner(&mut self, on: bool, interval_ms: u32) {
+    fn sync_inner(&mut self, on: bool, interval_ms: u32, needs: &str) {
         if !on {
             *self = Supervisor::default();
             return;
@@ -182,6 +228,7 @@ impl Supervisor {
         }
         if let Some(h) = self.host.as_mut() {
             if !h.exited() {
+                h.set_needs(needs);
                 return;
             }
             let long_run = self.started.is_some_and(|t| now.duration_since(t) >= STABLE);
@@ -196,7 +243,7 @@ impl Supervisor {
         if self.retry_at.is_some_and(|t| now < t) {
             return;
         }
-        self.host = SensorHost::start(interval_ms);
+        self.host = SensorHost::start(interval_ms, needs);
         self.started = Some(now);
         if self.host.is_some() {
             self.stopped = false;
@@ -243,9 +290,33 @@ mod tests {
     }
 
     #[test]
+    fn smart_lines_become_drives() {
+        let d = sample_smart(1, true);
+        assert_eq!((d.index, d.status, d.life, d.hours, d.nvme), (1, 1, Some(97), 3412, true));
+        assert_eq!(d.firmware, "4B2QGXA7");
+        assert_eq!(d.attrs.len(), 17);
+        assert_eq!(sample_smart(1, false).hours, 9418);
+        let s = sample_smart(0, false);
+        let r = &s.attrs[0];
+        assert_eq!((r.id, r.kind.as_str(), r.current, r.threshold, r.raw), (5, "ReallocatedSectorsCount", 100, 10, 0));
+        assert!(!s.nvme && s.temp_warn.is_none());
+    }
+
+    #[test]
+    fn the_helper_reads_what_is_on_screen() {
+        use crate::widgets::Kind;
+        assert_eq!(needs(None, false), "ch");
+        assert_eq!(needs(Some(Kind::Gpu), false), "cg");
+        assert_eq!(needs(Some(Kind::Sensors), false), "cgbmas");
+        assert_eq!(needs(Some(Kind::Disk), false), "chsd");
+        assert_eq!(needs(Some(Kind::Net), true), "cht");
+        assert_eq!(needs(Some(Kind::Disk), true), "chsd");
+    }
+
+    #[test]
     fn switched_off_helper_is_not_restarting() {
         let mut s = Supervisor::default();
-        s.sync(false, 2000);
+        s.sync(false, 2000, "ch");
         assert!(s.host().is_none());
         assert!(!s.restarting());
     }

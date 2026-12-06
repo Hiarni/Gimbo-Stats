@@ -55,6 +55,20 @@ pub const GREEN: Color = Color::rgb(0x4C, 0xAF, 0x50);
 pub const YELLOW: Color = Color::rgb(0xFF, 0xC1, 0x07);
 pub const ORANGE: Color = Color::rgb(0xFF, 0x98, 0x00);
 pub const RED: Color = Color::rgb(0xF4, 0x43, 0x36);
+/// The two warning levels of the windows: "warm / high" and "critical".
+pub const WARM: Color = Color::rgb(0xE8, 0xA3, 0x3A);
+pub const CRIT: Color = Color::rgb(0xE5, 0x4B, 0x4B);
+
+/// A value in `base` until `warm`, then the warm colour, from `crit` on the critical one.
+pub fn level_color(v: f32, warm: f32, crit: f32, base: Color) -> Color {
+    if v >= crit {
+        CRIT
+    } else if v >= warm {
+        WARM
+    } else {
+        base
+    }
+}
 
 /// The colour at `v` on a ramp of (value, colour) stops in rising order: the first colour
 /// below the first stop, the last above the last, blended in between. Each stop keeps its

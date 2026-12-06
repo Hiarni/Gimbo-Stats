@@ -98,6 +98,11 @@ pub fn decimal_comma() -> bool {
 }
 
 /// Translated string for `key`, English if the locale lacks it, the key itself if nobody has it.
+/// The key has a text (in the language or in the English fallback).
+pub fn has(key: &str) -> bool {
+    TABLE.with(|t| t.borrow().contains_key(key)) || FALLBACK.with(|f| f.borrow().contains_key(key))
+}
+
 pub fn t(key: &str) -> String {
     if let Some(s) = TABLE.with(|t| t.borrow().get(key).cloned()) {
         return s;

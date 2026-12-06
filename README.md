@@ -23,8 +23,7 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   Windows das Einbetten nicht zu, schwebt die Leiste an derselben Stelle über der Taskleiste.
 - **Ein Klick auf ein Widget öffnet ein Detailfenster**, in Gruppen gegliedert und nur so hoch wie
   sein Inhalt: Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
-  Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch), Datenträger nach
-  Laufwerksbuchstaben (SSD/HDD, Temperatur), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
+  Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch, Takte), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
   und Verbindungsgeschwindigkeit), Akku.
 - **Akku**: Ladestand mit Verlauf der letzten 3 Stunden, beim Laden die Zeit bis voll, im
   Akkubetrieb die Restlaufzeit, jeweils mit Uhrzeit. Lade- und Entladeleistung (Aktuell · Ø · Min. ·
@@ -39,6 +38,16 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   Linie oder Tabelle, Monatsübersicht, Rekorde (Höchstraten auch in Mbit/s), Verteilung nach Adapter und CSV-Export. Optional
   warnt Windows Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
   wählbar, ab Werk aus).
+- **Datenträger mit SMART**: im Detailfenster eine Karte je Laufwerk mit seinen
+  Laufwerksbuchstaben (auch über mehrere Laufwerke verteilte), Temperatur, Lesen/Schreiben und
+  SMART-Zustand. **Laufwerksdetails öffnen** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
+  Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle
+  SMART-Werte als Tabelle (etwa neu zugewiesene, schwebende und nicht korrigierbare Sektoren,
+  Verschleiß, Reserve), jeder mit Erklärung beim Darüberfahren; auffällige Werte orange, kritische
+  rot. SMART braucht Administratorrechte.
+- **Farben mit Bedeutung**: Werte einheitlich, Farbe nur, wo sie etwas sagt (Lesen/Schreiben,
+  Empfangen/Gesendet, Zustand). Warnungen zweistufig, erst orange, dann rot: Temperaturen,
+  Auslastung, fast volle Laufwerke, Akkustand, SMART.
 - **Sensoren-Fenster**: CPU, GPU, Mainboard, Speichermodule und Laufwerke in Gruppen, jeder Wert mit
   Durchschnitt und Höchstwert seit dem Start (Temperaturen, Takte, Lüfter, Spannungen, Leistung).
   Speichermodule mit Steckplatz und Kanal, Hersteller, aktiven Timings (CL-tRCD-tRP-tRAS, Command
@@ -47,7 +56,7 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   und Benachrichtigungen, dazu Überschriften und kleine Texte für sich. Eigene Kurznamen wie
   „Ryzen 7“ oder „RTX 4070“ als Überschrift. Eigene Farben per Farbwähler (Farbfeld, Farbton,
   Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe, jedes Modul, die Werte der Taskleiste,
-  die Nebenwerte in den Fenstern (aktuelle Werte in Tabellen, Auslastung, Temperaturen, Raten,
+  die Werte in den Fenstern (aktuelle Werte in Tabellen, Auslastung, Temperaturen, Raten,
   Gesamtsummen, Datum und Uhrzeit der Rekorde), Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
@@ -73,7 +82,7 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
 
 Aufnahmen der Programmoberfläche aus einer isolierten Testinstanz ohne Administratorrechte (daher
 ohne CPU-Temperatur), dunkles Design. Prozessnamen sowie IP- und MAC-Adressen sind geschwärzt,
-die Zahlen zum Datenverkehr und die Akkuwerte sind erfundene Beispieldaten (der Rechner hat keinen
+die Zahlen zum Datenverkehr, die SMART-Werte und die Akkuwerte sind erfundene Beispieldaten (der Rechner hat keinen
 Akku).
 
 | CPU | Arbeitsspeicher |
@@ -91,6 +100,10 @@ Akku).
 **Statistik zum Datenverkehr**
 
 ![Statistikfenster für den Datenverkehr](docs/images/de/traffic.png)
+
+**Laufwerke mit SMART-Werten**
+
+![Fenster Laufwerke mit Zustand, Partitionen und SMART-Tabelle](docs/images/de/drives.png)
 
 **Einstellungen**
 
@@ -183,6 +196,7 @@ Copy-Item -Recurse -Force .\* $dir
 | Wert | Quelle | Administratorrechte / Treiber |
 |---|---|---|
 | Datenträgertemperatur, SSD/HDD | Speicherabfragen von Windows | Nicht nötig |
+| SMART (Zustand, Lebensdauer, alle Werte) | LibreHardwareMonitor-Hilfsprogramm | **Nötig** |
 | Akku: Kapazität, Zyklen, Spannung, Herstellungsdatum | Akku-Treiber von Windows | Nicht nötig |
 | GPU-Temperatur, Lüfter | Grafiktreiber (wie im Task-Manager) | Nicht nötig (dedizierte GPUs) |
 | GPU-Takt, Spannung, Hotspot, Speicher | LibreHardwareMonitor-Hilfsprogramm | Nicht nötig |
@@ -190,8 +204,10 @@ Copy-Item -Recurse -Force .\* $dir
 | Aktive Speicher-Timings | LibreHardwareMonitor + PawnIO-Treiber (Speichercontroller) | **Nötig**; JEDEC-Werte und Modultemperatur aus dem SPD-Chip |
 
 Erweiterte Sensoren sind ab Werk an (abschaltbar unter **Einstellungen > Sensoren**). Dafür läuft ein
-eigener Prozess, `sensors\WindowsStats.Sensors.exe`, mit denselben Rechten wie Windows Stats (etwa 80–100 MB
-Speicher) und endet zusammen mit ihm. Windows Stats **installiert nie einen Treiber**. Nicht
+eigener Prozess, `sensors\WindowsStats.Sensors.exe`, mit denselben Rechten wie Windows Stats (etwa 60 MB
+Speicher) und endet zusammen mit ihm. Er liest nur, was gerade zu sehen ist: ständig CPU, die GPU
+im Hintergrund nur alle paar Sekunden, Mainboard, Speichermodule, Laufwerke und SMART nur bei
+offenem Fenster. Windows Stats **installiert nie einen Treiber**. Nicht
 unterstützte Werte bleiben leer, statt erfundene Zahlen zu zeigen.
 
 **LibreHardwareMonitor aktualisieren:** Einstellungen > Sensoren zeigt die installierte Version.
