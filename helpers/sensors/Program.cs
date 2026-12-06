@@ -116,6 +116,13 @@ static class Program
             try { if (parentProc != null) { var _ = parentProc.Handle; } } catch { parentProc = null; }
         }
 
+        // a driver or library that closes a handle twice can hit one of ours once its number is
+        // reused: stdout would then fail ("the handle is invalid") and the helper end without a
+        // trace. Protected, such a close fails instead.
+        Native.Protect(Native.GetStdHandle(Native.StdOutput));
+        Native.Protect(Native.GetStdHandle(Native.StdInput));
+        try { if (parentProc != null) Native.Protect(parentProc.Handle); } catch { }
+
         Stream stream = Console.OpenStandardOutput();
         var output = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = false, NewLine = "\n" };
 
@@ -157,7 +164,8 @@ static class Program
                 string needs = Needs;
                 updater.Needs = needs;
                 updater.Tick = tick++;
-                computer.Accept(updater);
+                // a failure while reading costs this round, never the helper
+                try { computer.Accept(updater); } catch (Exception e) { Log.Once("update", $"reading the sensors failed: {e}"); }
                 // the drives read themselves; a busy one keeps its last values
                 if (updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
                 output.WriteLine("B");
@@ -169,7 +177,7 @@ static class Program
                     // read into a buffer: an error of the device (even an IOException, such as a
                     // locked BitLocker volume) must not look like Windows Stats closing stdout
                     var buf = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-                    try { Emit(buf, hw, ring0); } catch { }
+                    try { Emit(buf, hw, ring0); } catch (Exception e) { Log.Once("emit " + hw.Name, $"{hw.Name}: {e.GetType().Name}: {e.Message}"); }
                     output.Write(buf.ToString());
                 }
                 if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
@@ -181,12 +189,25 @@ static class Program
                 output.WriteLine("E");
                 output.Flush();
                 int woke = WaitHandle.WaitAny(waits, interval);
-                if (parentWait != null && woke == 0) break;
+                if (parentWait != null && woke == 0 && !Native.Running(parentProc))
+                    break; // Windows Stats ended
+                if (parentWait != null && woke == 0)
+                {
+                    // woke for Windows Stats ending, yet it runs: its handle was closed under us
+                    // and the number reused. Checked every round from now on instead.
+                    Log.Write("the wait on Windows Stats woke although it still runs; checking it every round instead");
+                    waits = new WaitHandle[] { Wake };
+                    parentWait = null;
+                }
+                if (parentWait == null && parentProc != null && !Native.Running(parentProc)) break;
             }
         }
-        catch (IOException)
+        catch (IOException e)
         {
-            // Windows Stats closed our stdout: done
+            // a pipe Windows Stats closed is ignored by the console stream; anything else here
+            // is unexpected and must leave a trace
+            Log.Write($"helper {Version}: writing to Windows Stats failed: {e}");
+            return 4;
         }
         catch (Exception e)
         {
@@ -647,5 +668,44 @@ static class Log
             }
         }
         catch { }
+    }
+
+    static readonly System.Collections.Generic.HashSet<string> Seen = new System.Collections.Generic.HashSet<string>();
+
+    /// Written once per key and helper run: a failure that repeats every round fills no log.
+    public static void Once(string key, string text)
+    {
+        lock (Seen) if (!Seen.Add(key)) return;
+        Write(text);
+    }
+}
+
+/// Handles of the helper itself (see RunSensors).
+static class Native
+{
+    public const int StdInput = -10, StdOutput = -11;
+    const uint ProtectFromClose = 2, StillActive = 259;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    public static extern IntPtr GetStdHandle(int which);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+
+    /// CloseHandle on it fails from now on (the process ending still releases it).
+    public static void Protect(IntPtr handle)
+    {
+        if (handle != IntPtr.Zero && handle != new IntPtr(-1)) SetHandleInformation(handle, ProtectFromClose, ProtectFromClose);
+    }
+
+    /// The process still runs; when that cannot be told, it is taken as running (the job object
+    /// of Windows Stats ends the helper with it anyway).
+    public static bool Running(Process p)
+    {
+        try { return !GetExitCodeProcess(p.Handle, out uint code) || code == StillActive; }
+        catch { return true; }
     }
 }

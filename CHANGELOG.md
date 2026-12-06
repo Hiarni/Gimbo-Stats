@@ -12,6 +12,24 @@
 
 </div>
 
+## 2.3.2
+
+- Das Sensor-Hilfsprogramm beendet sich nicht mehr unbemerkt: Treiber oder Bibliothek können seine Verbindung zu Windows Stats nicht mehr schließen, jeder unerwartete Abbruch steht mit Grund in `sensors.log`
+- README mit neuem Titelbild: CPU- und Datenträger-Fenster über der Leiste
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Auf manchen PCs (etwa mit gesperrtem BitLocker-Laufwerk) endete das Sensor-Hilfsprogramm kurz nach dem Start mit Exit-Code 0 und startete immer wieder neu |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein falsches Signal „Windows Stats beendet“ beendet das Sensor-Hilfsprogramm nicht mehr: es prüft zuerst, ob Windows Stats noch läuft |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Lesefehler eines Geräts kostet nur noch diese eine Runde und steht einmal in `sensors.log` |
+
+</details>
+
 ## 2.3.1
 
 - Laufwerke, auf die Windows nicht zugreifen kann (etwa ein gesperrtes BitLocker-Laufwerk), beenden das Sensor-Hilfsprogramm nicht mehr

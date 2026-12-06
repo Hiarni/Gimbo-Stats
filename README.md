@@ -2,19 +2,11 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="README.en.md">English</a>
 
-<img src="docs/icon.png" width="112" alt="Windows Stats">
-
-# Windows Stats
-
-**Schlanke Systemanzeige direkt in der Windows-Taskleiste.**
-
-Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwerkports
+<img src="docs/images/de/banner.png" width="100%" alt="Windows Stats: schlanke Systemanzeige direkt in der Windows-Taskleiste. Für Windows 10 und 11, kostenlos, ohne Telemetrie und Konto. Rechts das CPU- und das Datenträger-Fenster über der Leiste">
 
 [Download](../../releases/latest) · [Installation](#installation) · [Funktionen](#funktionen) · [Sensoren](#sensoren) · [Datenschutz](#datenschutz-und-sicherheit) · [Änderungen](CHANGELOG.md)
 
 </div>
-
-<p align="center"><img src="docs/images/de/windows-stats.png" width="420" alt="Windows Stats in der Taskleiste mit geöffnetem CPU-Fenster"></p>
 
 ## Funktionen
 

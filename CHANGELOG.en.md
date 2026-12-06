@@ -12,6 +12,24 @@
 
 </div>
 
+## 2.3.2
+
+- The sensor helper no longer quits unnoticed: a driver or the library can no longer close its connection to Windows Stats, and every unexpected stop is in `sensors.log` with its reason
+- README with a new title image: the CPU and disk panels above the strip
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | On some PCs (for example with a locked BitLocker drive) the sensor helper ended with exit code 0 shortly after starting and kept restarting |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A false “Windows Stats ended” signal no longer stops the sensor helper: it first checks whether Windows Stats still runs |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A read error of one device now costs only that one round and is written once to `sensors.log` |
+
+</details>
+
 ## 2.3.1
 
 - Drives Windows cannot access (such as a locked BitLocker drive) no longer end the sensor helper
