@@ -12,6 +12,23 @@
 
 </div>
 
+## 2.3.1
+
+- Drives Windows cannot access (such as a locked BitLocker drive) no longer end the sensor helper
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A read error of a drive counted as a lost connection: the sensor helper quit and started again and again |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | When the sensor helper was ended normally (such as on the restart with administrator rights) while reading drives, all of them counted as the cause of a crash and were read only through Windows for 7 days; these marks are dropped |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | After a real crash the drive that caused it is pinned down: the first read of every drive runs on its own; reason and exit code are in the log |
+
+</details>
+
 ## 2.3.0
 
 - Disks: Settings > Appearance sets which drives the window lists and how many (1–16); more can be expanded, drives with a warning always come first

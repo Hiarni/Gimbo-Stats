@@ -12,6 +12,23 @@
 
 </div>
 
+## 2.3.1
+
+- Laufwerke, auf die Windows nicht zugreifen kann (etwa ein gesperrtes BitLocker-Laufwerk), beenden das Sensor-Hilfsprogramm nicht mehr
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Lesefehler eines Laufwerks galt als Verbindungsabbruch: das Sensor-Hilfsprogramm beendete sich und startete immer wieder neu |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Wurde das Sensor-Hilfsprogramm normal beendet (etwa beim Neustart mit Administratorrechten), während es Laufwerke las, galten alle als Absturzursache und wurden 7 Tage nur über Windows gelesen; diese Markierungen werden verworfen |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Nach einem echten Absturz wird das Laufwerk, das ihn auslöste, genau bestimmt: das erste Lesen jedes Laufwerks läuft einzeln; Grund und Exit-Code stehen im Log |
+
+</details>
+
 ## 2.3.0
 
 - Datenträger: unter Einstellungen > Darstellung wählbar, welche Laufwerke das Fenster zeigt und wie viele (1–16); weitere lassen sich aufklappen, Laufwerke mit Warnung stehen immer oben

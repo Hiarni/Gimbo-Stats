@@ -88,7 +88,10 @@ static class Program
             if (args[i] == "--interval" && i + 1 < args.Length) int.TryParse(args[++i], out interval);
             else if (args[i] == "--parent" && i + 1 < args.Length) int.TryParse(args[++i], out parent);
             else if (args[i] == "--needs" && i + 1 < args.Length) Needs = args[++i];
+            else if (args[i] == "--after-crash") AfterCrash = true;
         }
+        // a crash on any thread: its reason in sensors.log (the process still ends)
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write($"helper {Version} crashed: {e.ExceptionObject}");
         interval = Math.Max(500, Math.Min(60000, interval));
 
         // the parent is opened once and its handle kept: a reused process id cannot fool the
@@ -141,6 +144,7 @@ static class Program
             // the timings the memory controller runs: set at boot, read once
             var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
+            DriveWorker.CheckMarkers(AfterCrash);
             var drives = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).Select(h => new DriveWorker(h)).ToList();
             StartNeedsReader();
             // wake on the parent ending or on new needs (a window opened: read it at once)
@@ -162,7 +166,11 @@ static class Program
                     if (!Sent(needs, hw.HardwareType)) continue;
                     if (hw.HardwareType == HardwareType.Storage && drives.Any(w => w.Hardware == hw && w.Busy)) continue;
                     // one device failing (a driver error) does not end the others
-                    try { Emit(output, hw, ring0); } catch (IOException) { throw; } catch { }
+                    // read into a buffer: an error of the device (even an IOException, such as a
+                    // locked BitLocker volume) must not look like Windows Stats closing stdout
+                    var buf = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+                    try { Emit(buf, hw, ring0); } catch { }
+                    output.Write(buf.ToString());
                 }
                 if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
                 if (needs.IndexOf('d') >= 0)
@@ -180,8 +188,9 @@ static class Program
         {
             // Windows Stats closed our stdout: done
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            Log.Write($"helper {Version} stopped: {e}");
             return 2;
         }
         finally
@@ -193,6 +202,8 @@ static class Program
 
     /// What Windows Stats shows right now (see the header); changed through stdin.
     static volatile string Needs = "cg";
+    /// the helper before this one ended by itself or hung (Windows Stats passes --after-crash)
+    static bool AfterCrash;
     internal static readonly AutoResetEvent Wake = new AutoResetEvent(false);
 
     static void StartNeedsReader()
@@ -287,7 +298,7 @@ static class Program
         }
     }
 
-    static void Emit(StreamWriter o, IHardware hw, bool ring0)
+    static void Emit(TextWriter o, IHardware hw, bool ring0)
     {
         foreach (var s in hw.Sensors)
         {
@@ -381,7 +392,7 @@ sealed class DriveWorker
 {
     /// a read running this long counts as no answer
     const int HungMs = 10000;
-    /// how long the library is not used again for a drive it crashed on
+    /// how long the library is not used again for a drive the helper crashed on
     static readonly TimeSpan AvoidFor = TimeSpan.FromDays(7);
 
     public readonly IHardware Hardware;
@@ -405,21 +416,48 @@ sealed class DriveWorker
         try { drive = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage?.DriveNumber ?? -1; } catch { }
         try
         {
-            // still there: the last helper ended while the library read this drive
-            if (File.Exists(Marker("reading")))
-            {
-                File.Copy(Marker("reading"), Marker("crashed"), true);
-                File.Delete(Marker("reading"));
-                Log.Write($"drive {drive} ({hw.Name}): the helper ended while reading it; reading it through Windows for {AvoidFor.TotalDays} days");
-            }
-            var crashed = Marker("crashed");
-            avoid = File.Exists(crashed) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crashed) < AvoidFor;
+            var crash = Marker("crash");
+            avoid = File.Exists(crash) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crash) < AvoidFor;
         }
         catch { }
         new Thread(Run) { IsBackground = true, Name = "drive " + drive }.Start();
     }
 
-    string Marker(string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
+    string Marker(string kind) => MarkerOf(drive, kind);
+
+    static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
+
+    /// At start: the "reading" markers the last helper left. Only after a crash (not when
+    /// Windows Stats ended it) and only when it was reading a single drive is that drive the
+    /// culprit; the library then leaves it alone. The first read of every drive happens one at
+    /// a time (Probe), so a crash on it names one drive.
+    public static void CheckMarkers(bool afterCrash)
+    {
+        try
+        {
+            var dir = Path.GetTempPath();
+            // 2.3.0 also blamed drives when Windows Stats ended the helper: forget those
+            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.crashed")) File.Delete(old);
+            var left = Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.reading");
+            if (afterCrash && left.Length == 1)
+            {
+                var name = Path.GetFileName(left[0]);
+                var num = name.Substring("WindowsStats.Sensors.drive".Length).Split('.')[0];
+                File.WriteAllText(MarkerOf(int.Parse(num, CultureInfo.InvariantCulture), "crash"), DateTime.Now.ToString("s"));
+                Log.Write($"drive {num}: the helper ended while reading it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
+            }
+            else if (afterCrash && left.Length > 1)
+            {
+                Log.Write("the helper ended while reading several drives; they are now read one at a time to find the one");
+            }
+            foreach (var f in left) File.Delete(f);
+        }
+        catch { }
+    }
+
+    /// The first read of each drive, one drive at a time.
+    static readonly SemaphoreSlim Probe = new SemaphoreSlim(1, 1);
+    bool probed;
 
     /// Reading now (its sensors are not sent meanwhile), or read only through Windows (the
     /// library's sensors of it are not updated).
@@ -451,9 +489,13 @@ sealed class DriveWorker
             string[] got = null;
             if (!avoid)
             {
+                // a drive that hangs on its first read lets the others go on after a while
+                bool held = !probed && Probe.Wait(HungMs);
                 try { File.WriteAllText(Marker("reading"), DateTime.Now.ToString("s")); } catch { }
                 got = ReadLibrary();
                 try { File.Delete(Marker("reading")); } catch { }
+                probed = true;
+                if (held) Probe.Release();
             }
             if (smart && (got == null || got.Length == 0) && !windowsEmpty)
             {

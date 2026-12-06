@@ -106,7 +106,9 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
 impl SensorHost {
     /// The unsigned sensor helper always runs with the caller's user privileges.
     /// Do not introduce UAC elevation without a protected, authenticated deployment.
-    pub fn start(interval_ms: u32, needs: &str) -> Option<SensorHost> {
+    /// `after_crash`: the helper before this one ended by itself or hung; the drives it was
+    /// reading then are the suspects (the helper checks its marker files only then).
+    pub fn start(interval_ms: u32, needs: &str, after_crash: bool) -> Option<SensorHost> {
         let path = helper_path()?;
         if !dotnet48() {
             crate::log!("sensor helper not started: it needs .NET Framework 4.8");
@@ -119,8 +121,12 @@ impl SensorHost {
         }
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let interval = interval_ms.clamp(1000, 10_000);
+        let mut args = vec!["--interval".to_string(), interval.to_string(), "--parent".into(), std::process::id().to_string(), "--needs".into(), needs.to_string()];
+        if after_crash {
+            args.push("--after-crash".into());
+        }
         let mut child = Command::new(&path)
-            .args(["--interval", &interval.to_string(), "--parent", &std::process::id().to_string(), "--needs", needs])
+            .args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -206,6 +212,21 @@ pub struct Supervisor {
     failures: u32,
     /// the helper stopped by itself and is waiting to be started again
     stopped: bool,
+    /// the last helper ended by itself or hung: the next one is told so
+    after_crash: bool,
+}
+
+impl SensorHost {
+    /// How the process ended, for the log: its exit code, or that it still ran (hung).
+    fn end_reason(&mut self) -> String {
+        match self.child.try_wait() {
+            Ok(Some(st)) => match st.code() {
+                Some(c) => format!("exit code {c} (0x{:08X})", c as u32),
+                None => "ended".into(),
+            },
+            _ => "no batch for too long".into(),
+        }
+    }
 }
 
 impl Supervisor {
@@ -234,7 +255,9 @@ impl Supervisor {
             let long_run = self.started.is_some_and(|t| now.duration_since(t) >= STABLE);
             self.failures = if long_run { 1 } else { self.failures + 1 };
             let wait = restart_delay(self.failures);
-            crate::log!("sensor helper stopped or stopped answering; starting it again in {} s", wait.as_secs());
+            let why = h.end_reason();
+            crate::log!("sensor helper stopped or stopped answering ({why}); starting it again in {} s", wait.as_secs());
+            self.after_crash = true;
             self.host = None;
             self.stopped = true;
             self.retry_at = Some(now + wait);
@@ -243,7 +266,7 @@ impl Supervisor {
         if self.retry_at.is_some_and(|t| now < t) {
             return;
         }
-        self.host = SensorHost::start(interval_ms, needs);
+        self.host = SensorHost::start(interval_ms, needs, std::mem::take(&mut self.after_crash));
         self.started = Some(now);
         if self.host.is_some() {
             self.stopped = false;
