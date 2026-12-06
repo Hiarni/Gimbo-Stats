@@ -884,6 +884,14 @@ impl Settings {
                 std::env::remove_var("WINDOWS_STATS_SETTINGS_EDIT");
             }
         }
+        // screenshots of the end of a long page: WINDOWS_STATS_SETTINGS_SCROLL=<px> (with the dump),
+        // once the page has been measured
+        if present && self.content_h > 0 && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
+            if let Some(px) = std::env::var("WINDOWS_STATS_SETTINGS_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
+                self.scroll = px;
+                std::env::remove_var("WINDOWS_STATS_SETTINGS_SCROLL");
+            }
+        }
         // screenshots of the colour picker: WINDOWS_STATS_SETTINGS_PICKER=accent|cpu|text|rx
         if self.picker.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
             if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_PICKER") {
@@ -1863,6 +1871,44 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let r = ui.row(&t("menu.group_pe_cores"), "");
     let on = cfg.group_pe_cores;
     ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
+
+    // the disk window: how many drives it lists before folding, and which ones
+    ui.section(&t("module.disk"));
+    disk_rows_row(ui, cfg.disk_rows);
+    for d in &m.disks {
+        let r = ui.row(&d.model, &crate::drivewin::disk_kind(d));
+        let on = !cfg.disks_hidden.contains(&d.key);
+        let key = d.key.clone();
+        ui.toggle(
+            r,
+            on,
+            cfg_fx(move |c| {
+                if on {
+                    c.disks_hidden.push(key.clone());
+                } else {
+                    c.disks_hidden.retain(|k| *k != key);
+                }
+            }),
+        );
+    }
+    ui.note(&t("settings.disks_shown_note"));
+}
+
+/// How many drives the disk window lists: slider and [−] bis 6 [+].
+fn disk_rows_row(ui: &mut Ui, value: u32) {
+    let max = crate::config::DISK_ROWS_MAX;
+    let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
+    let r = ui.row_ex(&t("settings.disk_rows"), &t("settings.disk_rows_desc"), step_w + ui.t.s(12.0 + 170.0), 0);
+    ui.stepper_w(
+        r,
+        0,
+        64.0,
+        ("\u{2212}", "+"),
+        &tf("settings.disk_rows_value", &[("n", &value.to_string())]),
+        cfg_fx(|c| c.disk_rows = c.disk_rows.saturating_sub(1).max(1)),
+        cfg_fx(move |c| c.disk_rows = (c.disk_rows + 1).min(max)),
+    );
+    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 1, max, value: |c| &mut c.disk_rows });
 }
 
 fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {

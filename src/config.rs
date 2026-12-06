@@ -95,6 +95,10 @@ pub struct Config {
     pub net_disabled: Vec<String>,
     /// Physical disks (by model) left out of the widget and the chart.
     pub disks_disabled: Vec<String>,
+    /// Physical disks (by key) not listed in the disk window.
+    pub disks_hidden: Vec<String>,
+    /// How many drives the disk window lists before the rest is folded away (1..=16).
+    pub disk_rows: u32,
     /// Parts of the detail windows the user hid ("cpu/popup.history", "net/popup.traffic/table").
     pub hidden_items: Vec<String>,
     /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
@@ -142,6 +146,8 @@ pub struct Config {
 
 /// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
 pub const GAP_MAX: u32 = 40;
+/// Most drives the disk window can be set to list before folding.
+pub const DISK_ROWS_MAX: u32 = 16;
 pub const EDGE_MAX: u32 = 60;
 
 impl Default for Config {
@@ -219,6 +225,8 @@ impl Default for Config {
             .map(String::from)
             .to_vec(),
             disks_disabled: Vec::new(),
+            disks_hidden: Vec::new(),
+            disk_rows: 6,
             net_chart_rx: true,
             net_chart_tx: true,
             ping_host: String::new(),
@@ -401,6 +409,7 @@ impl Config {
         self.edge_left = self.edge_left.min(EDGE_MAX);
         self.edge_right = self.edge_right.min(EDGE_MAX);
         self.top_processes = self.top_processes.clamp(1, 30);
+        self.disk_rows = self.disk_rows.clamp(1, DISK_ROWS_MAX);
         self.offset = self.offset.clamp(-2000, 2000);
         if !matches!(self.theme.as_str(), "auto" | "dark" | "light") {
             self.theme = "auto".into();

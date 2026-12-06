@@ -37,7 +37,7 @@ pub struct SmartAttr {
 pub struct SmartDrive {
     /// PhysicalDrive number
     pub index: u32,
-    /// 0 unknown, 1 good, 2 caution, 3 bad
+    /// 0 unknown, 1 good, 2 caution, 3 bad, 4 no answer
     pub status: u8,
     /// remaining life in %
     pub life: Option<u8>,
@@ -67,6 +67,8 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
                     "Good" => 1,
                     "Caution" => 2,
                     "Bad" => 3,
+                    // the drive did not answer within 10 s (asleep, a hanging controller)
+                    "NoResponse" => 4,
                     _ => 0,
                 },
                 life: num(3).map(|v| v.min(100) as u8),

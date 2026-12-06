@@ -20,6 +20,11 @@
 //     <temperature> <warning temperature> <critical temperature> <nvme 0|1> <firmware>
 //   A <drive> <id> <type> <name> <current> <worst> <threshold> <raw>
 //
+// Each drive is read on a thread of its own (DriveWorker): a drive that does not answer (asleep,
+// a hanging controller) holds up only itself and is reported as D <drive> NoResponse. Where the
+// library has no SMART data for a drive, fails on it or crashed on it, the values come from
+// Windows (WMI, ATA/SATA drives).
+//
 // (empty field: not reported; status Unknown / Good / Caution / Bad as CrystalDiskInfo rates it) Hardware that is not asked for is
 // neither read nor sent, so a closed window costs nothing.
 //
@@ -136,6 +141,7 @@ static class Program
             // the timings the memory controller runs: set at boot, read once
             var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
+            var drives = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).Select(h => new DriveWorker(h)).ToList();
             StartNeedsReader();
             // wake on the parent ending or on new needs (a window opened: read it at once)
             WaitHandle parentWait = null;
@@ -148,21 +154,21 @@ static class Program
                 updater.Needs = needs;
                 updater.Tick = tick++;
                 computer.Accept(updater);
+                // the drives read themselves; a busy one keeps its last values
+                if (updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
                 output.WriteLine("B");
                 foreach (var hw in computer.Hardware)
                 {
                     if (!Sent(needs, hw.HardwareType)) continue;
+                    if (hw.HardwareType == HardwareType.Storage && drives.Any(w => w.Hardware == hw && w.Busy)) continue;
                     // one device failing (a driver error) does not end the others
                     try { Emit(output, hw, ring0); } catch (IOException) { throw; } catch { }
                 }
                 if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
                 if (needs.IndexOf('d') >= 0)
                 {
-                    foreach (var hw in computer.Hardware)
-                    {
-                        if (hw.HardwareType != HardwareType.Storage) continue;
-                        try { EmitSmart(output, hw); } catch (IOException) { throw; } catch { }
-                    }
+                    foreach (var w in drives)
+                        foreach (var l in w.SmartLines()) output.WriteLine(l);
                 }
                 output.WriteLine("E");
                 output.Flush();
@@ -187,7 +193,7 @@ static class Program
 
     /// What Windows Stats shows right now (see the header); changed through stdin.
     static volatile string Needs = "cg";
-    static readonly AutoResetEvent Wake = new AutoResetEvent(false);
+    internal static readonly AutoResetEvent Wake = new AutoResetEvent(false);
 
     static void StartNeedsReader()
     {
@@ -315,7 +321,7 @@ static class Program
     /// The SMART data of one drive (DiskInfoToolkit, read by the library with the drive's
     /// update). Kept apart: a library update with another shape only loses this part.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void EmitSmart(StreamWriter o, IHardware hw)
+    internal static void EmitSmart(TextWriter o, IHardware hw)
     {
         var st = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage;
         var sm = st?.Smart;
@@ -346,7 +352,7 @@ sealed class UpdateVisitor : IVisitor
 
     /// Read now: asked for; slowly asked for only every so many rounds: drives for an alert about
     /// once a minute (every read opens each drive and can keep it awake), the GPU every 5th.
-    bool Due(HardwareType t)
+    public bool Due(HardwareType t)
     {
         char l = Program.Letter(t);
         if (Needs.IndexOf(l) >= 0) return true;
@@ -356,11 +362,248 @@ sealed class UpdateVisitor : IVisitor
 
     public void VisitHardware(IHardware hardware)
     {
-        if (!Due(hardware.HardwareType)) return;
+        // drives: read by their DriveWorker
+        if (hardware.HardwareType == HardwareType.Storage || !Due(hardware.HardwareType)) return;
         // a device whose update throws (a driver or firmware error) is skipped this round
         try { hardware.Update(); } catch { }
         foreach (var sub in hardware.SubHardware) sub.Accept(this);
     }
     public void VisitSensor(ISensor sensor) { }
     public void VisitParameter(IParameter parameter) { }
+}
+
+/// Reads one drive on its own thread: its update (sensors and SMART) can take seconds on a
+/// sleeping hard disk or never return on a hanging controller, and must not hold up the others.
+/// When the library gets no SMART data from a drive, fails on it or crashed the helper reading it
+/// (a marker file in %TEMP% names the drive while it is being read), the drive's SMART values are
+/// read through Windows instead (WmiSmart). Failures go to sensors.log next to the app's log.
+sealed class DriveWorker
+{
+    /// a read running this long counts as no answer
+    const int HungMs = 10000;
+    /// how long the library is not used again for a drive it crashed on
+    static readonly TimeSpan AvoidFor = TimeSpan.FromDays(7);
+
+    public readonly IHardware Hardware;
+    readonly AutoResetEvent go = new AutoResetEvent(false);
+    readonly int drive = -1;
+    /// the library crashed the helper on this drive: Windows only
+    readonly bool avoid;
+    /// the library has given no SMART data for this drive: Windows from now on
+    volatile bool viaWindows;
+    /// Windows had none either (NVMe, USB): not asked again
+    bool windowsEmpty;
+    volatile bool busy;
+    volatile bool smart;
+    volatile bool answered;
+    int started;
+    volatile string[] lines = new string[0];
+
+    public DriveWorker(IHardware hw)
+    {
+        Hardware = hw;
+        try { drive = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage?.DriveNumber ?? -1; } catch { }
+        try
+        {
+            // still there: the last helper ended while the library read this drive
+            if (File.Exists(Marker("reading")))
+            {
+                File.Copy(Marker("reading"), Marker("crashed"), true);
+                File.Delete(Marker("reading"));
+                Log.Write($"drive {drive} ({hw.Name}): the helper ended while reading it; reading it through Windows for {AvoidFor.TotalDays} days");
+            }
+            var crashed = Marker("crashed");
+            avoid = File.Exists(crashed) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crashed) < AvoidFor;
+        }
+        catch { }
+        new Thread(Run) { IsBackground = true, Name = "drive " + drive }.Start();
+    }
+
+    string Marker(string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
+
+    /// Reading now (its sensors are not sent meanwhile), or read only through Windows (the
+    /// library's sensors of it are not updated).
+    public bool Busy => busy || avoid;
+
+    /// Read again if the last read is done; `withSmart`: also collect the SMART lines.
+    public void Kick(bool withSmart)
+    {
+        if (busy || (avoid && !withSmart)) return;
+        smart = withSmart;
+        started = Environment.TickCount;
+        busy = true;
+        go.Set();
+    }
+
+    /// The SMART lines of the last read, or a "no answer" line while a read hangs.
+    public string[] SmartLines()
+    {
+        if (busy && drive >= 0 && Environment.TickCount - started > HungMs)
+            return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "") };
+        return lines;
+    }
+
+    void Run()
+    {
+        while (true)
+        {
+            go.WaitOne();
+            string[] got = null;
+            if (!avoid)
+            {
+                try { File.WriteAllText(Marker("reading"), DateTime.Now.ToString("s")); } catch { }
+                got = ReadLibrary();
+                try { File.Delete(Marker("reading")); } catch { }
+            }
+            if (smart && (got == null || got.Length == 0) && !windowsEmpty)
+            {
+                // the library had nothing (or failed): Windows' own SMART data
+                if (!viaWindows && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
+                viaWindows = true;
+                got = WmiSmart.Read(drive);
+                windowsEmpty = got.Length == 0;
+            }
+            if (smart && got != null)
+            {
+                lines = got;
+                // the first SMART read: show it at once instead of after the next interval
+                if (!answered && got.Length > 0) { answered = true; Program.Wake.Set(); }
+            }
+            busy = false;
+        }
+    }
+
+    /// One read through the library; an access violation in a driver call is caught too (it
+    /// would end the helper). Null: it failed.
+    [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
+    string[] ReadLibrary()
+    {
+        try
+        {
+            Hardware.Update();
+            if (!smart || viaWindows) return new string[0];
+            var w = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+            Program.EmitSmart(w, Hardware);
+            return w.ToString().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (Exception e)
+        {
+            Log.Write($"drive {drive} ({Hardware.Name}): {e.GetType().Name}: {e.Message}");
+            return null;
+        }
+    }
+}
+
+/// SMART through Windows (WMI root\wmi, what Windows itself checks for failing disks): the
+/// attribute table of ATA/SATA drives with thresholds and the drive's own failure prediction.
+/// Needs administrator rights; NVMe drives are not listed there.
+static class WmiSmart
+{
+    /// Attribute IDs as DiskInfoToolkit names them (Windows Stats explains these).
+    static readonly System.Collections.Generic.Dictionary<int, string> Kinds = new System.Collections.Generic.Dictionary<int, string>
+    {
+        { 1, "ReadErrorRate" }, { 3, "SpinUpTime" }, { 4, "StartStopCount" }, { 5, "ReallocatedSectorsCount" },
+        { 7, "SeekErrorRate" }, { 9, "PowerOnHours" }, { 12, "PowerCycleCount" }, { 188, "CommandTimeout" },
+        { 190, "AirflowTemperature" }, { 193, "LoadUnloadCycleCount" }, { 194, "Temperature" },
+        { 196, "ReallocationEventCount" }, { 197, "PendingSectorCount" }, { 198, "UncorrectableSectorCount" },
+        { 199, "CRCErrorCount" },
+    };
+
+    /// Names of common attributes without an explanation in Windows Stats.
+    static readonly System.Collections.Generic.Dictionary<int, string> Names = new System.Collections.Generic.Dictionary<int, string>
+    {
+        { 2, "Throughput Performance" }, { 8, "Seek Time Performance" }, { 10, "Spin Retry Count" },
+        { 11, "Calibration Retry Count" }, { 191, "G-Sense Error Rate" }, { 192, "Power-off Retract Count" },
+        { 200, "Write Error Rate" }, { 240, "Head Flying Hours" }, { 241, "Total LBAs Written" }, { 242, "Total LBAs Read" },
+    };
+
+    public static string[] Read(int drive)
+    {
+        if (drive < 0) return new string[0];
+        try
+        {
+            string pnp = null;
+            using (var s = new System.Management.ManagementObjectSearcher($"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index = {drive}"))
+                foreach (System.Management.ManagementObject o in s.Get()) pnp = o["PNPDeviceID"] as string;
+            if (string.IsNullOrEmpty(pnp)) return new string[0];
+            byte[] data = Find("MSStorageDriver_FailurePredictData", pnp, "VendorSpecific") as byte[];
+            if (data == null || data.Length < 362) return new string[0];
+            byte[] thr = Find("MSStorageDriver_FailurePredictThresholds", pnp, "VendorSpecific") as byte[];
+            bool failing = Find("MSStorageDriver_FailurePredictStatus", pnp, "PredictFailure") as bool? ?? false;
+
+            var attrs = new System.Collections.Generic.List<string>();
+            ulong hours = 0, cycles = 0;
+            int temp = 0;
+            string d = drive.ToString(CultureInfo.InvariantCulture);
+            for (int i = 0; i < 30; i++)
+            {
+                int at = 2 + i * 12;
+                int id = data[at];
+                if (id == 0) continue;
+                int cur = data[at + 3], worst = data[at + 4];
+                ulong raw = 0;
+                for (int b = 5; b >= 0; b--) raw = (raw << 8) | data[at + 5 + b];
+                int limit = 0;
+                if (thr != null)
+                    for (int j = 0; j < 30 && 2 + j * 12 + 1 < thr.Length; j++)
+                        if (thr[2 + j * 12] == id) { limit = thr[2 + j * 12 + 1]; break; }
+                if (id == 9) hours = raw & 0xFFFFFFFF;
+                if (id == 12) cycles = raw & 0xFFFFFFFF;
+                if (id == 194 || (id == 190 && temp == 0)) temp = (int)(raw & 0xFF);
+                Kinds.TryGetValue(id, out var kind);
+                Names.TryGetValue(id, out var name);
+                attrs.Add(string.Join("\t", "A", d, id.ToString(CultureInfo.InvariantCulture), kind ?? "", name ?? "",
+                    cur.ToString(CultureInfo.InvariantCulture), worst.ToString(CultureInfo.InvariantCulture),
+                    limit.ToString(CultureInfo.InvariantCulture), raw.ToString(CultureInfo.InvariantCulture)));
+            }
+            string n(ulong v) => v.ToString(CultureInfo.InvariantCulture);
+            var lines = new System.Collections.Generic.List<string>
+            {
+                string.Join("\t", "D", d, failing ? "Bad" : "Unknown", "", n(hours), n(cycles), "", "",
+                    temp > 0 && temp < 100 ? temp.ToString(CultureInfo.InvariantCulture) : "", "", "", "0", ""),
+            };
+            lines.AddRange(attrs);
+            return lines.ToArray();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"drive {drive}: SMART through Windows failed: {e.GetType().Name}: {e.Message}");
+            return new string[0];
+        }
+    }
+
+    /// A property of the root\wmi instance of class `cls` that belongs to the device `pnp`
+    /// (its InstanceName is the device ID with "_0" behind it).
+    static object Find(string cls, string pnp, string prop)
+    {
+        using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", $"SELECT InstanceName, {prop} FROM {cls}"))
+            foreach (System.Management.ManagementObject o in s.Get())
+            {
+                var inst = o["InstanceName"] as string ?? "";
+                if (inst.StartsWith(pnp, StringComparison.OrdinalIgnoreCase)) return o[prop];
+            }
+        return null;
+    }
+}
+
+/// sensors.log next to the log of Windows Stats: why a drive could not be read. Kept small.
+static class Log
+{
+    static readonly object Gate = new object();
+
+    public static void Write(string text)
+    {
+        try
+        {
+            string dir = Environment.GetEnvironmentVariable("WINDOWS_STATS_HOME");
+            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WindowsStats");
+            string path = Path.Combine(dir, "sensors.log");
+            lock (Gate)
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > 256 * 1024) File.Delete(path);
+                File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {text}\r\n");
+            }
+        }
+        catch { }
+    }
 }

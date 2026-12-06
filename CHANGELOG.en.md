@@ -12,6 +12,23 @@
 
 </div>
 
+## 2.3.0
+
+- Disks: Settings > Appearance sets which drives the window lists and how many (1–16); more can be expanded, drives with a warning always come first
+- The sensor helper reads each drive on its own: a drive that is asleep or hangs no longer holds up the other readings and shows “No answer”
+- SMART also where the sensor library fails: the values of SATA drives then come straight from Windows; `sensors.log` names the reason
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | The sensor helper hung or crashed while reading some drives (such as a WD10EZEX) and was restarted again and again; every advanced sensor reading dropped out meanwhile |
+
+</details>
+
 ## 2.2.0
 
 - Disks with several drives as a wide table: per drive the volumes with their fill, temperature, read/write and a SMART column of its own with health, life left, power-on hours and “Details ›” to the drives window

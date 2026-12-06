@@ -39,7 +39,9 @@ For Windows 10 and 11 · free · no telemetry, no account, no network ports
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
 - **Disks with SMART**: in the detail panel a table with one row per drive (a card when there is
   only one): volumes with free space (including volumes spread over several drives), temperature,
-  read/write and SMART with health, life left and use. **Details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
+  read/write and SMART with health, life left and use. Which drives it lists, and how many before
+  the rest can be expanded, is set under Settings > Appearance; drives with a warning always come
+  first. **Details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
   data read and written, volumes and every SMART value as a table (such as reallocated, pending and
   uncorrectable sectors, wear, spare), each explained on hover; values worth a look in orange,
   critical ones in red. SMART needs administrator rights.
@@ -206,7 +208,10 @@ Advanced sensors are on by default (they can be switched off in **Settings > Sen
 `sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 60 MB of memory)
 and ends together with it. It reads only what is on screen: the CPU all the time, the GPU every few
 seconds in the background, and the motherboard, memory modules, drives and SMART only while their
-window is open. Windows Stats **never installs a driver**. Unsupported readings stay empty
+window is open. Each drive is read on its own: one that is asleep or hangs does not hold up the
+other readings and shows “No answer”. Where the sensor library cannot handle a drive, the helper
+reads its SMART values straight from Windows (SATA drives); why is noted in
+`%APPDATA%\WindowsStats\sensors.log`. Windows Stats **never installs a driver**. Unsupported readings stay empty
 instead of showing made-up values.
 
 **Updating LibreHardwareMonitor:** Settings > Sensors shows the installed version. **Check for

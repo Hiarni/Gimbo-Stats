@@ -795,6 +795,8 @@ impl App {
                 let _ = PostMessageW(HWND(hidden as _), WM_APP_EXTIP, WPARAM(0), LPARAM(0));
             });
         }
+        self.popup.disk_rows = self.cfg.disk_rows;
+        self.popup.disks_hidden.clone_from(&self.cfg.disks_hidden);
         self.popup.render(&theme, light, &self.metrics, first, &self.cfg.hidden_items);
     }
 
@@ -2910,6 +2912,11 @@ impl App {
             }
             popup::Action::Customize => {
                 self.popup.editing = !self.popup.editing;
+                self.render_popup(false);
+                return;
+            }
+            popup::Action::MoreDisks => {
+                self.popup.disks_open = !self.popup.disks_open;
                 self.render_popup(false);
                 return;
             }

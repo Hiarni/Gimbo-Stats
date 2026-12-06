@@ -40,7 +40,9 @@ Für Windows 10 und 11 · kostenlos · ohne Telemetrie, Konto und offene Netzwer
   wählbar, ab Werk aus).
 - **Datenträger mit SMART**: im Detailfenster eine Tabelle mit einer Zeile je Laufwerk (bei nur einem
   eine Karte): Partitionen mit freiem Platz (auch über mehrere Laufwerke verteilte), Temperatur,
-  Lesen/Schreiben und SMART mit Zustand, Lebensdauer und Betrieb. **Details** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
+  Lesen/Schreiben und SMART mit Zustand, Lebensdauer und Betrieb. Welche Laufwerke es zeigt und wie
+  viele, bevor sich der Rest aufklappen lässt, stellen Sie unter Einstellungen > Darstellung ein;
+  Laufwerke mit Warnung stehen immer oben. **Details** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
   Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle
   SMART-Werte als Tabelle (etwa neu zugewiesene, schwebende und nicht korrigierbare Sektoren,
   Verschleiß, Reserve), jeder mit Erklärung beim Darüberfahren; auffällige Werte orange, kritische
@@ -214,7 +216,10 @@ Erweiterte Sensoren sind ab Werk an (abschaltbar unter **Einstellungen > Sensore
 eigener Prozess, `sensors\WindowsStats.Sensors.exe`, mit denselben Rechten wie Windows Stats (etwa 60 MB
 Speicher) und endet zusammen mit ihm. Er liest nur, was gerade zu sehen ist: ständig CPU, die GPU
 im Hintergrund nur alle paar Sekunden, Mainboard, Speichermodule, Laufwerke und SMART nur bei
-offenem Fenster. Windows Stats **installiert nie einen Treiber**. Nicht
+offenem Fenster. Jedes Laufwerk wird für sich gelesen: Ein schlafendes oder hängendes hält die
+übrigen Werte nicht auf und zeigt „Keine Antwort“. Kommt die Sensor-Bibliothek mit einem Laufwerk
+nicht zurecht, liest der Helfer dessen SMART-Werte direkt über Windows (SATA-Laufwerke); warum, steht
+in `%APPDATA%\WindowsStats\sensors.log`. Windows Stats **installiert nie einen Treiber**. Nicht
 unterstützte Werte bleiben leer, statt erfundene Zahlen zu zeigen.
 
 **LibreHardwareMonitor aktualisieren:** Einstellungen > Sensoren zeigt die installierte Version.

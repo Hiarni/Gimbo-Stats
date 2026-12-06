@@ -12,6 +12,23 @@
 
 </div>
 
+## 2.3.0
+
+- Datenträger: unter Einstellungen > Darstellung wählbar, welche Laufwerke das Fenster zeigt und wie viele (1–16); weitere lassen sich aufklappen, Laufwerke mit Warnung stehen immer oben
+- Das Sensor-Hilfsprogramm liest jedes Laufwerk für sich: ein schlafendes oder hängendes Laufwerk hält die übrigen Werte nicht mehr auf und zeigt „Keine Antwort“
+- SMART auch dort, wo die Sensor-Bibliothek scheitert: die Werte von SATA-Laufwerken kommen dann direkt von Windows; den Grund nennt `sensors.log`
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm blieb beim Lesen mancher Laufwerke hängen oder stürzte ab (etwa bei einer WD10EZEX) und wurde immer wieder neu gestartet; alle erweiterten Sensorwerte fielen dabei kurz aus |
+
+</details>
+
 ## 2.2.0
 
 - Datenträger mit mehreren Laufwerken als breite Tabelle: je Laufwerk Partitionen mit Füllstand, Temperatur, Lesen/Schreiben und eine eigene SMART-Spalte mit Zustand, Lebensdauer, Betriebsstunden und „Details ›“ zum Laufwerke-Fenster

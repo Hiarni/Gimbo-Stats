@@ -63,6 +63,8 @@ pub enum Action {
     ToggleItem(String),
     /// the drives window on this drive (PhysicalDrive number)
     OpenDrives(u32),
+    /// fold the drives beyond the set number away, or show them
+    MoreDisks,
 }
 
 /// A clickable row rectangle, in content coords.
@@ -153,6 +155,12 @@ pub struct Popup {
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
     /// window stays open, so it never jumps back and forth
     extra_dip: f32,
+    /// drives listed before the rest is folded away (config `disk_rows`)
+    pub disk_rows: u32,
+    /// drives not listed at all (config `disks_hidden`, by key)
+    pub disks_hidden: Vec<String>,
+    /// the folded drives are shown
+    pub disks_open: bool,
     /// a card taller than the room beside the taskbar scrolls: how far, the page height and
     /// the most it can scroll (from the last render)
     scroll: i32,
@@ -226,6 +234,9 @@ impl Popup {
             // captures show the "Customise" mode: WINDOWS_STATS_POPUP_EDIT=1
             editing: std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() && std::env::var_os("WINDOWS_STATS_POPUP_EDIT").is_some(),
             extra_dip: 0.0,
+            disk_rows: 6,
+            disks_hidden: Vec::new(),
+            disks_open: false,
             scroll: 0,
             content_h: 0,
             max_scroll: 0,
@@ -287,6 +298,7 @@ impl Popup {
         self.kind = Some(kind);
         self.widget = Some(widget);
         self.extra_dip = 0.0;
+        self.disks_open = false;
         self.scroll = 0;
         self.bar.release();
         self.anchor = anchor;
@@ -589,7 +601,8 @@ impl Popup {
 
         // the window grows (up to MAX_EXTRA_DIP and the screen width) instead of cutting text off
         // several drives make the disk window a wide table
-        let base = if kind == Kind::Disk && m.disks.len() >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
+        let shown = m.disks.iter().filter(|d| !self.disks_hidden.contains(&d.key)).count();
+        let base = if kind == Kind::Disk && shown >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
         let max_w = (t.s(base + MAX_EXTRA_DIP)).min(mon.right - mon.left - margin * 2).max(t.s(WIDTH_DIP));
         let mut w = t.s(base + self.extra_dip).min(max_w);
         let copied = self.copy_progress();
@@ -632,6 +645,9 @@ impl Popup {
             copied: copied.clone(),
             kind: kind_key,
             hidden,
+            disk_rows: self.disk_rows,
+            disks_hidden: &self.disks_hidden,
+            disks_open: self.disks_open,
             editing: self.editing,
             edit_w,
             scope: String::new(),
@@ -841,6 +857,12 @@ struct Ui<'a> {
     kind: &'static str,
     /// keys of the parts the user hid
     hidden: &'a [String],
+    /// drives listed before the rest is folded away
+    disk_rows: u32,
+    /// drives not listed (by key)
+    disks_hidden: &'a [String],
+    /// the folded drives are shown
+    disks_open: bool,
     /// "Customise" mode: check boxes on the right, hidden parts faded
     editing: bool,
     /// width of the check box column while customising (else 0)
@@ -2366,12 +2388,13 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     ui.row_colored(&read, &format_bytes_rate(m.disk_read), READ);
     ui.row_colored(&write, &format_bytes_rate(m.disk_write), WRITE);
     // several drives: one table row each; a single drive keeps its card
-    if m.disks.len() >= 2 {
+    let shown = m.disks.iter().filter(|d| !ui.disks_hidden.contains(&d.key)).count();
+    if shown >= 2 {
         ui.group(&t("smart.drives_heading"));
         disk_table(ui, m);
     }
     // one card per drive: its volumes, temperature, rates and SMART
-    for (n, d) in m.disks.iter().enumerate().filter(|_| m.disks.len() < 2) {
+    for (n, d) in m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key)) {
         let mut parts: Vec<String> = Vec::new();
         if !d.bus.is_empty() {
             parts.push(d.bus.to_string());
@@ -2457,7 +2480,8 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
     let start = ui.y;
     let minor = ui.t.minor;
     ui.row_parts(&t("smart.status"), &[(&word, col), (&life, minor)], ui.t.dim);
-    ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w, h: ui.y - start, font, text: t("smart.status_tip") });
+    let tip = crate::drivewin::status_tip(s);
+    ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w, h: ui.y - start, font, text: tip });
     let usage = format!("{} \u{00B7} {}", tf("smart.hours", &[("v", &crate::util::format_int(s.hours))]), tf("smart.cycles", &[("v", &crate::util::format_int(s.cycles))]));
     ui.row_colored(&t("smart.usage"), &usage, minor);
     let start = ui.y;
@@ -2508,10 +2532,11 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
         write: String,
         smart: Option<&'a crate::sensorhost::SmartDrive>,
     }
-    let rows: Vec<Row> = m
+    let mut rows: Vec<Row> = m
         .disks
         .iter()
         .enumerate()
+        .filter(|(_, d)| !ui.disks_hidden.contains(&d.key))
         .map(|(n, d)| {
             let mut vols = Vec::new();
             for l in &d.letters {
@@ -2546,6 +2571,15 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
             }
         })
         .collect();
+    // drives with a warning first (SMART caution, bad or no answer, warm), then in their order;
+    // past the set number the rest is folded away
+    let warn = |r: &Row| r.smart.is_some_and(|s| crate::drivewin::health(s) >= 2) || r.temp.as_ref().is_some_and(|(_, c)| *c != ui.t.minor);
+    rows.sort_by_key(|r| !warn(r));
+    let limit = (ui.disk_rows.max(1) as usize).max(rows.iter().filter(|r| warn(r)).count());
+    let folded = rows.len().saturating_sub(limit);
+    if folded > 0 && !ui.disks_open {
+        rows.truncate(limit);
+    }
     let admin = m.helper_enabled && m.helper.running && !m.helper.elevated;
     let smart_lines = |s: &crate::sensorhost::SmartDrive| {
         let (word, col) = crate::drivewin::status(ui.t, s);
@@ -2647,10 +2681,14 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
                 let (ww, _) = ui.c.draw_text(&word, x_smart, y0, f, on(col));
                 ui.c.draw_text(&life, x_smart + ww, y0, f, on(ui.t.minor));
                 let tip = ui.font(9.5, FW_NORMAL);
-                ui.tips.push(Tip { x: x_smart, y: y0, w: w_smart, h: lh, font: tip, text: t("smart.status_tip") });
+                let silent = s.status >= 4;
+                let tip_text = crate::drivewin::status_tip(s);
+                ui.tips.push(Tip { x: x_smart, y: y0, w: w_smart, h: lh, font: tip, text: tip_text });
                 let mut sy = y0 + lh;
-                ui.c.draw_text(&usage, x_smart, sy, fs, on(ui.t.minor));
-                sy += ls + ui.t.s(1.0);
+                if !silent {
+                    ui.c.draw_text(&usage, x_smart, sy, fs, on(ui.t.minor));
+                    sy += ls + ui.t.s(1.0);
+                }
                 let (dw, dh) = ui.c.measure_text(&details, fs);
                 let hovered = ui.mouse.is_some_and(|(mx, my)| mx >= x_smart && mx < x_smart + dw && my >= sy && my < sy + dh);
                 ui.c.draw_text(&details, x_smart, sy, fs, ui.t.accent);
@@ -2671,6 +2709,27 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
         ui.hits.push(Hit { x: x_drive, y: y0, w: w_drive, h: bottom - y0, action: Action::ToggleDisk(d.key.clone()) });
         ui.y = bottom + ui.t.s(5.0);
         ui.finish(part);
+    }
+    if folded > 0 {
+        // "▾ 2 more drives" / "▴ Show fewer"
+        ui.c.fill_rect(ui.x0, ui.y, ui.w, 1, line_c);
+        ui.y += ui.t.s(5.0);
+        let text = if ui.disks_open {
+            t("popup.fewer_disks")
+        } else if folded == 1 {
+            t("popup.more_disk_one")
+        } else {
+            tf("popup.more_disks", &[("n", &folded.to_string())])
+        };
+        let (tw, th) = ui.c.measure_text(&text, fs);
+        let y = ui.y;
+        let hovered = ui.mouse.is_some_and(|(mx, my)| mx >= ui.x0 && mx < ui.x0 + ui.w && my >= y && my < y + th);
+        ui.c.draw_text(&text, ui.x0, y, fs, ui.t.accent);
+        if hovered {
+            ui.c.fill_rect(ui.x0, y + th - ui.t.s(1.0).max(1), tw, ui.t.s(1.0).max(1), ui.t.accent);
+        }
+        ui.hits.push(Hit { x: ui.x0, y, w: ui.w, h: th, action: Action::MoreDisks });
+        ui.y += th + ui.t.s(3.0);
     }
 }
 

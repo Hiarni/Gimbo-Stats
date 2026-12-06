@@ -47,7 +47,16 @@ pub fn status(th: &Theme, s: &SmartDrive) -> (String, Color) {
         1 => (t("smart.good"), GREEN),
         2 => (t("smart.caution"), WARM),
         3 => (t("smart.bad"), CRIT),
+        4 => (t("smart.no_response"), WARM),
         _ => (t("smart.unknown"), th.dim),
+    }
+}
+
+/// What the rating means, for its tooltip.
+pub fn status_tip(s: &SmartDrive) -> String {
+    match s.status {
+        4 => t("smart.no_response_tip"),
+        _ => t("smart.status_tip"),
     }
 }
 
@@ -528,7 +537,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
 fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32, w: i32, y: i32) -> i32 {
     let mut items: Vec<(String, String, Color, String, Option<String>)> = Vec::new();
     let (word, col) = status(ui.t, s);
-    items.push((t("smart.status"), word, col, String::new(), Some(t("smart.status_tip"))));
+    items.push((t("smart.status"), word, col, String::new(), Some(status_tip(s))));
     if let Some(l) = s.life {
         items.push((t("drives.life"), format!("{l} %"), life_color(ui.t, l), String::new(), Some(t("drives.life_tip"))));
     }
