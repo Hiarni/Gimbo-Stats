@@ -53,6 +53,8 @@ static class AppUpdate
                 if (a == null) continue;
                 string name = a["name"] as string ?? "";
                 if (!name.StartsWith("GimboStats-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith("-x64.zip", StringComparison.OrdinalIgnoreCase)) continue;
+                // an asset still uploading has no checksum yet: offered once it is complete
+                if (a.ContainsKey("state") && (a["state"] as string ?? "uploaded") != "uploaded") continue;
                 string url = a.ContainsKey("browser_download_url") ? a["browser_download_url"] as string ?? "" : "";
                 string digest = a.ContainsKey("digest") ? a["digest"] as string ?? "" : "";
                 string sha = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest.Substring(7) : "";

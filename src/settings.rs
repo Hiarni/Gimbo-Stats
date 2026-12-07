@@ -843,6 +843,9 @@ impl Settings {
             return None;
         };
         let hit = self.hits.swap_remove(i);
+        // the hit list is built anew by the next paint: without one (opening a file, a dialog
+        // cancelled) the button just clicked would not answer again
+        self.invalidate();
         // the picker stays open while it is used; anything else closes it
         if !hit.keep_picker {
             self.close_picker();
@@ -1880,7 +1883,9 @@ fn app_update(ui: &mut Ui) {
         State::Available(rel) => {
             ui.button(Some(r), &tf("settings.lhm_install", &[("v", &rel.version)]), Effect::UpdateInstall);
             if !rel.page.is_empty() {
-                ui.button(None, &t("settings.update_whats_new"), Effect::Open(rel.page.clone()));
+                // a row of its own in the group, like every other button
+                let r = ui.row(&t("settings.update_whats_new"), "");
+                ui.button(Some(r), &t("settings.open"), Effect::Open(rel.page.clone()));
             }
         }
         State::Checking | State::Busy(_) => {}

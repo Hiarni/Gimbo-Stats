@@ -305,6 +305,26 @@ fn remember_stamp() {
     }
 }
 
+/// config.toml could not be read (locked by a backup, sync or virus scanner): saving stays off
+/// until it was read once, so the defaults in use meanwhile never overwrite the user's file.
+static UNREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The file could not be read just now: the next `changed_on_disk` reports it again, so it is
+/// tried once more, and nothing is saved over it until then.
+/// True when it had failed before already (to log it only once).
+pub fn read_failed() -> bool {
+    let before = UNREAD.swap(true, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut s) = STAMP.lock() {
+        *s = Some((std::time::SystemTime::UNIX_EPOCH, u64::MAX));
+    }
+    before
+}
+
+/// The file was read (and taken over or found faulty): saving may write it again.
+pub fn read_ok() {
+    UNREAD.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// config.toml changed since this program last read or wrote it (once per change).
 pub fn changed_on_disk() -> bool {
     let now = file_stamp();
@@ -332,7 +352,9 @@ impl Config {
     pub fn load() -> Config {
         let path = Self::path();
         let loaded = Self::load_file(&path);
-        remember_stamp();
+        if !UNREAD.load(std::sync::atomic::Ordering::Relaxed) {
+            remember_stamp();
+        }
         loaded
     }
 
@@ -358,6 +380,10 @@ impl Config {
                 crate::log!("config read error: {e}; using defaults, the file is left as it is");
                 if e.kind() == std::io::ErrorKind::InvalidData {
                     let _ = std::fs::copy(&path, path.with_extension("toml.bad"));
+                } else {
+                    // locked for a moment: read again on the next tick, never saved over meanwhile
+                    let _ = read_failed();
+                    return Config::default();
                 }
                 Config::default()
             }
@@ -504,6 +530,10 @@ impl Config {
     /// file first and moved over the old one, so a crash or power loss never leaves half a file.
     pub fn save(&self) {
         let path = Self::path();
+        if UNREAD.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::log!("config not saved: the file could not be read yet");
+            return;
+        }
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }

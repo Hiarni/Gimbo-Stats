@@ -12,6 +12,31 @@
 
 </div>
 
+## 3.0.4
+
+- **Einstellungen gehen nicht mehr verloren**: Weder ein zweiter Start, ein Tippfehler in `config.toml` noch eine kurz gesperrte Datei setzen sie auf Werkseinstellungen zurück oder überschreiben deine Änderungen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-11.svg" alt="11 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein zweiter Start bei einer Einstellungsdatei mit Tippfehler setzte alle Einstellungen auf Werkseinstellungen zurück; jetzt bleibt die Datei unangetastet |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine von Hand fehlerhaft geänderte Datei wurde beim nächsten Speichern ohne Kopie überschrieben; deine Fassung bleibt jetzt als `config.toml.bad` |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Konnte die Datei kurz nicht gelesen werden (Sicherung, Sync, Virenscanner), ging die Änderung verloren oder wurde beim Start sogar mit Werkseinstellungen überschrieben; jetzt wird erneut gelesen und bis dahin nichts gespeichert |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Wiederherstellen übernimmt nicht mehr Update-Stand und Fensterplätze der Sicherung (eine alte Sicherung zeigte sonst „aktualisiert von …“ erneut), lehnt fremde TOML-Dateien ab und zeigt auch `config.toml.bak` zur Auswahl |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „Was ist neu?“ unter Updates und Info steht als eigene Zeile im Kasten statt am Rand; ein Knopf reagiert nach einem abgebrochenen Dialog sofort wieder |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Das Laufwerk-Widget wechselte bei über 100 MB/s ständig seine Breite und verschob dabei die ganze Leiste |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Mit Leisten auf mehreren Taskleisten schloss ein Klick auf der zweiten Leiste das Fenster der ersten, statt es dort zu öffnen, oder zeichnete es mit der Skalierung des falschen Bildschirms |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Eine installierte Windows Stats 2.x, die sich auf Gimbo Stats aktualisiert hat, behielt einen toten Startmenü-Eintrag und einen Apps-Eintrag, der nicht deinstallieren konnte; jetzt übernimmt Gimbo Stats beide |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Brach der Umzug der Einstellungen von Windows Stats mittendrin ab, galt er trotzdem als erledigt; jetzt versucht es der nächste Start erneut |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Update wird erst angeboten, wenn seine Datei vollständig hochgeladen ist (vorher scheiterte es an der Prüfsumme) |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Taskleisten-Erkennung gibt ihre UI-Automation-Objekte in der richtigen Reihenfolge frei, wenn eine Taskleiste verschwindet; im Protokoll keine Leerzeilen mehr |
+
+</details>
+
 ## 3.0.3
 
 - Arbeitsspeicher im Sensoren-Fenster: Riegel, deren Steckplätze Windows auf jedem Kanal gleich nennt (zweimal „DIMM 0“), heißen jetzt nach ihrem Kanal, etwa „Kanal A · 32 GB“ und „Kanal B · 32 GB“

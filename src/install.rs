@@ -28,11 +28,38 @@ pub fn install_dir() -> PathBuf {
     base.join("Programs").join("Gimbo Stats")
 }
 
+/// A text value of a key under HKEY_CURRENT_USER.
+pub fn reg_text(key: &str, name: &str) -> Option<String> {
+    let k = wide(key);
+    let n = wide(name);
+    let mut buf = [0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let found = unsafe {
+        windows::Win32::System::Registry::RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), windows::Win32::System::Registry::RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
+    } == windows::Win32::Foundation::ERROR_SUCCESS;
+    if !found {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// The folder of the installed copy: where the Apps entry says (a Windows Stats 2.x installation
+/// updated in place stays in its folder), else the default one.
+fn installed_dir() -> PathBuf {
+    reg_text(UNINSTALL_KEY, "InstallLocation").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(install_dir)
+}
+
+/// This copy is the installed one.
+fn installed_here() -> bool {
+    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    here.is_some_and(|h| h == install_dir() || h == installed_dir())
+}
+
 /// This copy is the installed one and its Start menu shortcut is there: Windows shows the
 /// banners of its notifications (the shortcut carries their app id).
 pub fn has_shortcut() -> bool {
-    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    here.as_deref() == Some(install_dir().as_path()) && shortcut_path().exists()
+    installed_here() && shortcut_path().exists()
 }
 
 fn shortcut_path() -> PathBuf {
@@ -124,7 +151,7 @@ fn refresh_shortcut() {
     if !lnk.exists() {
         return;
     }
-    if let Err(e) = create_shortcut(&install_dir().join("GimboStats.exe"), &lnk) {
+    if let Err(e) = create_shortcut(&installed_dir().join("GimboStats.exe"), &lnk) {
         crate::log!("Start menu shortcut not renewed: {e}");
     }
 }
@@ -253,27 +280,27 @@ pub fn install(quiet: bool) -> bool {
 /// At every start of the installed copy: the version in Settings > Apps follows the program
 /// after an in-app update (winget compares it with its own list, `winget list` shows it).
 pub fn refresh_entry() {
-    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
-    if dir != install_dir() {
+    if !installed_here() {
         return;
     }
-    let k = wide(UNINSTALL_KEY);
-    let n = wide("DisplayVersion");
-    let mut buf = [0u16; 64];
-    let mut size = (buf.len() * 2) as u32;
-    let found = unsafe {
-        windows::Win32::System::Registry::RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), windows::Win32::System::Registry::RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
-    } == windows::Win32::Foundation::ERROR_SUCCESS;
-    if !found {
-        return;
-    }
-    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    if String::from_utf16_lossy(&buf[..len]) != crate::util::VERSION {
+    let Some(version) = reg_text(UNINSTALL_KEY, "DisplayVersion") else { return };
+    if version != crate::util::VERSION {
         set_sz("DisplayVersion", crate::util::VERSION);
         set_sz("Publisher", PUBLISHER);
         refresh_shortcut();
         crate::log!("Apps entry: version {}", crate::util::VERSION);
     }
+}
+
+/// An installed Windows Stats 2.x that updated itself in place (its folder now holds Gimbo Stats):
+/// the Start menu shortcut and the Apps entry of Gimbo Stats for that folder.
+pub fn adopt(dir: &Path) {
+    fn size_of(dir: &Path) -> u64 {
+        std::fs::read_dir(dir)
+            .map(|rd| rd.flatten().map(|e| if e.path().is_dir() { size_of(&e.path()) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }).sum())
+            .unwrap_or(0)
+    }
+    register(dir, size_of(dir));
 }
 
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.
@@ -304,6 +331,8 @@ pub fn uninstall(quiet: bool) {
     // the Run entry, and the logon task of the administrator option (Windows asks once)
     crate::admin::refresh_task();
     crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
+    // the folder before the Apps entry that names it goes
+    let dir = installed_dir();
     let _ = std::fs::remove_file(shortcut_path());
     let k = wide(UNINSTALL_KEY);
     unsafe {
@@ -320,7 +349,6 @@ pub fn uninstall(quiet: bool) {
     }
     // the running executable cannot delete its own folder: a hidden PowerShell waits until
     // this process has ended (however long the message above stayed open), then removes it
-    let dir = install_dir();
     if dir.exists() {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;

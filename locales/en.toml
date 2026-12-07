@@ -465,13 +465,14 @@ reset_desc = "Everything back as shipped. Language, the administrator option and
 reset_button = "Reset …"
 reset_confirm = "Reset all settings to the factory settings?\n\nLanguage, the administrator option and window sizes stay. The current settings are kept as config.toml.bak in the settings folder."
 config_error_title = "Settings file has a mistake"
-config_error_body = "{err}. The settings stay as they were."
+config_error_body = "{err}. The settings stay as they were; your edited version is kept as config.toml.bad in the settings folder."
 folders = "Folder and log"
 config_folder = "Settings folder"
 log = "Log"
 log_desc = "What Gimbo Stats did and what went wrong; helps to find problems."
 language_row = "Display language"
 config_edit = "Edit by hand"
+restore_not_ours = "It holds no Gimbo Stats settings."
 
 [install]
 already = "Gimbo Stats is already running from its installation folder."

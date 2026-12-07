@@ -12,6 +12,31 @@
 
 </div>
 
+## 3.0.4
+
+- **Settings are no longer lost**: neither a second start, a typo in `config.toml` nor a file locked for a moment resets them to the factory settings or overwrites your changes
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-11.svg" alt="11 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Starting the app a second time while the settings file had a typo reset all settings to the factory ones; the file is now left alone |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A file edited by hand with a mistake was overwritten without a copy at the next save; your version is now kept as `config.toml.bad` |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When the file could not be read for a moment (backup, sync, virus scanner), the change was lost or at start-up even overwritten with the factory settings; it is now read again and nothing is saved until then |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Restore no longer takes over the update state and window places of the backup (an old backup showed “updated from …” again), refuses other TOML files and also lists `config.toml.bak` |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “What's new?” under Updates and info is a row of its own in the box instead of sitting on its edge; a button answers again right after a cancelled dialog |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The drive widget kept changing its width above 100 MB/s and moved the whole strip with it |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | With strips on several taskbars, a click on the second one closed the window of the first instead of opening it there, or drew it with the scaling of the wrong display |
+| <picture><img src="https://img.shields.io/badge/Install-0EA5E9?style=flat-square" alt="Install"></picture> | An installed Windows Stats 2.x that updated itself to Gimbo Stats kept a dead Start menu shortcut and an Apps entry that could not uninstall; Gimbo Stats now takes both over |
+| <picture><img src="https://img.shields.io/badge/Install-0EA5E9?style=flat-square" alt="Install"></picture> | When moving the settings over from Windows Stats broke off half-way, it still counted as done; the next start now tries again |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update is only offered once its file is completely uploaded (before, it failed on the checksum) |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | The taskbar detection releases its UI Automation objects in the right order when a taskbar goes away; no more empty lines in the log |
+
+</details>
+
 ## 3.0.3
 
 - Memory in the sensors window: modules whose slots Windows names alike on every channel (“DIMM 0” twice) are now named after their channel, such as “Channel A · 32 GB” and “Channel B · 32 GB”

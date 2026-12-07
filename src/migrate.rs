@@ -100,6 +100,7 @@ pub fn at_start() {
     }
     move_run_value(None);
     remove_old_files_here();
+    adopt_old_install();
     // the logon task needs administrator rights and a process (schtasks): on a thread
     if crate::admin::is_elevated() {
         let _ = std::thread::Builder::new().name("move-task".into()).spawn(move_task);
@@ -140,8 +141,15 @@ fn move_settings_in(old: &Path, new: &Path) -> bool {
     if new.exists() || !old.is_dir() {
         return false;
     }
-    if std::fs::rename(old, new).is_err() && copy_dir(old, new).is_err() {
-        return false;
+    if std::fs::rename(old, new).is_err() {
+        // copied next to it first and renamed when complete: a copy that broke off half-way
+        // must not count as moved (the next start tries again)
+        let part = new.with_extension("moving");
+        let _ = std::fs::remove_dir_all(&part);
+        if copy_dir(old, &part).is_err() || std::fs::rename(&part, new).is_err() {
+            let _ = std::fs::remove_dir_all(&part);
+            return false;
+        }
     }
     for (from, to) in [
         ("WindowsStats.log", "GimboStats.log"),
@@ -248,12 +256,39 @@ fn remove_old_files_in(dir: &Path) {
     }
 }
 
+/// This copy runs in the old default installation (`%LOCALAPPDATA%\Programs\Windows Stats`): a
+/// Windows Stats 2.x that updated itself to Gimbo Stats there. Its Start menu shortcut and Apps
+/// entry point at WindowsStats.exe, which is gone now: Gimbo Stats' own take their place.
+fn adopt_old_install() {
+    let Some(here) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
+    let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return };
+    if here != base.join("Programs").join("Windows Stats") {
+        return;
+    }
+    let old_lnk = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Start Menu\Programs\Windows Stats.lnk"));
+    let had_entry = crate::install::reg_text(OLD_UNINSTALL_KEY, "UninstallString").is_some();
+    let had_lnk = old_lnk.as_ref().is_some_and(|l| l.exists());
+    if !had_entry && !had_lnk {
+        return;
+    }
+    crate::install::adopt(&here);
+    if let Some(l) = old_lnk {
+        let _ = std::fs::remove_file(l);
+    }
+    let k = wide(OLD_UNINSTALL_KEY);
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
+    }
+    crate::log!("moving over: Start menu shortcut and Apps entry now Gimbo Stats in {}", here.display());
+}
+
 /// The old default installation (`%LOCALAPPDATA%\Programs\Windows Stats`): its folder, Start
 /// menu shortcut and Apps entry. Called when Gimbo Stats is installed, which takes its place.
 fn remove_old_install(new_dir: &Path) {
     let Some(base) = new_dir.parent() else { return };
     let old_dir = base.join("Windows Stats");
-    if old_dir != new_dir && old_dir.join(OLD_EXE).exists() {
+    // still Windows Stats, or a Windows Stats updated in place to Gimbo Stats
+    if old_dir != new_dir && (old_dir.join(OLD_EXE).exists() || old_dir.join(NEW_EXE).exists()) {
         match std::fs::remove_dir_all(&old_dir) {
             Ok(()) => crate::log!("moving over: removed the old installation {}", old_dir.display()),
             Err(e) => crate::log!("moving over: old installation not removed: {e}"),

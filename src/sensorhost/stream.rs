@@ -247,7 +247,7 @@ pub(super) fn read_stream(
         if !info.running {
             log(format!(
                 "sensor helper says: {}",
-                line.chars().take(40).collect::<String>()
+                line.trim_end().chars().take(40).collect::<String>()
             ));
         }
         let line = line_text(&line);

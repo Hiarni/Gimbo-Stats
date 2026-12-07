@@ -60,7 +60,8 @@
 - **Settings file**: under Settings > Updates and info it can be opened, backed up to a file,
   restored from a backup or reset to the factory settings (the previous one stays as
   `config.toml.bak`). What you change in `config.toml` by hand, Gimbo Stats takes over as soon as you
-  save; a file with a typo leaves the settings as they are, and a notification names the spot.
+  save; a file with a typo leaves the settings as they are, a notification names the spot, and your
+  version is kept as `config.toml.bad`.
 - **Notifications**, e.g. "warn when CPU usage stays above 90% for 60 seconds". Values the device
   cannot measure never raise a notification. A CPU or memory warning names the program using the
   most; a click opens the matching panel, where it can be ended. Optional rules warn when one program

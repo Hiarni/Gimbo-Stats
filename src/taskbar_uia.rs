@@ -206,6 +206,8 @@ impl Watcher {
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
+            // the UI Automation objects go before COM does
+            drop(query);
             if com {
                 CoUninitialize();
             }

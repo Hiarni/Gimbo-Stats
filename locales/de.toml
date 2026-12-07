@@ -464,13 +464,14 @@ reset_desc = "Alles zurück auf den Auslieferungszustand. Sprache, Administrator
 reset_button = "Zurücksetzen …"
 reset_confirm = "Alle Einstellungen auf die Werkseinstellungen zurücksetzen?\n\nSprache, Administrator-Option und Fenstergrößen bleiben. Die bisherigen Einstellungen bleiben als config.toml.bak im Einstellungsordner."
 config_error_title = "Einstellungsdatei fehlerhaft"
-config_error_body = "{err}. Die bisherigen Einstellungen gelten weiter."
+config_error_body = "{err}. Die bisherigen Einstellungen gelten weiter; Ihre geänderte Fassung liegt als config.toml.bad im Einstellungsordner."
 folders = "Ordner und Protokoll"
 config_folder = "Einstellungsordner"
 log = "Protokoll"
 log_desc = "Was Gimbo Stats getan hat und was schiefging; hilft bei der Fehlersuche."
 language_row = "Anzeigesprache"
 config_edit = "Von Hand bearbeiten"
+restore_not_ours = "Sie enthält keine Einstellungen von Gimbo Stats."
 
 [install]
 already = "Gimbo Stats läuft bereits aus seinem Installationsordner."

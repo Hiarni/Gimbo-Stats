@@ -393,7 +393,10 @@ fn main() {
         log!("PANIC: {info}");
     }));
     let first_run = !Config::path().exists();
-    let mut cfg = Config::load();
+    // a second start only hands over to the running instance: it must not touch the file (a
+    // file with a typo would be renamed to .bad and replaced by the defaults, which the running
+    // instance then takes over)
+    let mut cfg = if cli::running_pid().is_some() { Config::load_readonly() } else { Config::load() };
     widgets::normalize(&mut cfg.widgets);
     i18n::set_language(&cfg.language);
     canvas::set_font_family(&cfg.font_family);
@@ -1845,6 +1848,13 @@ impl App {
         } else {
             RECT { left: bar_rc.left + p0, top: bar_rc.top, right: bar_rc.left + p1, bottom: bar_rc.bottom }
         };
+        if self.popup_tray != tb.tray {
+            // the popup belongs to the strip on another taskbar: it opens anew at this one (and
+            // with this monitor's DPI) instead of closing or staying over there
+            self.popup.hide("other taskbar");
+            self.popup.hidden_at = None;
+            self.popup.kind = None;
+        }
         self.popup_tray = tb.tray;
         if self.popup.toggle(kind, wi, anchor, tray_rc) {
             // the collector starts the per-process lists now; the popup shows "collecting"
@@ -2010,7 +2020,17 @@ impl App {
     /// config.toml was changed by hand (or by a sync tool): take it over. A file with a mistake
     /// is left as it is and the settings stay as they were; a notification says where it is.
     fn reload_changed_file(&mut self) {
-        let Ok(text) = std::fs::read_to_string(Config::path()) else { return };
+        let text = match std::fs::read_to_string(Config::path()) {
+            Ok(text) => text,
+            Err(e) => {
+                // locked by a backup, sync or virus scanner: tried again on the next tick
+                if !config::read_failed() {
+                    log!("config.toml changed on disk but cannot be read yet: {e}");
+                }
+                return;
+            }
+        };
+        config::read_ok();
         match Config::parse(&text) {
             Ok(c) => {
                 log!("config.toml changed on disk: taken over");
@@ -2025,6 +2045,9 @@ impl App {
                     _ => String::new(),
                 };
                 log!("config.toml changed on disk but does not parse, kept the settings: {detail}");
+                // the next save writes the settings in use over the file: the edited version
+                // stays as config.toml.bad so nothing typed is lost
+                let _ = std::fs::write(Config::path().with_extension("toml.bad"), &text);
                 self.notify(&t("settings.config_error_title"), &i18n::tf("settings.config_error_body", &[("err", &detail)]));
             }
         }
@@ -2563,7 +2586,9 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
         let n = name.len().min(1000);
         buf[..n].copy_from_slice(&name[..n]);
     }
-    let filter: Vec<u16> = format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")).encode_utf16().collect();
+    // restoring also offers config.toml.bak, the copy kept by the last restore or reset
+    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak)\0*.toml;*.bak\0\0", t("settings.config_file")) };
+    let filter: Vec<u16> = filter.encode_utf16().collect();
     let ext = wide("toml");
     let mut ofn = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
@@ -2606,11 +2631,27 @@ fn config_export(owner: HWND) {
 /// administrator option stays as it is: it belongs to the logon task, not to the file.
 fn config_import(owner: HWND) {
     let Some(path) = config_dialog(owner, false) else { return };
-    let parsed = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| Config::parse(&s).map_err(|e| e.to_string()));
+    let parsed = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| {
+        // any TOML file parses (missing keys get their defaults): one of ours has the widget list
+        let ours = toml::from_str::<toml::Table>(&s).map(|t| t.contains_key("widgets") || t.contains_key("config_version")).unwrap_or(true);
+        if !ours {
+            return Err(t("settings.restore_not_ours"));
+        }
+        Config::parse(&s).map_err(|e| e.to_string())
+    });
     match parsed {
         Ok(mut c) => {
             with_app(|app| {
-                c.run_as_admin = app.cfg.run_as_admin;
+                // what belongs to this installation stays: the administrator option (the logon
+                // task), the update bookkeeping (else an old backup shows "updated from" again)
+                // and the window places of this screen
+                let old = &app.cfg;
+                c.run_as_admin = old.run_as_admin;
+                c.update_last_check = old.update_last_check;
+                c.seen_version = old.seen_version.clone();
+                c.traffic_window = old.traffic_window.clone();
+                c.settings_window = old.settings_window.clone();
+                c.drives_window = old.drives_window.clone();
                 app.replace_config(c, &format!("restored from {}", path.display()));
             });
         }

@@ -63,8 +63,8 @@
 - **Einstellungsdatei**: Unter Einstellungen > Updates und Info lässt sie sich öffnen, in eine Datei
   sichern, aus einer Sicherung wiederherstellen oder auf Werkseinstellungen zurücksetzen (die
   bisherige bleibt als `config.toml.bak`). Was du in `config.toml` von Hand änderst, übernimmt Gimbo
-  Stats beim Speichern sofort; eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, und
-  eine Benachrichtigung nennt die Stelle.
+  Stats beim Speichern sofort; eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, eine
+  Benachrichtigung nennt die Stelle, und deine Fassung bleibt als `config.toml.bad` erhalten.
 - **Benachrichtigungen**, z. B. „warnen, wenn die CPU-Last 60 Sekunden über 90 % liegt“. Werte, die
   das Gerät nicht messen kann, lösen nie eine Warnung aus. Eine CPU- oder Speicherwarnung nennt das
   Programm mit der höchsten Last; ein Klick öffnet das passende Fenster, wo es sich beenden lässt.

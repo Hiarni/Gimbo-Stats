@@ -618,7 +618,9 @@ impl Widget for Speed {
     }
     fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
         let f = t.font(9.0, FW_NORMAL);
-        let reserve = c.measure_text(&format_bytes_rate(88.8 * 1024.0 * 1024.0), f).0;
+        // room for the widest common value ("888,8 MB/s"): a drive reading at over 100 MB/s
+        // otherwise widened the widget and moved the whole strip at every change
+        let reserve = c.measure_text(&format_bytes_rate(888.8 * 1024.0 * 1024.0), f).0;
         let cur = pair_now(self.0, m, t).iter().map(|(v, _)| c.measure_text(&format_bytes_rate(*v), f).0).max().unwrap_or(0);
         label_width(t) + t.s(4.0) + t.s(3.0) + reserve.max(cur)
     }
