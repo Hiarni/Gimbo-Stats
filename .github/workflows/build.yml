@@ -36,7 +36,7 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.99.0-x86_64-pc-windows-gnu
       RUSTFLAGS: -C link-self-contained=yes
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Rust 1.99 (GNU)
         shell: pwsh
