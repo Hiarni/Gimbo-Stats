@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.3.4
+
+- Neue Werkseinstellungen für neue Installationen: der Hinweis „Warum manche Werte fehlen“ im Sensoren-Fenster ist sichtbar, dazu eine neue Auswahl zuletzt benutzter Farben; bestehende Einstellungen bleiben, wie sie sind
+
 ## 2.3.3
 
 - Das Sensor-Hilfsprogramm liest die Laufwerke nacheinander statt gleichzeitig: das gleichzeitige Lesen beendete es auf manchen PCs nach einigen Minuten

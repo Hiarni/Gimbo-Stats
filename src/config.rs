@@ -194,7 +194,7 @@ impl Default for Config {
             stats_text_color: String::new(),
             rx_color: String::new(),
             tx_color: String::new(),
-            recent_colors: vec!["#5D8831".into(), "#678330".into(), "#5E7A27".into(), "#769C2E".into(), "#E63434".into(), "#F19C2E".into()],
+            recent_colors: vec!["#BA6D11".into(), "#7E953C".into(), "#5D8831".into(), "#678330".into(), "#5E7A27".into(), "#769C2E".into()],
             font_family: String::new(),
             cpu_utility: true,
             group_pe_cores: false,
@@ -206,14 +206,12 @@ impl Default for Config {
             stretched: Vec::new(),
             language: "auto".into(),
             net_disabled: Vec::new(),
-            // rows the user's own setup hides: fans without a reading, the memory modules' JEDEC
+            // the standard setup (2.3.3): fans without a reading, the memory modules' JEDEC
             // table, maker and temperature, the traffic since start and the interface details
+            // hidden; the hint why values are missing shown
             hidden_items: [
-                // hints such as why values are missing: shown again in "Customise"
-                "sensors/popup.why_missing",
                 "sensors/popup.mainboard/board|fan|CPU Fan",
                 "sensors/popup.mainboard/board|fan|System Fan #1",
-                "sensors/popup.memory/memory|0|jedec",
                 "sensors/popup.memory/memory|1|jedec",
                 "sensors/popup.memory/memory|1|maker",
                 "sensors/popup.memory/memory|0|temp",
@@ -223,6 +221,7 @@ impl Default for Config {
                 "net/popup.interfaces/Xbox Wireless Adapter for Windows",
                 "net/popup.interfaces/info",
                 "net/popup.interfaces/info#2",
+                "sensors/popup.memory/memory|0|jedec",
             ]
             .map(String::from)
             .to_vec(),

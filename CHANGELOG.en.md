@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.3.4
+
+- New defaults for new installs: the hint “Why some values are missing” in the sensors panel is shown, and a new set of recently used colours; existing settings stay as they are
+
 ## 2.3.3
 
 - The sensor helper reads the drives one after another instead of all at once: reading them at once ended it after a few minutes on some PCs
