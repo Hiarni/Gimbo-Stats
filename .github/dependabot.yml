@@ -1,0 +1,11 @@
+# Dependabot: once a month a pull request when a GitHub Action used in .github/workflows has a
+# newer version (such as actions/checkout). Rust crates and the NuGet package of the sensor helper
+# are left out on purpose: the windows crate is pinned and newer versions need code changes.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Actions"

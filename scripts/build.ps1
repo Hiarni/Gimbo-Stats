@@ -81,4 +81,16 @@ if (-not $NoPackage) {
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"
+    # bridge for Windows Stats 2.x: its in-app update looks for WindowsStats-<v>-x64.zip and swaps
+    # in and restarts WindowsStats.exe; that copy of GimboStats.exe hands over to GimboStats.exe
+    # (src/migrate.rs). Not for downloading by hand.
+    $bridgeDir = Join-Path $root "dist\bridge-$version"
+    if (Test-Path $bridgeDir) { Remove-Item -Recurse -Force $bridgeDir }
+    Copy-Item -Recurse $dist $bridgeDir
+    Copy-Item (Join-Path $bridgeDir 'GimboStats.exe') (Join-Path $bridgeDir 'WindowsStats.exe')
+    $bridge = Join-Path $root "dist\WindowsStats-$version-x64.zip"
+    if (Test-Path $bridge) { Remove-Item -Force $bridge }
+    Compress-Archive -Path (Join-Path $bridgeDir '*') -DestinationPath $bridge
+    Remove-Item -Recurse -Force $bridgeDir
+    Write-Host "Bridge package (Windows Stats 2.x update): $bridge"
 }

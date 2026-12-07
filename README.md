@@ -34,7 +34,7 @@
   eine Karte): Partitionen mit freiem Platz (auch über mehrere Laufwerke verteilte), Temperatur,
   Lesen/Schreiben und SMART mit Zustand in Prozent (Lebensdauer, bei „Vorsicht“ oder „Schlecht“ abzüglich
   auffälliger Sektoren) und Betrieb. Welche Laufwerke es zeigt und wie
-  viele, bevor sich der Rest aufklappen lässt, stellen Sie unter Einstellungen > Darstellung ein;
+  viele, bevor sich der Rest aufklappen lässt, stellen Sie unter Einstellungen > Detailfenster ein;
   Laufwerke mit Warnung stehen immer oben. **Details** zeigt das Fenster „Laufwerke“: Zustand, Lebensdauer,
   Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle
   SMART-Werte als Tabelle (etwa neu zugewiesene, schwebende und nicht korrigierbare Sektoren,
@@ -56,9 +56,15 @@
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
   einzelnen Zeile.
-- **Einstellungen** (Rechtsklick > Einstellungen…): Widgets und Reihenfolge, Farben, Design
-  (System / dunkel / hell), Text- und Diagrammgrößen, Aktualisierung (0,5 / 1 / 2 / 5 s), Position,
-  Start mit Windows, Benachrichtigungen, Sensoren, Datenschutz.
+- **Einstellungen** (Rechtsklick > Einstellungen…) auf neun Seiten mit Gruppen wie in den anderen
+  Gimbo-Apps: Allgemein (Start, Sprache, Messung), Taskleiste (Platzierung, Widgets in der Leiste,
+  Abstände), Widgets (Auswahl, Reihenfolge, Farben), Detailfenster, Darstellung (Design, Schrift,
+  Textfarben), Sensoren, Benachrichtigungen, Datenschutz sowie Updates und Info.
+- **Einstellungsdatei**: Unter Einstellungen > Updates und Info lässt sie sich öffnen, in eine Datei
+  sichern, aus einer Sicherung wiederherstellen oder auf Werkseinstellungen zurücksetzen (die
+  bisherige bleibt als `config.toml.bak`). Was du in `config.toml` von Hand änderst, übernimmt Gimbo
+  Stats beim Speichern sofort; eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, und
+  eine Benachrichtigung nennt die Stelle.
 - **Benachrichtigungen**, z. B. „warnen, wenn die CPU-Last 60 Sekunden über 90 % liegt“. Werte, die
   das Gerät nicht messen kann, lösen nie eine Warnung aus. Eine CPU- oder Speicherwarnung nennt das
   Programm mit der höchsten Last; ein Klick öffnet das passende Fenster, wo es sich beenden lässt.
@@ -66,8 +72,9 @@
   der Speicher eines Programms stundenlang wächst, wenn ein lokales Laufwerk fast voll ist und wenn
   der Akku beim Laden einen Stand erreicht (z. B. 80 %, um ihn zu schonen).
   Während ein Vollbildspiel oder eine Präsentation läuft oder „Nicht stören“ an ist, warten die
-  Benachrichtigungen.
-- **Updates**: Einstellungen > Updates zeigt die Version; ein Klick sucht auf GitHub nach einer
+  Benachrichtigungen. Statt als eigene Karte kommen sie auf Wunsch über Windows und bleiben dann im
+  Benachrichtigungscenter (Einstellungen > Benachrichtigungen; mit der installierten Kopie).
+- **Updates**: Einstellungen > Updates und Info zeigt die Version; ein Klick sucht auf GitHub nach einer
   neuen, ein zweiter lädt sie, prüft sie gegen die SHA-256-Prüfsumme von GitHub, ersetzt die Dateien
   und startet neu. Ab Werk sucht Gimbo Stats einmal am Tag selbst und installiert ein Update, sobald
   kein Fenster offen ist (beides abschaltbar).
@@ -114,33 +121,37 @@ Akku).
 <details>
 <summary>Weitere Einstellungsseiten</summary>
 
-**Darstellung** (mit offenem Farbwähler)
+**Taskleiste**
 
-![Darstellung mit Abständen, Textgrößen, Textfarben und eigenen Namen](docs/images/de/settings-1.png)
+![Taskleiste mit Platzierung, Widgets in der Leiste und Abständen](docs/images/de/settings-1.png)
 
 **Widgets**
 
-![Widgets](docs/images/de/settings-2.png)
+![Widgets in der Taskleiste, verfügbare Widgets und Farben der Module](docs/images/de/settings-2.png)
 
-**Farben der Module**
+**Detailfenster**
 
-![Farben der Module mit eigener Farbe](docs/images/de/settings-colors.png)
+![Detailfenster mit Transparenz, Prozessliste, eigenen Namen, CPU und Laufwerken](docs/images/de/settings-3.png)
+
+**Darstellung (mit offenem Farbwähler)**
+
+![Darstellung mit Design, Akzentfarbe, Schrift und Textfarben](docs/images/de/settings-4.png)
 
 **Sensoren**
 
-![Sensoren mit LibreHardwareMonitor-Update](docs/images/de/settings-3.png)
+![Sensoren mit LibreHardwareMonitor-Update](docs/images/de/settings-5.png)
 
 **Benachrichtigungen**
 
-![Benachrichtigungen](docs/images/de/settings-4.png)
+![Benachrichtigungen mit Windows-Benachrichtigungen und Regeln](docs/images/de/settings-6.png)
 
 **Datenschutz**
 
-![Datenschutz](docs/images/de/settings-5.png)
+![Datenschutz](docs/images/de/settings-7.png)
 
-**Updates**
+**Updates und Info**
 
-![Updates mit Version, täglicher Prüfung und automatischer Installation](docs/images/de/settings-6.png)
+![Updates und Info mit Update, Einstellungsdatei (sichern, wiederherstellen, zurücksetzen), Ordner und Lizenzen](docs/images/de/settings-8.png)
 
 </details>
 
@@ -169,7 +180,8 @@ und die Statistik ziehen von `%APPDATA%\WindowsStats` nach `%APPDATA%\GimboStats
 Aufgabe der Option „Als Administrator starten“) zeigt danach auf Gimbo Stats. Wurde das ZIP über einen alten Ordner
 entpackt, entfernt Gimbo Stats dort `WindowsStats.exe` und das alte Sensor-Hilfsprogramm; `Install.cmd` ersetzt
 auch eine alte Installation samt Startmenü-Eintrag. Ein selbst angelegter Ordner wie `C:\Program Files\Windows Stats`
-behält seinen Namen.
+behält seinen Namen. Seit 3.0.2 kommt auch das Update aus einem installierten Windows Stats 2.x (Einstellungen >
+Updates) bei Gimbo Stats an: Es legt Gimbo Stats in denselben Ordner, danach zieht der erste Start wie beschrieben um.
 
 **Mit Administratorrechten (alle Sensoren):** CPU-Temperatur, Leistung, Lüfter und
 Mainboard-Spannungen brauchen den Treiber [PawnIO](https://pawnio.eu) und ein mit
@@ -203,7 +215,8 @@ Copy-Item -Recurse -Force .\* $dir
 ## Bedienung
 
 - **Linksklick:** Detailfenster des Widgets. **Rechtsklick:** kurzes Menü mit *Einstellungen…*,
-  *Datenstatistik…*, den Widgets je Modul, Konfiguration öffnen/neu laden und Beenden.
+  *Widgets…*, *Datenstatistik…*, *Laufwerke…* und *Beenden*; liegt ein Update bereit, steht es dort
+  auch zum Installieren. Alles Einstellbare ist im Einstellungsfenster.
 - **Ziehen und Ablegen:** Widgets in der Leiste umsortieren.
 - **Doppelklick:** Task-Manager.
 - Unter Windows 11 verdeckt die Leiste nie die Programmsymbole: Ist auf der gewählten Seite kein
@@ -244,7 +257,7 @@ Administratorrechten laufendes Gimbo Stats).
 
 - **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Einmal am Tag
   fragt Gimbo Stats GitHub nach der neuesten Version (abschaltbar unter Einstellungen >
-  Updates); mitgeschickt wird nur, was jede Webanfrage enthält. **Nach Updates suchen** unter
+  Updates und Info); mitgeschickt wird nur, was jede Webanfrage enthält. **Nach Updates suchen** unter
   Einstellungen > Sensoren fragt nuget.org nach einer neueren LibreHardwareMonitor-Version.
 - **Die externe IP ist ab Werk an** (abschaltbar unter Einstellungen > Datenschutz; ausgeschaltet
   schaltet sie erst ein Klick auf **Abrufen** im Netzwerk-Fenster wieder ein). Gimbo Stats fragt, nur solange das
@@ -269,7 +282,8 @@ Administratorrechten laufendes Gimbo Stats).
   und kann den Explorer nicht blockieren. Startet der Explorer neu, hängt sich die Leiste von selbst
   wieder ein.
 - Einstellungen liegen in `%APPDATA%\GimboStats\config.toml`, das Protokoll in `GimboStats.log`.
-  Ein ungültiger Wert wird einzeln verworfen; der Rest der Datei bleibt erhalten.
+  Ein ungültiger Wert wird einzeln verworfen; der Rest der Datei bleibt erhalten. Änderungen von Hand
+  übernimmt Gimbo Stats beim Speichern.
 
 ## Leistung
 
@@ -340,8 +354,9 @@ heuristisch. Lade nur von der Releases-Seite dieses Repos.
 mit Administratorrechten laufendes Gimbo Stats (siehe [Installation](#installation)). Was die
 Hardware nicht liefert, bleibt leer.
 
-**Kann die Leiste auf jedem Monitor erscheinen?** Noch nicht: Sie erscheint in der Taskleiste des
-Hauptmonitors.
+**Kann die Leiste auf jedem Monitor erscheinen?** Ja, seit 3.0.2: Einstellungen > Taskleiste >
+„Auf allen Taskleisten anzeigen“. Dafür muss in Windows „Taskleiste auf allen Bildschirmen anzeigen“ eingeschaltet
+sein. Jede Leiste öffnet ihre Fenster auf ihrem Bildschirm; Widgets ziehen und anordnen geht auf der Haupttaskleiste.
 
 **Warum schwebt die Leiste oder blendet Widgets aus?** Verweigert Windows das Einbetten, schwebt sie
 an derselben Stelle. Unter Windows 11 wechselt sie eventuell die Seite oder blendet hintere Widgets
@@ -380,4 +395,4 @@ Gimbo Stats baut auf der Arbeit anderer auf. Danke an:
 
 MIT. Details und die verwendeten Fremdkomponenten: [LICENSE](LICENSE),
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`. Im Programm unter Einstellungen >
-Allgemein > Über.
+Updates und Info > Über Gimbo Stats.

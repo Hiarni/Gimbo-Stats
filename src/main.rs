@@ -16,7 +16,6 @@ mod dwtext;
 mod i18n;
 mod install;
 mod lhm;
-mod menu;
 mod metrics;
 mod migrate;
 mod alerts;
@@ -36,6 +35,7 @@ mod trafficwin;
 mod extip;
 mod util;
 mod widgets;
+mod winnotify;
 
 use canvas::{Canvas, Color, WHITE};
 use collector::{Cmd, Collector};
@@ -83,10 +83,14 @@ const TIMER_DATA_RETRY: usize = 15;
 const EMBED_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
 const MENU_EXIT: usize = 1;
-const MENU_CONFIG: usize = 2;
-const MENU_RELOAD: usize = 3;
 /// open the traffic statistics window
 const MENU_TRAFFIC: usize = 4;
+/// open the settings at the widget list
+const MENU_WIDGETS: usize = 5;
+/// open the drives window
+const MENU_DRIVES: usize = 6;
+/// install the version the update check found
+const MENU_UPDATE: usize = 7;
 const MENU_SETTINGS: usize = 8;
 /// posted by `GimboStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
@@ -171,6 +175,10 @@ struct App {
     watching_processes: bool,
     /// the Windows privacy page a click on a microphone / camera card opens
     toast_uri: Option<&'static str>,
+    /// notifications shown by Windows (Settings > Notifications): what a click on each does,
+    /// by id; the notification objects stay alive so a click from the notification centre arrives
+    notified: Vec<(u32, ClickAction, windows::UI::Notifications::ToastNotification)>,
+    notify_seq: u32,
     settings: settings::Settings,
     /// the traffic statistics window
     traffic: trafficwin::TrafficWin,
@@ -182,6 +190,67 @@ struct App {
     hover: Option<usize>,
     /// WM_MOUSELEAVE requested for the strip
     hover_tracked: bool,
+    /// Settings > General > "Show on all taskbars": the strips on the other displays' taskbars.
+    /// Each is swapped into the fields above while it is drawn or handles the mouse (`with_strip`)
+    others: Vec<Strip>,
+    /// which of `others` is swapped in right now (None: the main strip)
+    strip_index: Option<usize>,
+    /// the menu was opened from this strip of `others`
+    menu_strip: Option<usize>,
+    /// the taskbar the open popup belongs to (its monitor's DPI scales the popup)
+    popup_tray: HWND,
+}
+
+/// A strip on the taskbar of another display: the per-taskbar part of `App`. It reads the same
+/// samples and draws the same widgets; dragging widgets works on the main strip only.
+struct Strip {
+    taskbar: Option<Taskbar>,
+    bar: HWND,
+    canvas: Canvas,
+    layout: Vec<(usize, Kind, i32, i32, i32, i32)>,
+    drag: Option<Drag>,
+    items: Option<taskbar_uia::Watcher>,
+    items_tray: HWND,
+    fit_sig: String,
+    layout_sig: String,
+    hover: Option<usize>,
+    hover_tracked: bool,
+    fullscreen_hidden: bool,
+}
+
+impl Strip {
+    fn new(taskbar: Taskbar) -> Strip {
+        Strip {
+            taskbar: Some(taskbar),
+            bar: HWND::default(),
+            canvas: Canvas::new(),
+            layout: Vec::new(),
+            drag: None,
+            items: None,
+            items_tray: HWND::default(),
+            fit_sig: String::new(),
+            layout_sig: String::new(),
+            hover: None,
+            hover_tracked: false,
+            fullscreen_hidden: false,
+        }
+    }
+
+    fn tray(&self) -> HWND {
+        self.taskbar.as_ref().map(|t| t.tray).unwrap_or_default()
+    }
+
+    /// Takes the strip off its taskbar.
+    fn destroy(self) {
+        unsafe {
+            if IsWindow(self.bar).as_bool() {
+                let _ = DestroyWindow(self.bar);
+            }
+        }
+        if let Some(tb) = self.taskbar.as_ref().filter(|t| t.alive()) {
+            tb.restore();
+        }
+    }
 }
 
 /// A full-screen Direct3D game or a presentation is in front: the shell says so, or the
@@ -227,6 +296,35 @@ fn notifications_quiet() -> bool {
     unsafe {
         matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE || s == QUNS_QUIET_TIME)
     }
+}
+
+/// A new strip window (layered popup, attached or placed by `Taskbar`).
+fn create_bar_window() -> Option<HWND> {
+    let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).ok()?.into() };
+    let cls = wide(CLASS_BAR);
+    let title = wide("Gimbo Stats bar");
+    let bar = unsafe {
+        CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, pcwstr(&cls), pcwstr(&title), WS_POPUP, 0, 0, 10, 10, None, None, hinstance, None)
+    };
+    match bar {
+        Ok(b) => Some(b),
+        Err(e) => {
+            log!("CreateWindowExW(bar) failed: {e}");
+            None
+        }
+    }
+}
+
+/// What a click on a notification does.
+#[derive(Clone, Copy)]
+enum ClickAction {
+    None,
+    /// the detail panel of this widget
+    Panel(Kind),
+    /// Settings > Updates
+    Updates,
+    /// a Windows settings page
+    Uri(&'static str),
 }
 
 /// A widget being dragged along the strip.
@@ -277,6 +375,10 @@ fn main() {
     util::app_started();
     let args = take_start_args(std::env::args().skip(1).collect());
     if cli::run(&args) {
+        return;
+    }
+    // started as WindowsStats.exe by the update of a 2.x: GimboStats.exe takes over
+    if migrate::bridge(&args) {
         return;
     }
     // Windows Stats, the name until 2.3.5: its settings, autostart and files taken over (first,
@@ -451,12 +553,18 @@ fn main() {
             updated_from,
             watching_processes: false,
             toast_uri: None,
+            notified: Vec::new(),
+            notify_seq: 0,
             settings,
             traffic,
             drives,
             glider: None,
             hover: None,
             hover_tracked: false,
+            others: Vec::new(),
+            strip_index: None,
+            menu_strip: None,
+            popup_tray: HWND::default(),
         })
     });
 
@@ -590,29 +698,7 @@ impl App {
                 return false;
             }
             self.canvas = Canvas::new();
-            let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).unwrap().into() };
-            let cls = wide(CLASS_BAR);
-            let title = wide("Gimbo Stats bar");
-            let bar = unsafe {
-                CreateWindowExW(
-                    WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY,
-                    pcwstr(&cls),
-                    pcwstr(&title),
-                    WS_POPUP,
-                    0,
-                    0,
-                    10,
-                    10,
-                    None,
-                    None,
-                    hinstance,
-                    None,
-                )
-            };
-            let Ok(bar) = bar else {
-                log!("CreateWindowExW(bar) failed: {:?}", bar.err());
-                return false;
-            };
+            let Some(bar) = create_bar_window() else { return false };
             self.bar = bar;
             // the old window's leave / capture messages never arrive: start clean
             self.hover = None;
@@ -641,6 +727,133 @@ impl App {
         true
     }
 
+    /// Swaps `s` with the per-taskbar fields of the app (twice restores both).
+    fn swap_strip(&mut self, s: &mut Strip) {
+        std::mem::swap(&mut self.taskbar, &mut s.taskbar);
+        std::mem::swap(&mut self.bar, &mut s.bar);
+        std::mem::swap(&mut self.canvas, &mut s.canvas);
+        std::mem::swap(&mut self.layout, &mut s.layout);
+        std::mem::swap(&mut self.drag, &mut s.drag);
+        std::mem::swap(&mut self.items, &mut s.items);
+        std::mem::swap(&mut self.items_tray, &mut s.items_tray);
+        std::mem::swap(&mut self.fit_sig, &mut s.fit_sig);
+        std::mem::swap(&mut self.layout_sig, &mut s.layout_sig);
+        std::mem::swap(&mut self.hover, &mut s.hover);
+        std::mem::swap(&mut self.hover_tracked, &mut s.hover_tracked);
+        std::mem::swap(&mut self.fullscreen_hidden, &mut s.fullscreen_hidden);
+    }
+
+    /// Runs `f` with strip `i` of `others` in place of the main strip.
+    fn with_strip<R>(&mut self, i: usize, f: impl FnOnce(&mut App) -> R) -> Option<R> {
+        if self.strip_index.is_some() || i >= self.others.len() {
+            return None;
+        }
+        let mut others = std::mem::take(&mut self.others);
+        self.swap_strip(&mut others[i]);
+        self.strip_index = Some(i);
+        let r = f(self);
+        self.strip_index = None;
+        self.swap_strip(&mut others[i]);
+        self.others = others;
+        Some(r)
+    }
+
+    /// The strip of `others` that owns window `bar`.
+    fn other_of(&self, bar: HWND) -> Option<usize> {
+        self.others.iter().position(|s| s.bar == bar)
+    }
+
+    /// The strips on the other displays' taskbars: one per taskbar while the setting is on,
+    /// none otherwise. New taskbars (a display plugged in, Explorer restarted) get one.
+    fn sync_others(&mut self) {
+        if self.strip_index.is_some() {
+            return;
+        }
+        let want: Vec<HWND> = if self.cfg.all_taskbars && self.taskbar.is_some() { taskbar::secondary_trays() } else { Vec::new() };
+        let before = self.others.len();
+        let mut i = 0;
+        while i < self.others.len() {
+            let tray = self.others[i].tray();
+            if want.contains(&tray) && unsafe { IsWindow(tray).as_bool() } {
+                i += 1;
+            } else {
+                self.others.remove(i).destroy();
+                self.menu_strip = None;
+            }
+        }
+        for tray in want {
+            if !self.others.iter().any(|s| s.tray() == tray) {
+                self.others.push(Strip::new(taskbar::Taskbar::secondary(tray, self.floating)));
+            }
+        }
+        if self.others.len() != before {
+            log!("strips on other taskbars: {}", self.others.len());
+        }
+        for i in 0..self.others.len() {
+            self.with_strip(i, |app| app.ensure_other_bar());
+        }
+    }
+
+    /// `ensure_bar` for a strip of `others` (swapped in): its window and, on Windows 11, the
+    /// watcher of its task list. A taskbar that takes no child window gets a floating strip.
+    fn ensure_other_bar(&mut self) -> bool {
+        let Some(tray) = self.taskbar.as_ref().map(|t| t.tray) else { return false };
+        if util::is_windows11() && (self.items.is_none() || self.items_tray != tray) {
+            self.items = Some(taskbar_uia::Watcher::start(self.hidden, tray));
+            self.items_tray = tray;
+        }
+        let floating = self.taskbar.as_ref().is_some_and(|t| t.floating);
+        let alive = unsafe { IsWindow(self.bar).as_bool() };
+        if alive && (floating || unsafe { GetParent(self.bar).ok() } == Some(tray)) {
+            return true;
+        }
+        unsafe {
+            if alive {
+                let _ = DestroyWindow(self.bar);
+            }
+        }
+        self.canvas = Canvas::new();
+        self.hover = None;
+        self.hover_tracked = false;
+        let Some(bar) = create_bar_window() else { return false };
+        self.bar = bar;
+        let tb = self.taskbar.as_ref().unwrap();
+        if !tb.attach(bar) {
+            // this taskbar refuses child windows: the strip floats over it instead
+            unsafe {
+                let _ = DestroyWindow(bar);
+            }
+            self.bar = HWND::default();
+            if let Some(tb) = self.taskbar.as_mut() {
+                tb.floating = true;
+            }
+            log!("other taskbar {tray:?} refused the strip: floating over it");
+            return self.ensure_other_bar();
+        }
+        log!("bar window {:?} {} (other taskbar {tray:?})", bar, if floating { "floating over the taskbar" } else { "attached to taskbar" });
+        true
+    }
+
+    /// Full-screen check of a floating strip (the swapped-in one): hidden while a game or a
+    /// presentation fills its monitor.
+    fn check_fullscreen(&mut self) {
+        let Some(tray) = self.taskbar.as_ref().filter(|t| t.floating).map(|t| t.tray) else { return };
+        let fs = fullscreen_active(self.bar, tray);
+        if fs != self.fullscreen_hidden {
+            self.fullscreen_hidden = fs;
+            unsafe {
+                let _ = ShowWindow(self.bar, if fs { SW_HIDE } else { SW_SHOWNA });
+            }
+            if fs {
+                self.popup.hide("fullscreen");
+                log!("full-screen application in front: strip hidden");
+            } else {
+                log!("full-screen application gone: strip back");
+                self.raise_one();
+            }
+        }
+    }
+
     /// From now on the strip is an always-on-top window over the taskbar, in the place it would
     /// have inside it, kept above the taskbar by shell events and a timer.
     fn go_floating(&mut self, why: &str) {
@@ -657,6 +870,10 @@ impl App {
         self.floating = true;
         self.taskbar = taskbar::find(true);
         self.watch_floating(true);
+        // the other strips follow (made again by the next tick)
+        for s in self.others.drain(..) {
+            s.destroy();
+        }
         self.embed_probe_at = std::time::Instant::now();
     }
 
@@ -674,6 +891,9 @@ impl App {
         self.attach_failures = 0;
         self.watch_floating(false);
         self.taskbar = taskbar::find(false);
+        for s in self.others.drain(..) {
+            s.destroy();
+        }
     }
 
     /// Floating mode: hooks and the z-order timer on (`on`) or off. The hooks only listen to the
@@ -785,6 +1005,57 @@ impl App {
         theme
     }
 
+    /// What a click on the notification about to be shown does (and the card forgets it).
+    fn take_click_action(&mut self) -> ClickAction {
+        if let Some(kind) = self.toast_panel.take() {
+            ClickAction::Panel(kind)
+        } else if std::mem::take(&mut self.toast_settings) {
+            ClickAction::Updates
+        } else if let Some(uri) = self.toast_uri.take() {
+            ClickAction::Uri(uri)
+        } else {
+            ClickAction::None
+        }
+    }
+
+    /// A click on a notification (card or Windows): opens the panel or the updates page; a
+    /// Windows settings page is returned and opened by the caller, outside the app borrow.
+    fn run_click(&mut self, action: ClickAction) -> Option<&'static str> {
+        match action {
+            ClickAction::Panel(kind) => self.open_panel(kind),
+            ClickAction::Updates => {
+                self.settings.open_page(settings::PAGE_UPDATES);
+                self.open_settings();
+            }
+            ClickAction::Uri(uri) => return Some(uri),
+            ClickAction::None => {}
+        }
+        None
+    }
+
+    /// Shows a notification: by Windows when Settings > Notifications says so (and Windows
+    /// accepts it), otherwise as the own card. `toast_panel` / `toast_settings` / `toast_uri`
+    /// say what a click does.
+    fn notify(&mut self, title: &str, body: &str) {
+        // only the installed copy: without its Start menu shortcut Windows shows no banner
+        if self.cfg.windows_notifications && install::has_shortcut() {
+            self.notify_seq += 1;
+            let id = self.notify_seq;
+            if let Some(n) = winnotify::show(self.hidden, id, title, body) {
+                let action = self.take_click_action();
+                self.notified.push((id, action, n));
+                // older ones are long gone from the notification centre
+                if self.notified.len() > 20 {
+                    self.notified.remove(0);
+                }
+                return;
+            }
+        }
+        let theme = self.toast_theme();
+        let light = self.is_light();
+        self.toast.show(&theme, light, title, body);
+    }
+
     /// The theme of notifications: the whole card grows with their text size.
     fn toast_theme(&self) -> Theme {
         let mut theme = self.theme();
@@ -795,6 +1066,12 @@ impl App {
     fn render_popup(&mut self, first: bool) {
         let light = self.is_light();
         let mut theme = self.theme();
+        // opened from a strip on another display: that monitor's DPI
+        if self.taskbar.as_ref().is_some_and(|t| t.tray != self.popup_tray) && unsafe { IsWindow(self.popup_tray).as_bool() } {
+            if let Some(d) = util::dpi_for_window(self.popup_tray) {
+                theme.scale = d as f32 / 96.0;
+            }
+        }
         // the detail windows have their own text size: the whole card grows with it
         theme.scale *= self.cfg.popup_font_scale;
         self.popup.animate = self.animations();
@@ -870,13 +1147,15 @@ impl App {
                     None
                 }
                 Ok("toast") => {
-                    // a sample notification (the card saves itself as toast.bmp)
-                    let theme = self.toast_theme();
-                    let light = self.is_light();
+                    // a sample notification (the card saves itself as toast.bmp; with Windows
+                    // notifications on, Windows shows it)
                     let mut body = i18n::tf("alerts.fired_charged", &[("value", "80 %"), ("limit", "80 %")]);
                     body.push('\n');
                     body.push_str(&t("alerts.click_battery"));
-                    self.toast.show(&theme, light, &t("alerts.title"), &body);
+                    self.toast_panel = Some(Kind::Battery);
+                    self.toast_uri = None;
+                    self.toast_settings = false;
+                    self.notify(&t("alerts.title"), &body);
                     None
                 }
                 _ => None,
@@ -918,9 +1197,8 @@ impl App {
         }
         self.toast_panel = Some(Kind::Net);
         self.toast_uri = None;
-        let theme = self.toast_theme();
-        let light = self.is_light();
-        self.toast.show(&theme, light, &t("traffic.cap_title_toast"), &body);
+        self.toast_settings = false;
+        self.notify(&t("traffic.cap_title_toast"), &body);
     }
 
     /// Open the drives window, on drive `select` (PhysicalDrive number).
@@ -1004,9 +1282,8 @@ impl App {
                 self.toast_panel = None;
                 self.toast_uri = None;
             } else {
-                let theme = self.toast_theme();
-                let light = self.is_light();
-                self.toast.show(&theme, light, &t("alerts.title"), &body);
+                self.toast_settings = false;
+                self.notify(&t("alerts.title"), &body);
             }
         }
         // sample the process lists only while a CPU / memory rule is counting towards firing
@@ -1034,10 +1311,8 @@ impl App {
                 self.toast_panel = None;
                 self.toast_uri = None;
                 self.toast_settings = false;
-                let theme = self.toast_theme();
-                let light = self.is_light();
                 let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
-                self.toast.show(&theme, light, &t("update.done_title"), &body);
+                self.notify(&t("update.done_title"), &body);
             }
         }
         if self.cfg.update_check && self.ticks > 120 {
@@ -1066,10 +1341,8 @@ impl App {
                 self.toast_panel = None;
                 self.toast_uri = None;
                 self.toast_settings = true;
-                let theme = self.toast_theme();
-                let light = self.is_light();
                 let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
-                self.toast.show(&theme, light, &t("update.available_title"), &body);
+                self.notify(&t("update.available_title"), &body);
             }
         }
     }
@@ -1077,27 +1350,18 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
+        if config::changed_on_disk() {
+            self.reload_changed_file();
+        }
         if !self.ensure_bar() {
             return;
         }
+        self.sync_others();
         // floating strip over a full-screen Direct3D game would flicker through it: hide it
         // until the game is gone (the child strip on Windows 10/11 is covered anyway)
-        if self.floating {
-            let tray = self.taskbar.as_ref().map(|t| t.tray).unwrap_or_default();
-            let fs = fullscreen_active(self.bar, tray);
-            if fs != self.fullscreen_hidden {
-                self.fullscreen_hidden = fs;
-                unsafe {
-                    let _ = ShowWindow(self.bar, if fs { SW_HIDE } else { SW_SHOWNA });
-                }
-                if fs {
-                    self.popup.hide("fullscreen");
-                    log!("full-screen application in front: strip hidden");
-                } else {
-                    log!("full-screen application gone: strip back");
-                    self.raise_bar();
-                }
-            }
+        self.check_fullscreen();
+        for i in 0..self.others.len() {
+            self.with_strip(i, |app| app.check_fullscreen());
         }
         // the collector reads the per-process lists and other details only while a popup (or the
         // drives window: volumes, temperatures) is open
@@ -1116,9 +1380,7 @@ impl App {
         let net_open = self.popup.visible && self.popup.kind == Some(Kind::Net);
         self.ping.set(net_open, &self.cfg.ping_host);
         self.apply_ping();
-        if !self.fullscreen_hidden {
-            self.render();
-        }
+        self.render();
     }
 
     /// Layout, draw and present the strip, and the popup, from the current metrics.
@@ -1137,9 +1399,7 @@ impl App {
     /// TIMER_GLIDE: the next frame of the values gliding to the newest sample.
     fn glide_frame(&mut self) {
         let done = self.glider.as_ref().is_none_or(|g| g.frame().1);
-        if !self.fullscreen_hidden {
-            self.render_strip();
-        }
+        self.render_strip();
         if done {
             self.glider = None;
             unsafe {
@@ -1173,7 +1433,9 @@ impl App {
 
     /// Layout, draw and present the strip only (glide frames and hover changes).
     fn render_strip(&mut self) {
-        if self.taskbar.is_none() || self.fullscreen_hidden {
+        let main = self.taskbar.is_some() && !self.fullscreen_hidden;
+        let others = self.strip_index.is_none() && !self.others.is_empty();
+        if !main && !others {
             return;
         }
         // mid-glide the strip draws the in-between values: they are put into the sample for
@@ -1183,7 +1445,18 @@ impl App {
         if let Some((now, _)) = &frame {
             now.apply(&mut self.metrics);
         }
-        self.draw_strip();
+        if main {
+            self.draw_strip();
+        }
+        if others {
+            for i in 0..self.others.len() {
+                self.with_strip(i, |app| {
+                    if app.taskbar.is_some() && !app.fullscreen_hidden && unsafe { IsWindow(app.bar).as_bool() } {
+                        app.draw_strip();
+                    }
+                });
+            }
+        }
         if let Some((_, sample)) = frame {
             sample.apply(&mut self.metrics);
         }
@@ -1366,7 +1639,11 @@ impl App {
         }
         // GIMBO_STATS_DEBUG_DUMP=<dir>: the strip as drawn, for checking the rendering
         if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
-            let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join("strip.bmp"));
+            let name = match self.strip_index {
+                Some(i) => format!("strip-{}.bmp", i + 2),
+                None => "strip.bmp".to_string(),
+            };
+            let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(name));
         }
     }
 
@@ -1389,6 +1666,7 @@ impl App {
 
     fn open_settings(&mut self) {
         self.popup.hide("settings");
+        settings::VERTICAL.store(self.taskbar.as_ref().is_some_and(|t| t.vertical()), std::sync::atomic::Ordering::Relaxed);
         let light = self.is_light();
         let th = self.settings_theme();
         self.settings.show(light, &self.cfg.settings_window, &th, &self.cfg, &self.metrics, admin::autostart_enabled());
@@ -1406,8 +1684,10 @@ impl App {
             }
             Effect::RunAsAdmin(on) => self.set_run_as_admin(on),
             Effect::Open(target) => shell_open(&target),
-            // handled in settings_wndproc: its menu must not run while the app is borrowed
-            Effect::LanguageMenu => {}
+            Effect::OpenText(path) => open_text(&path),
+            // handled in settings_wndproc: menus, dialogs and message boxes must not run while
+            // the app is borrowed
+            Effect::LanguageMenu | Effect::ConfigExport | Effect::ConfigImport | Effect::ConfigReset => {}
             // on a thread of their own; the settings window repaints as they go
             Effect::LhmCheck => lhm::check(),
             Effect::UpdateCheck => update::check(false),
@@ -1469,11 +1749,18 @@ impl App {
 
     /// Save the config and bring everything in line with it.
     fn after_config_change(&mut self) {
+        self.apply_cfg(true);
+    }
+
+    /// Everything that follows the config, after a change; `save` writes it as well.
+    fn apply_cfg(&mut self, save: bool) {
         self.cfg.sanitize();
         i18n::set_language(&self.cfg.language);
         canvas::set_font_family(&self.cfg.font_family);
         self.popup.opacity = backdrop::Opacity::from_config(&self.cfg.popup_opacity);
-        self.cfg.save();
+        if save {
+            self.cfg.save();
+        }
         self.widgets = widgets::build(&self.cfg.widgets);
         self.reconfigure();
         if self.cfg.position == "left" {
@@ -1558,6 +1845,7 @@ impl App {
         } else {
             RECT { left: bar_rc.left + p0, top: bar_rc.top, right: bar_rc.left + p1, bottom: bar_rc.bottom }
         };
+        self.popup_tray = tb.tray;
         if self.popup.toggle(kind, wi, anchor, tray_rc) {
             // the collector starts the per-process lists now; the popup shows "collecting"
             // for the moment until that sample arrives
@@ -1700,10 +1988,18 @@ impl App {
     /// floating mode: put the strip back on top, but only when the taskbar actually covers it
     /// (an unconditional SetWindowPos would generate reorder events and feed the hook forever).
     fn raise_bar(&mut self) {
-        if !self.floating || self.drag.is_some() || self.fullscreen_hidden {
+        self.raise_one();
+        for i in 0..self.others.len() {
+            self.with_strip(i, |app| app.raise_one());
+        }
+    }
+
+    /// `raise_bar` for the strip swapped in.
+    fn raise_one(&mut self) {
+        let Some(tb) = self.taskbar.as_ref() else { return };
+        if !tb.floating || self.drag.is_some() || self.fullscreen_hidden {
             return;
         }
-        let Some(tb) = self.taskbar.as_ref() else { return };
         unsafe {
             if IsWindow(self.bar).as_bool() && tb.covers(self.bar) {
                 let _ = SetWindowPos(self.bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -1711,16 +2007,59 @@ impl App {
         }
     }
 
-    fn reload(&mut self) {
-        self.cfg = Config::load();
-        widgets::normalize(&mut self.cfg.widgets);
-        i18n::set_language(&self.cfg.language);
-        canvas::set_font_family(&self.cfg.font_family);
-        self.widgets = widgets::build(&self.cfg.widgets);
-        self.popup.opacity = backdrop::Opacity::from_config(&self.cfg.popup_opacity);
-        self.reconfigure();
-        log!("config reloaded");
-        self.tick();
+    /// config.toml was changed by hand (or by a sync tool): take it over. A file with a mistake
+    /// is left as it is and the settings stay as they were; a notification says where it is.
+    fn reload_changed_file(&mut self) {
+        let Ok(text) = std::fs::read_to_string(Config::path()) else { return };
+        match Config::parse(&text) {
+            Ok(c) => {
+                log!("config.toml changed on disk: taken over");
+                self.apply_config(c, false);
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                let lines: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('|') && !l.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
+                let detail = match (lines.first(), lines.last()) {
+                    (Some(a), Some(b)) if a != b => format!("{a}: {b}"),
+                    (Some(a), _) => a.to_string(),
+                    _ => String::new(),
+                };
+                log!("config.toml changed on disk but does not parse, kept the settings: {detail}");
+                self.notify(&t("settings.config_error_title"), &i18n::tf("settings.config_error_body", &[("err", &detail)]));
+            }
+        }
+    }
+
+    /// Take over a whole config (restored, reset, or changed in the file) and apply it
+    /// everywhere like a change in the settings window; `save` writes it to config.toml.
+    fn apply_config(&mut self, mut c: Config, save: bool) {
+        widgets::normalize(&mut c.widgets);
+        let before = std::mem::replace(&mut self.cfg, c);
+        if before.external_ip && !self.cfg.external_ip {
+            extip::clear();
+        }
+        if self.cfg.alerts != before.alerts {
+            self.alerts.reset();
+        }
+        if self.cfg.mode != before.mode {
+            if self.cfg.mode == "floating" && !self.floating {
+                self.go_floating("chosen in the settings file");
+            } else if self.cfg.mode != "floating" && self.floating {
+                self.go_embedded();
+            }
+        }
+        self.apply_cfg(save);
+        self.settings.invalidate();
+    }
+
+    /// Restored from a backup or reset: the file so far is kept as config.toml.bak first.
+    fn replace_config(&mut self, c: Config, why: &str) {
+        let path = Config::path();
+        if let Err(e) = std::fs::copy(&path, path.with_extension("toml.bak")) {
+            log!("config: no backup of the old file ({e})");
+        }
+        log!("config {why}");
+        self.apply_config(c, true);
     }
 
     fn shutdown(mut self) {
@@ -1735,6 +2074,9 @@ impl App {
         }
         if let Some(tb) = &self.taskbar {
             tb.restore();
+        }
+        for s in self.others.drain(..) {
+            s.destroy();
         }
         if let Some(c) = self.collector.take() {
             c.stop();
@@ -1834,6 +2176,19 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             with_app(|app| app.send(Cmd::RefreshNet));
             LRESULT(0)
         }
+        winnotify::WM_APP_NOTIFY_CLICK => {
+            // a notification shown by Windows was clicked (it may be an older one)
+            let id = wparam.0 as u32;
+            let uri = with_app(|app| {
+                let action = app.notified.iter().find(|n| n.0 == id).map(|n| n.1).unwrap_or(ClickAction::None);
+                app.run_click(action)
+            })
+            .flatten();
+            if let Some(uri) = uri {
+                shell_open(uri);
+            }
+            LRESULT(0)
+        }
         WM_APP_EXTIP => {
             with_app(|app| {
                 if app.popup.visible && app.popup.kind == Some(Kind::Net) {
@@ -1904,6 +2259,9 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                         if let Some(w) = &app.items {
                             w.poke();
                         }
+                        for w in app.others.iter().filter_map(|s| s.items.as_ref()) {
+                            w.poke();
+                        }
                     });
                 }
                 return LRESULT(0);
@@ -1926,6 +2284,9 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                     app.hover = None;
                     app.hover_tracked = false;
                     app.drag = None;
+                    for s in app.others.drain(..) {
+                        s.destroy();
+                    }
                     app.tick();
                 });
                 return LRESULT(0);
@@ -1936,6 +2297,31 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
 }
 
 unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // a strip on another display's taskbar: hover and click, no dragging
+    if let Some(i) = with_app(|app| app.other_of(hwnd)).flatten() {
+        let x = (lparam.0 & 0xFFFF) as i16 as i32;
+        let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+        match msg {
+            WM_RBUTTONUP => {
+                with_app(|app| app.menu_strip = Some(i));
+                show_menu();
+                with_app(|app| app.menu_strip = None);
+            }
+            WM_MOUSEMOVE => {
+                with_app(|app| app.with_strip(i, |app| app.hover_move(x, y)));
+            }
+            WM_MOUSELEAVE => {
+                with_app(|app| app.with_strip(i, |app| app.hover_leave()));
+            }
+            WM_LBUTTONUP => {
+                with_app(|app| app.with_strip(i, |app| app.click(x, y)));
+            }
+            WM_LBUTTONDBLCLK => open_taskmgr(),
+            WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+            _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+        }
+        return LRESULT(0);
+    }
     match msg {
         WM_RBUTTONUP => {
             show_menu();
@@ -1998,16 +2384,8 @@ unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         WM_LBUTTONUP => {
             let uri = with_app(|app| {
                 app.toast.hide();
-                if let Some(kind) = app.toast_panel.take() {
-                    app.open_panel(kind);
-                    None
-                } else if std::mem::take(&mut app.toast_settings) {
-                    app.settings.open_page(settings::PAGE_UPDATES);
-                    app.open_settings();
-                    None
-                } else {
-                    app.toast_uri.take()
-                }
+                let action = app.take_click_action();
+                app.run_click(action)
             })
             .flatten();
             if let Some(uri) = uri {
@@ -2165,6 +2543,106 @@ fn shell_open(target: &str) {
     }
 }
 
+/// A text file (settings, log, licence) in the program Windows has for it; Notepad when there
+/// is none (.toml often has none).
+fn open_text(path: &str) {
+    let verb = wide("open");
+    let p = wide(path);
+    let r = unsafe { ShellExecuteW(None, pcwstr(&verb), pcwstr(&p), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    if (r.0 as isize) <= 32 {
+        let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
+    }
+}
+
+/// Open or save dialog for a settings file (*.toml); the path picked.
+fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    let mut buf = [0u16; 1024];
+    if save {
+        let name: Vec<u16> = format!("{}.toml", t("settings.backup_name")).encode_utf16().collect();
+        let n = name.len().min(1000);
+        buf[..n].copy_from_slice(&name[..n]);
+    }
+    let filter: Vec<u16> = format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")).encode_utf16().collect();
+    let ext = wide("toml");
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()),
+        nMaxFile: buf.len() as u32,
+        lpstrDefExt: pcwstr(&ext),
+        Flags: if save { OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST } else { OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST },
+        ..Default::default()
+    };
+    let ok = unsafe { if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) } };
+    if !ok.as_bool() {
+        return None;
+    }
+    let len = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])))
+}
+
+fn settings_message(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    let text = wide(text);
+    let title = wide("Gimbo Stats");
+    unsafe { MessageBoxW(owner, pcwstr(&text), pcwstr(&title), flags) }
+}
+
+/// Settings > Updates and info > Back up: the settings as they are into a file of the user's.
+fn config_export(owner: HWND) {
+    let Some(path) = config_dialog(owner, true) else { return };
+    let Some(doc) = with_app(|app| app.cfg.to_document().ok()).flatten() else { return };
+    match std::fs::write(&path, doc) {
+        Ok(()) => log!("config backed up to {}", path.display()),
+        Err(e) => {
+            log!("config backup failed: {e}");
+            settings_message(owner, &i18n::tf("settings.backup_failed", &[("err", &e.to_string())]), MB_OK | MB_ICONWARNING);
+        }
+    }
+}
+
+/// Settings > Updates and info > Restore: a backup taken over (the old file kept as .bak). The
+/// administrator option stays as it is: it belongs to the logon task, not to the file.
+fn config_import(owner: HWND) {
+    let Some(path) = config_dialog(owner, false) else { return };
+    let parsed = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| Config::parse(&s).map_err(|e| e.to_string()));
+    match parsed {
+        Ok(mut c) => {
+            with_app(|app| {
+                c.run_as_admin = app.cfg.run_as_admin;
+                app.replace_config(c, &format!("restored from {}", path.display()));
+            });
+        }
+        Err(e) => {
+            log!("config restore refused: {e}");
+            settings_message(owner, &i18n::tf("settings.restore_failed", &[("err", &e)]), MB_OK | MB_ICONWARNING);
+        }
+    }
+}
+
+/// Settings > Updates and info > Factory settings, after asking. Language, the administrator
+/// option, window sizes and the update bookkeeping stay.
+fn config_reset(owner: HWND) {
+    if settings_message(owner, &t("settings.reset_confirm"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES {
+        return;
+    }
+    with_app(|app| {
+        let old = &app.cfg;
+        let c = Config {
+            language: old.language.clone(),
+            run_as_admin: old.run_as_admin,
+            traffic_window: old.traffic_window.clone(),
+            settings_window: old.settings_window.clone(),
+            drives_window: old.drives_window.clone(),
+            update_last_check: old.update_last_check,
+            seen_version: old.seen_version.clone(),
+            ..Config::default()
+        };
+        app.replace_config(c, "reset to the factory settings");
+    });
+}
+
 /// The language list at the pointer; the chosen code ("auto" for the Windows language).
 fn language_menu(owner: HWND, current: &str) -> Option<String> {
     unsafe {
@@ -2255,6 +2733,10 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                     }
                 }
                 Some(settings::Effect::Open(target)) => shell_open(&target),
+                Some(settings::Effect::OpenText(path)) => open_text(&path),
+                Some(settings::Effect::ConfigExport) => config_export(hwnd),
+                Some(settings::Effect::ConfigImport) => config_import(hwnd),
+                Some(settings::Effect::ConfigReset) => config_reset(hwnd),
                 // turning on administrator rights for a copy in a folder this account can change:
                 // warn first (a message box has its own message loop: outside the borrow too)
                 Some(settings::Effect::RunAsAdmin(true)) if admin::unsafe_location().is_some() => {
@@ -2603,39 +3085,10 @@ fn open_taskmgr() {
     }
 }
 
-const MENU_WIDGET_BASE: usize = 100;
-const MENU_LABELS: usize = 200;
-const MENU_GROUP_PE: usize = 203;
-const MENU_SPLIT_PE: usize = 204;
-/// vertical taskbar only: stretch one chart widget (+ CATALOG index)
-const MENU_STRETCH_BASE: usize = 560;
-/// per-module move: MENU_MOVE_BASE + module_index * 2 + (0 = left, 1 = right)
-const MENU_MOVE_BASE: usize = 520;
-const MENU_POS_RIGHT: usize = 210;
-const MENU_POS_LEFT: usize = 211;
-const MENU_THEME_AUTO: usize = 220;
-const MENU_THEME_DARK: usize = 221;
-const MENU_THEME_LIGHT: usize = 222;
-/// popup background opacity: MENU_OPACITY_BASE + index in POPUP_OPACITY
-const MENU_OPACITY_BASE: usize = 225;
+/// popup background opacity (settings > detail windows)
 const POPUP_OPACITY: [(&str, &str); 4] =
     [("more", "menu.opacity_more"), ("system", "menu.opacity_system"), ("less", "menu.opacity_less"), ("solid", "menu.opacity_solid")];
-const MENU_INTERVAL_BASE: usize = 230;
-/// per-module colour: MENU_COLOR_BASE + module_index * 20 + entry
-const MENU_COLOR_BASE: usize = 300;
-const MENU_COLOR_STRIDE: usize = 20;
-/// global accent: MENU_ACCENT_BASE + palette index
-const MENU_ACCENT_BASE: usize = 450;
-const MENU_FONT_BASE: usize = 470;
-const MENU_CHART_BASE: usize = 480;
-const MENU_TOP_BASE: usize = 490;
-const MENU_BAR_BASE: usize = 500;
-/// language: MENU_LANG_BASE = system language, then one entry per locale
-const MENU_LANG_BASE: usize = 600;
-const TOP_COUNTS: &[u32] = &[5, 8, 10, 15, 20];
 const CHART_WIDTHS: &[(u32, &str)] = &[(34, "menu.small"), (48, "menu.medium"), (64, "menu.large"), (96, "menu.extra_large")];
-/// Font size submenu entries; the settings stepper walks FONT_STEPS (80% to 200%).
-const FONT_SIZES: &[f32] = &[0.85, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0];
 const FONT_STEPS: &[f32] = &[0.8, 0.85, 0.9, 1.0, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.6, 1.75, 1.85, 2.0];
 /// Font families offered in the settings (those installed); "" = the default. config.toml
 /// takes any installed family.
@@ -2658,9 +3111,6 @@ fn font_step_max(scale: f32, dir: i32, max: f32) -> f32 {
     let next = if dir > 0 { steps.iter().copied().find(|s| *s > scale + 0.001) } else { steps.iter().rev().copied().find(|s| *s < scale - 0.001) };
     next.unwrap_or(if dir > 0 { steps[steps.len() - 1] } else { steps[0] })
 }
-/// colour submenu entries before the palette
-const COLOR_MODES: &[(&str, &str)] = &[("accent", "menu.accent"), ("utilization", "menu.by_utilisation"), ("mono", "menu.monochrome")];
-
 /// Text and dimmed text on the taskbar's dark or light background.
 fn default_text_colors(light: bool) -> (Color, Color) {
     if light {
@@ -2682,32 +3132,6 @@ fn module_key(k: Kind) -> &'static str {
     }
 }
 
-/// Colour submenu for one module: modes first, then the palette.
-unsafe fn color_submenu(cfg: &Config, mi: usize, kind: Kind, dpi: u32) -> Option<HMENU> {
-    unsafe {
-        let sub = CreatePopupMenu().ok()?;
-        let current = cfg.colors.get(module_key(kind)).map(String::as_str).unwrap_or("accent");
-        let base = MENU_COLOR_BASE + mi * MENU_COLOR_STRIDE;
-        color_entries(sub, base, current, cfg, dpi);
-        Some(sub)
-    }
-}
-
-/// Body of a colour submenu: the modes (the accent one showing the current accent colour),
-/// a separator, then the palette with a swatch per entry.
-unsafe fn color_entries(sub: HMENU, base: usize, current: &str, cfg: &Config, dpi: u32) {
-    unsafe {
-        for (i, (name, title)) in COLOR_MODES.iter().enumerate() {
-            let color = if *name == "accent" { palette_color(&cfg.accent, widgets::BLUE) } else { None };
-            menu_color_item(sub, base + i, &t(title), current == *name, color, dpi);
-        }
-        let _ = AppendMenuW(sub, MF_SEPARATOR, 0, PCWSTR::null());
-        for (i, (name, title, c)) in widgets::PALETTE.iter().enumerate() {
-            menu_color_item(sub, base + COLOR_MODES.len() + i, &t(title), current == *name, palette_color(name, *c), dpi);
-        }
-    }
-}
-
 /// Update intervals as shown in the menu.
 fn interval_title(ms: u32) -> String {
     let unit = t("settings.seconds_short");
@@ -2725,90 +3149,20 @@ unsafe fn menu_item(menu: HMENU, id: usize, text: &str, checked: bool) {
     let _ = unsafe { AppendMenuW(menu, flags, id, pcwstr(&t)) };
 }
 
-/// Checkable entry with a colour square in the check column instead of a tick.
-unsafe fn menu_color_item(menu: HMENU, id: usize, text: &str, checked: bool, color: Option<Color>, dpi: u32) {
-    unsafe {
-        menu_item(menu, id, text, checked);
-        if let Some(bmp) = color.and_then(|c| menu::swatch(c, dpi)) {
-            let pos = GetMenuItemCount(menu) - 1;
-            if pos >= 0 {
-                menu::set_item_bitmap(menu, pos as u32, bmp);
-            }
-        }
-    }
-}
-
-/// Palette entry -> the colour it stands for on this machine ("system" follows the accent).
-fn palette_color(name: &str, fallback: Color) -> Option<Color> {
-    Some(widgets::named_color(name).unwrap_or(fallback))
-}
-
-unsafe fn menu_submenu(menu: HMENU, sub: HMENU, text: &str) {
-    unsafe { menu_submenu_ex(menu, sub, text, true) }
-}
-
-/// Submenu entry; `enabled = false` greys it out (module the machine cannot provide).
-unsafe fn menu_submenu_ex(menu: HMENU, sub: HMENU, text: &str, enabled: bool) {
-    let t = wide(text);
-    let flags = if enabled { MF_POPUP } else { MF_POPUP | MF_GRAYED };
-    let _ = unsafe { AppendMenuW(menu, flags, sub.0 as usize, pcwstr(&t)) };
-}
-
-/// Settings menu: one submenu per module with a checkable entry per widget type.
+/// The taskbar menu: actions only, every setting lives in the settings window.
 unsafe fn build_menu(st: &MenuState) -> Option<HMENU> {
-    let MenuState { cfg, hybrid, splittable, gpu_ok, battery_ok, dpi, vertical, .. } = st;
-    let (hybrid, splittable, gpu_ok, battery_ok, dpi, vertical) = (*hybrid, *splittable, *gpu_ok, *battery_ok, *dpi, *vertical);
     unsafe {
         let menu = CreatePopupMenu().ok()?;
         menu_item(menu, MENU_SETTINGS, &t("menu.settings"), false);
+        menu_item(menu, MENU_WIDGETS, &t("menu.widgets"), false);
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         menu_item(menu, MENU_TRAFFIC, &t("menu.traffic_stats"), false);
+        menu_item(menu, MENU_DRIVES, &t("menu.drives"), false);
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        for (mi, kind) in widgets::MODULES.iter().enumerate() {
-            let sub = CreatePopupMenu().ok()?;
-            for (i, (k, name, title)) in widgets::CATALOG.iter().enumerate() {
-                if k != kind {
-                    continue;
-                }
-                let on = cfg.widgets.iter().any(|w| w == name);
-                menu_item(sub, MENU_WIDGET_BASE + i, &t(title), on);
-                if vertical && on && widgets::is_chart(name) {
-                    menu_item(sub, MENU_STRETCH_BASE + i, &t("menu.stretch_chart"), cfg.stretched.iter().any(|w| w == name));
-                }
-            }
-            if *kind != Kind::Battery {
-                let _ = AppendMenuW(sub, MF_SEPARATOR, 0, PCWSTR::null());
-                if let Some(cs) = color_submenu(cfg, mi, *kind, dpi) {
-                    menu_submenu(sub, cs, &t("menu.colour"));
-                }
-            }
-            if *kind == Kind::Cpu && splittable {
-                menu_item(sub, MENU_SPLIT_PE, &t(if hybrid { "menu.show_pe_splitter" } else { "menu.show_splitter" }), cfg.split_pe_cores);
-            }
-            if *kind == Kind::Cpu && hybrid {
-                menu_item(sub, MENU_GROUP_PE, &t("menu.group_pe_cores"), cfg.group_pe_cores);
-            }
-            let _ = AppendMenuW(sub, MF_SEPARATOR, 0, PCWSTR::null());
-            menu_item(sub, MENU_MOVE_BASE + mi * 2, &t("menu.move_left"), false);
-            menu_item(sub, MENU_MOVE_BASE + mi * 2 + 1, &t("menu.move_right"), false);
-            let enabled = widgets::CATALOG.iter().any(|(k, n, _)| k == kind && cfg.widgets.iter().any(|w| w == n));
-            let available = match kind {
-                Kind::Gpu => gpu_ok,
-                Kind::Battery => battery_ok,
-                _ => true,
-            };
-            let title = if !available {
-                format!("{}  {}", kind.title(), t("menu.na"))
-            } else if enabled {
-                format!("{}  \u{2022}", kind.title())
-            } else {
-                kind.title().to_string()
-            };
-            menu_submenu_ex(menu, sub, &title, available);
+        // a version found by the daily check (or by hand) waits for a click
+        if let Some(v) = &st.update {
+            menu_item(menu, MENU_UPDATE, &i18n::tf("menu.update_install", &[("v", v)]), false);
         }
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        menu_item(menu, MENU_CONFIG, &t("menu.open_config"), false);
-        menu_item(menu, MENU_RELOAD, &t("menu.reload_config"), false);
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         menu_item(menu, MENU_EXIT, &t("menu.exit"), false);
         Some(menu)
     }
@@ -2827,45 +3181,29 @@ fn toggle(list: &mut Vec<String>, item: String) {
 /// the menu runs its modal loop.
 struct MenuState {
     hidden: HWND,
-    cfg: Config,
-    hybrid: bool,
-    splittable: bool,
-    gpu_ok: bool,
-    battery_ok: bool,
-    dpi: u32,
-    /// the taskbar is docked at a side: the vertical-layout items are shown
-    vertical: bool,
     /// where the menu opens and which corner of it sits there (see `App::menu_anchor`)
     anchor: POINT,
     align: TRACK_POPUP_MENU_FLAGS,
+    /// a newer version is ready to install
+    update: Option<String>,
 }
 
 fn menu_state() -> Option<MenuState> {
-    with_app(|app| {
-        let (anchor, align) = app.menu_anchor();
-        MenuState {
-            hidden: app.hidden,
-            cfg: app.cfg.clone(),
-            hybrid: app.metrics.cpu_hybrid(),
-            splittable: app.metrics.cpu_breaks().iter().any(|b| *b),
-            gpu_ok: app.metrics.gpu_available,
-            battery_ok: app.metrics.battery_available,
-            dpi: app.taskbar.as_ref().map(|t| t.dpi()).or_else(|| util::dpi_for_window(app.hidden)).unwrap_or(96),
-            vertical: app.taskbar.as_ref().is_some_and(|t| t.vertical()),
-            anchor,
-            align,
-        }
+    with_app(|app| match app.menu_strip {
+        // opened on another display's taskbar: anchored there
+        Some(i) => app.with_strip(i, menu_state_of),
+        None => Some(menu_state_of(app)),
     })
+    .flatten()
 }
 
-/// Commands that change a setting and keep the menu open; the rest close it.
-fn menu_sticky(id: u32) -> bool {
-    !matches!(id as usize, MENU_EXIT | MENU_CONFIG | MENU_RELOAD | MENU_TRAFFIC | MENU_SETTINGS)
-}
-
-fn menu_rebuild() -> Option<HMENU> {
-    let st = menu_state()?;
-    unsafe { build_menu(&st) }
+fn menu_state_of(app: &mut App) -> MenuState {
+    let (anchor, align) = app.menu_anchor();
+    let update = match update::state() {
+        update::State::Available(r) => Some(r.version.clone()),
+        _ => None,
+    };
+    MenuState { hidden: app.hidden, anchor, align, update }
 }
 
 fn menu_command(cmd: u32) {
@@ -2875,38 +3213,32 @@ fn menu_command(cmd: u32) {
         MENU_TRAFFIC => {
             with_app(|app| app.open_traffic());
         }
-        MENU_CONFIG => {
-            let verb = wide("open");
-            let path = wide(&Config::path().to_string_lossy());
-            unsafe {
-                ShellExecuteW(None, pcwstr(&verb), pcwstr(&path), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-            }
+        MENU_WIDGETS => {
+            with_app(|app| {
+                app.settings.open_page(settings::PAGE_WIDGETS);
+                app.open_settings();
+            });
         }
-        MENU_RELOAD => {
-            with_app(|app| app.reload());
+        MENU_DRIVES => {
+            with_app(|app| app.open_drives(None));
         }
+        MENU_UPDATE => update::install(),
         MENU_SETTINGS => {
             with_app(|app| app.open_settings());
         }
-        other => {
-            with_app(|app| app.apply_menu(other));
-        }
+        _ => {}
     }
 }
 
 fn show_menu() {
     let Some(st) = menu_state() else { return };
     let cmd = unsafe {
-        let Some(menu) = build_menu(&st) else {
-            menu::free_bitmaps();
-            return;
-        };
+        let Some(menu) = build_menu(&st) else { return };
         let _ = SetForegroundWindow(st.hidden);
-        let r = menu::track(st.hidden, menu, st.anchor, st.align, menu_sticky, menu_command, menu_rebuild);
+        let r = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | st.align, st.anchor.x, st.anchor.y, 0, st.hidden, None);
         let _ = PostMessageW(st.hidden, WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
-        menu::free_bitmaps();
-        r
+        r.0 as u32
     };
     menu_command(cmd);
 }
@@ -3022,82 +3354,6 @@ impl App {
         self.reconfigure();
         self.render_popup(false);
     }
-
-    fn apply_menu(&mut self, cmd: usize) {
-        match cmd {
-            MENU_LABELS => self.cfg.labels = !self.cfg.labels,
-            c if (MENU_STRETCH_BASE..MENU_STRETCH_BASE + widgets::CATALOG.len()).contains(&c) => {
-                toggle(&mut self.cfg.stretched, widgets::CATALOG[c - MENU_STRETCH_BASE].1.to_string());
-            }
-            MENU_SPLIT_PE => self.cfg.split_pe_cores = !self.cfg.split_pe_cores,
-            c if (MENU_MOVE_BASE..MENU_MOVE_BASE + widgets::MODULES.len() * 2).contains(&c) => {
-                let mi = (c - MENU_MOVE_BASE) / 2;
-                let dir = if (c - MENU_MOVE_BASE) % 2 == 0 { -1 } else { 1 };
-                widgets::move_module(&mut self.cfg.widgets, widgets::MODULES[mi], dir);
-            }
-            MENU_GROUP_PE => self.cfg.group_pe_cores = !self.cfg.group_pe_cores,
-            c if (MENU_LANG_BASE..=MENU_LANG_BASE + i18n::LOCALES.len()).contains(&c) => {
-                self.cfg.language = if c == MENU_LANG_BASE { "auto".to_string() } else { i18n::LOCALES[c - MENU_LANG_BASE - 1].0.to_string() };
-                i18n::set_language(&self.cfg.language);
-            }
-            c if (MENU_TOP_BASE..MENU_TOP_BASE + TOP_COUNTS.len()).contains(&c) => {
-                self.cfg.top_processes = TOP_COUNTS[c - MENU_TOP_BASE];
-            }
-            c if (MENU_CHART_BASE..MENU_CHART_BASE + CHART_WIDTHS.len()).contains(&c) => {
-                self.cfg.chart_width = CHART_WIDTHS[c - MENU_CHART_BASE].0;
-            }
-            c if (MENU_BAR_BASE..MENU_BAR_BASE + widgets::BAR_WIDTHS.len()).contains(&c) => {
-                self.cfg.bar_width = widgets::BAR_WIDTHS[c - MENU_BAR_BASE].0.to_string();
-            }
-            c if (MENU_FONT_BASE..MENU_FONT_BASE + FONT_SIZES.len()).contains(&c) => {
-                self.cfg.font_scale = FONT_SIZES[c - MENU_FONT_BASE];
-            }
-            c if (MENU_ACCENT_BASE..MENU_ACCENT_BASE + widgets::PALETTE.len()).contains(&c) => {
-                self.cfg.accent = widgets::PALETTE[c - MENU_ACCENT_BASE].0.to_string();
-            }
-            c if (MENU_COLOR_BASE..MENU_COLOR_BASE + widgets::MODULES.len() * MENU_COLOR_STRIDE).contains(&c) => {
-                let mi = (c - MENU_COLOR_BASE) / MENU_COLOR_STRIDE;
-                let entry = (c - MENU_COLOR_BASE) % MENU_COLOR_STRIDE;
-                let value = if entry < COLOR_MODES.len() {
-                    COLOR_MODES[entry].0
-                } else {
-                    widgets::PALETTE.get(entry - COLOR_MODES.len()).map(|p| p.0).unwrap_or("accent")
-                };
-                let key = module_key(widgets::MODULES[mi]).to_string();
-                if value == "accent" {
-                    self.cfg.colors.remove(&key);
-                } else {
-                    self.cfg.colors.insert(key, value.to_string());
-                }
-                self.cfg.utilization_colors = false;
-            }
-            MENU_POS_RIGHT => self.cfg.position = "right".into(),
-            MENU_POS_LEFT => self.cfg.position = "left".into(),
-            MENU_THEME_AUTO => self.cfg.theme = "auto".into(),
-            MENU_THEME_DARK => self.cfg.theme = "dark".into(),
-            MENU_THEME_LIGHT => self.cfg.theme = "light".into(),
-            c if (MENU_OPACITY_BASE..MENU_OPACITY_BASE + POPUP_OPACITY.len()).contains(&c) => {
-                self.cfg.popup_opacity = POPUP_OPACITY[c - MENU_OPACITY_BASE].0.into();
-                self.popup.opacity = backdrop::Opacity::from_config(&self.cfg.popup_opacity);
-            }
-            c if (MENU_INTERVAL_BASE..MENU_INTERVAL_BASE + config::INTERVALS.len()).contains(&c) => {
-                self.cfg.update_ms = config::INTERVALS[c - MENU_INTERVAL_BASE];
-            }
-            c if (MENU_WIDGET_BASE..MENU_WIDGET_BASE + widgets::CATALOG.len()).contains(&c) => {
-                widgets::toggle_widget(&mut self.cfg.widgets, widgets::CATALOG[c - MENU_WIDGET_BASE].1);
-            }
-            _ => return,
-        }
-        self.cfg.save();
-        self.widgets = widgets::build(&self.cfg.widgets);
-        self.reconfigure();
-        if self.cfg.position == "left" {
-            if let Some(tb) = &self.taskbar {
-                tb.restore();
-            }
-        }
-        self.tick();
-    }
 }
 
 #[cfg(test)]
@@ -3105,10 +3361,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn font_steps_cover_the_menu_and_stay_in_range() {
-        for s in FONT_SIZES {
-            assert!(FONT_STEPS.iter().any(|x| (x - s).abs() < 0.001), "{s} is not a step");
-        }
+    fn font_steps_stay_in_range() {
         assert_eq!(font_step(1.0, 1), 1.1);
         assert_eq!(font_step(1.0, -1), 0.9);
         assert_eq!(font_step(2.0, 1), 2.0);

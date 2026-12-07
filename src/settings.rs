@@ -32,6 +32,13 @@ pub enum Effect {
     RunAsAdmin(bool),
     /// open a file, folder or URL with the shell
     Open(String),
+    /// open a text file (settings, log, licence) in its program, Notepad when it has none
+    OpenText(String),
+    /// the settings file: save a copy, take one over, back to the factory settings (dialogs:
+    /// handled by the settings window outside the app)
+    ConfigExport,
+    ConfigImport,
+    ConfigReset,
     /// pick the language from a menu at the pointer
     LanguageMenu,
     /// look for a newer LibreHardwareMonitor / install it
@@ -379,11 +386,31 @@ pub struct Settings {
     /// where the text of the field being edited starts (x, scrolled) and its font, from the
     /// last paint: a click places the caret by it
     edit_origin: Option<(i32, FontSpec)>,
+    /// heights of the group boxes of the last layout, in page order: a box is filled before its
+    /// rows are drawn, so its height comes from the layout before (laid out again when it changed)
+    group_h: Vec<i32>,
+    regrouping: bool,
 }
 
-pub const PAGES: &[&str] = &["settings.page_general", "settings.page_appearance", "settings.page_widgets", "settings.page_sensors", "settings.page_alerts", "settings.page_privacy", "settings.page_updates"];
+pub const PAGES: &[&str] = &[
+    "settings.page_general",
+    "settings.page_taskbar",
+    "settings.page_widgets",
+    "settings.page_popups",
+    "settings.page_appearance",
+    "settings.page_sensors",
+    "settings.page_alerts",
+    "settings.page_privacy",
+    "settings.page_updates",
+];
+/// The page of the widgets (the taskbar menu opens it).
+pub const PAGE_WIDGETS: usize = 2;
 /// The page of the app updates (a click on the update notification opens it).
-pub const PAGE_UPDATES: usize = 6;
+pub const PAGE_UPDATES: usize = 8;
+
+/// The taskbar is at a side of the screen (set by the app): the widget list offers stretching
+/// a chart over the free height.
+pub static VERTICAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Settings {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
@@ -406,9 +433,9 @@ impl Settings {
             )
             .ok()?
         };
-        // tests open a given page: GIMBO_STATS_SETTINGS_PAGE=<0..6>
+        // tests open a given page: GIMBO_STATS_SETTINGS_PAGE=<0..8>
         let page = std::env::var("GIMBO_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
-        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
+        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None, group_h: Vec::new(), regrouping: false })
     }
 
     fn dpi(&self) -> u32 {
@@ -935,18 +962,33 @@ impl Settings {
         let max_scroll = (self.content_h + bottom - h).max(0);
         self.scroll = self.scroll.min(max_scroll);
         let hover = self.mouse;
-        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors };
+        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors, groups_prev: &self.group_h, groups: Vec::new(), group: None, sub: false, disabled: false };
         match self.page {
             0 => page_general(&mut ui, cfg, autostart),
-            1 => page_appearance(&mut ui, cfg, m),
+            1 => page_taskbar(&mut ui, cfg),
             2 => page_widgets(&mut ui, cfg, m),
-            3 => page_sensors(&mut ui, cfg, m),
-            4 => page_alerts(&mut ui, cfg, m),
-            5 => page_privacy(&mut ui, cfg),
+            3 => page_popups(&mut ui, cfg, m),
+            4 => page_appearance(&mut ui, cfg),
+            5 => page_sensors(&mut ui, cfg, m),
+            6 => page_alerts(&mut ui, cfg, m),
+            7 => page_privacy(&mut ui, cfg),
             _ => page_updates(&mut ui, cfg),
         }
+        ui.end_group();
+        let groups = std::mem::take(&mut ui.groups);
         self.content_h = ui.y + self.scroll;
         self.edit_origin = ui.edit_origin;
+        // a box changed its height (first paint of a page, a row that grew): lay out once more,
+        // so every box is filled at its new height before anything is shown
+        if groups != self.group_h {
+            self.group_h = groups;
+            if !self.regrouping {
+                self.regrouping = true;
+                self.render(base, cfg, m, autostart, present);
+                self.regrouping = false;
+                return;
+            }
+        }
         self.bar.draw(&mut self.canvas, th.scale, th.text, w, 0, h, self.content_h + bottom, self.scroll, hover);
         // never shorter than the navigation with the links under it (a short page like Updates)
         let nav_h = th.s(64.0 + PAGES.len() as f32 * 38.0 + 80.0);
@@ -1057,6 +1099,15 @@ struct Ui<'a> {
     /// the open colour picker (its areas are recorded on paint) and the colours picked last
     picker: Option<&'a mut Picker>,
     recent: &'a [String],
+    /// group box heights of the last layout, and the ones of this one
+    groups_prev: &'a [i32],
+    groups: Vec<i32>,
+    /// the open group box: its top, and whether no row is in it yet
+    group: Option<(i32, bool)>,
+    /// rows that belong to the row above: indented and a little lower
+    sub: bool,
+    /// rows of an option that is off: dimmed and without clicks
+    disabled: bool,
 }
 
 impl Ui<'_> {
@@ -1069,14 +1120,14 @@ impl Ui<'_> {
     }
 
     fn hit(&mut self, r: RECT, e: Effect) {
-        if r.bottom > self.clip_top {
+        if r.bottom > self.clip_top && !self.disabled {
             self.hits.push(Hit { rect: r, effect: e, keep_picker: false });
         }
     }
 
     /// A hit that belongs to the open colour picker (a click there leaves it open).
     fn hit_keep(&mut self, r: RECT, e: Effect) {
-        if r.bottom > self.clip_top {
+        if r.bottom > self.clip_top && !self.disabled {
             self.hits.push(Hit { rect: r, effect: e, keep_picker: true });
         }
     }
@@ -1227,10 +1278,43 @@ impl Ui<'_> {
     }
 
     fn section(&mut self, text: &str) {
-        self.y += self.t.s(8.0);
+        self.y += self.t.s(10.0);
         let f = self.f(13.0, FW_SEMIBOLD);
         let (_, h) = self.c.draw_text(text, self.x, self.y, f, self.t.text);
         self.y += h + self.t.s(8.0);
+    }
+
+    /// Starts a group box under the heading `title`: the rows after it share one box, divided by
+    /// thin lines (as in the other Gimbo apps). `end_group` (or the next group) closes it.
+    fn group(&mut self, title: &str) {
+        self.group_with(title, "");
+    }
+
+    /// `group` with a dimmer text between the heading and the box.
+    fn group_with(&mut self, title: &str, note: &str) {
+        self.end_group();
+        self.section(title);
+        if !note.is_empty() {
+            self.y -= self.t.s(2.0);
+            self.note(note);
+            self.y -= self.t.s(2.0);
+        }
+        let h = self.groups_prev.get(self.groups.len()).copied().unwrap_or(0);
+        if h > 0 {
+            let r = self.t.s(8.0) as f32;
+            self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
+            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
+        }
+        self.group = Some((self.y, true));
+    }
+
+    fn end_group(&mut self) {
+        if let Some((top, _)) = self.group.take() {
+            self.groups.push(self.y - top);
+            self.y += self.t.s(8.0);
+        }
+        self.sub = false;
+        self.disabled = false;
     }
 
     fn note(&mut self, text: &str) {
@@ -1260,24 +1344,39 @@ impl Ui<'_> {
         let tf = self.f(13.0, FW_NORMAL);
         let df = self.f(11.5, FW_NORMAL);
         let pad = self.t.s(16.0);
-        let text_w = self.w - pad * 2 - control_w;
+        // a row that belongs to the one above starts under its text
+        let indent = if self.sub { self.t.s(22.0) } else { 0 };
+        let text_w = self.w - pad * 2 - control_w - indent;
         let th = self.c.measure_text(title, tf).1;
         let dlines = if desc.is_empty() { Vec::new() } else { wrap(self.c, desc, df, text_w) };
         let dh = self.c.measure_text("X", df).1;
-        let h = (pad * 2 + th + dh * dlines.len() as i32).max(self.t.s(64.0)) + extra_h;
-        let r = self.t.s(6.0) as f32;
-        self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
-        self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
+        let grouped = self.group.is_some();
+        let min_h = self.t.s(if self.sub { 50.0 } else if grouped { 58.0 } else { 64.0 });
+        let vpad = if grouped { self.t.s(12.0) } else { pad };
+        let h = (vpad * 2 + th + dh * dlines.len() as i32).max(min_h) + extra_h;
+        if let Some((_, first)) = self.group.as_mut() {
+            // one box for the group: a thin line between its rows
+            if !*first {
+                let line = self.t.s(1.0).max(1);
+                self.c.fill_rect(self.x + line, self.y, self.w - line * 2, line, self.pal.card_border);
+            }
+            *first = false;
+        } else {
+            let r = self.t.s(6.0) as f32;
+            self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
+            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
+        }
         let text_h = th + dh * dlines.len() as i32;
-        let mut ty = if text_top { self.y + pad } else { self.y + (h - extra_h - text_h) / 2 };
-        self.c.draw_text(title, self.x + pad, ty, tf, self.t.text);
+        let mut ty = if text_top { self.y + vpad } else { self.y + (h - extra_h - text_h) / 2 };
+        let (tc, dc) = if self.disabled { (self.t.dim, self.t.dim.alpha(0.6)) } else { (self.t.text, self.t.dim) };
+        self.c.draw_text(title, self.x + pad + indent, ty, tf, tc);
         ty += th;
         for l in &dlines {
-            self.c.draw_text(l, self.x + pad, ty, df, self.t.dim);
+            self.c.draw_text(l, self.x + pad + indent, ty, df, dc);
             ty += dh;
         }
         let top = self.y;
-        self.y += h + self.t.s(4.0);
+        self.y += h + if grouped { 0 } else { self.t.s(4.0) };
         (top, h)
     }
 
@@ -1288,9 +1387,10 @@ impl Ui<'_> {
         let y = row.0 + (row.1 - thh) / 2;
         let rad = thh as f32 / 2.0;
         let r = RECT { left: x - self.t.s(8.0), top: row.0, right: self.x + self.w, bottom: row.0 + row.1 };
-        let hov = self.hovered(&r);
+        let hov = self.hovered(&r) && !self.disabled;
         if on {
-            self.c.fill_round_rect(x, y, tw, thh, rad, if hov { lighten(self.pal.accent) } else { self.pal.accent });
+            let fill = if self.disabled { self.t.dim.alpha(0.5) } else if hov { lighten(self.pal.accent) } else { self.pal.accent };
+            self.c.fill_round_rect(x, y, tw, thh, rad, fill);
             self.c.fill_circle((x + tw) as f32 - rad, y as f32 + rad, rad - self.t.s(4.0) as f32, Color::rgb(255, 255, 255));
         } else {
             self.c.stroke_round_rect_r(x, y, tw, thh, rad, self.t.dim);
@@ -1624,6 +1724,7 @@ fn cfg_fx(f: impl Fn(&mut Config) + 'static) -> Effect {
 
 fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     ui.heading(&t("settings.page_general"));
+    ui.group(&t("settings.start"));
     let desc = if cfg.run_as_admin { t("settings.autostart_desc_admin") } else { t("settings.autostart_desc") };
     let r = ui.row(&t("menu.start_with_windows"), &desc);
     ui.toggle(r, autostart, Effect::Autostart(!autostart));
@@ -1641,26 +1742,27 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     let on = cfg.run_as_admin;
     ui.toggle(r, on, Effect::RunAsAdmin(!on));
 
-    let r = ui.row(&t("menu.language"), &t("settings.language_desc"));
+    ui.group(&t("menu.language"));
+    let r = ui.row(&t("settings.language_row"), &t("settings.language_desc"));
     let current = if cfg.language == "auto" { t("menu.lang_system") } else { crate::i18n::LOCALES.iter().find(|l| l.0 == cfg.language).map(|l| l.1.to_string()).unwrap_or_default() };
     ui.button(Some(r), &format!("{current}  \u{25BE}"), Effect::LanguageMenu);
 
-    let r = ui.row(&t("menu.theme"), "");
-    let opts = [("auto", "menu.theme_auto"), ("dark", "menu.theme_dark"), ("light", "menu.theme_light")];
-    let sel = opts.iter().position(|o| o.0 == cfg.theme);
-    ui.segmented(r, &opts.iter().map(|o| t(o.1)).collect::<Vec<_>>(), sel, opts.iter().map(|o| {
-        let v = o.0.to_string();
-        cfg_fx(move |c| c.theme = v.clone())
-    }).collect());
-
+    ui.group(&t("settings.measuring"));
     let r = ui.row(&t("menu.update_interval"), &t("settings.interval_desc"));
     let sel = crate::config::INTERVALS.iter().position(|v| *v == cfg.update_ms);
     ui.segmented(r, &crate::config::INTERVALS.iter().map(|ms| crate::interval_title(*ms)).collect::<Vec<_>>(), sel, crate::config::INTERVALS.iter().map(|ms| {
         let v = *ms;
         cfg_fx(move |c| c.update_ms = v)
     }).collect());
+    let r = ui.row(&t("settings.cpu_utility"), &t("settings.cpu_utility_desc"));
+    let on = cfg.cpu_utility;
+    ui.toggle(r, on, cfg_fx(move |c| c.cpu_utility = !on));
+}
 
-    ui.section(&t("settings.taskbar"));
+/// Where the strip sits, how its widgets look and the room around them.
+fn page_taskbar(ui: &mut Ui, cfg: &Config) {
+    ui.heading(&t("settings.page_taskbar"));
+    ui.group(&t("settings.placement"));
     let r = ui.row(&t("menu.position"), &t("settings.position_desc"));
     let sel = Some(if cfg.position == "left" { 0 } else { 1 });
     ui.segmented(r, &[t("settings.left"), t("settings.right")], sel, vec![cfg_fx(|c| c.position = "left".into()), cfg_fx(|c| c.position = "right".into())]);
@@ -1669,35 +1771,87 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     let sel = Some(if cfg.mode == "floating" { 1 } else { 0 });
     ui.segmented(r, &[t("settings.mode_auto"), t("settings.mode_floating")], sel, vec![cfg_fx(|c| c.mode = "auto".into()), cfg_fx(|c| c.mode = "floating".into())]);
 
-    ui.section(&t("settings.measuring"));
-    let r = ui.row(&t("settings.cpu_utility"), &t("settings.cpu_utility_desc"));
-    let on = cfg.cpu_utility;
-    ui.toggle(r, on, cfg_fx(move |c| c.cpu_utility = !on));
+    // the strip on every monitor needs Windows' own "show my taskbar on all displays"
+    let all_on = crate::taskbar::all_displays_enabled();
+    let desc = if all_on { t("settings.all_taskbars_desc") } else { format!("{} {}", t("settings.all_taskbars_desc"), t("settings.all_taskbars_windows_off")) };
+    let r = ui.row(&t("settings.all_taskbars"), &desc);
+    let on = cfg.all_taskbars;
+    ui.toggle(r, on, cfg_fx(move |c| c.all_taskbars = !on));
 
-    top_rows_row(ui, cfg.top_processes);
+    ui.group(&t("settings.strip"));
+    let r = ui.row(&t("menu.chart_width"), "");
+    let sel = crate::CHART_WIDTHS.iter().position(|c| c.0 == cfg.chart_width);
+    ui.segmented(r, &crate::CHART_WIDTHS.iter().map(|c| t(c.1)).collect::<Vec<_>>(), sel, crate::CHART_WIDTHS.iter().map(|c| {
+        let v = c.0;
+        cfg_fx(move |cf| cf.chart_width = v)
+    }).collect());
 
-    ui.section(&t("settings.about"));
-    ui.note(&tf("settings.about_text", &[("v", crate::util::VERSION)]));
-    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    if let Some(notices) = dir.as_ref().map(|d| d.join("THIRD-PARTY-NOTICES.txt")).filter(|p| p.is_file()) {
-        ui.button(None, &t("settings.licenses"), Effect::Open(notices.display().to_string()));
-    }
-    if let Some(license) = dir.as_ref().map(|d| d.join("LICENSE.txt")).filter(|p| p.is_file()) {
-        ui.button(None, &t("settings.license"), Effect::Open(license.display().to_string()));
-    }
-    ui.button(None, &t("settings.project_page"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
+    let r = ui.row(&t("menu.bar_width"), "");
+    let sel = crate::widgets::BAR_WIDTHS.iter().position(|b| b.0 == cfg.bar_width);
+    ui.segmented(r, &crate::widgets::BAR_WIDTHS.iter().map(|b| t(b.2)).collect::<Vec<_>>(), sel, crate::widgets::BAR_WIDTHS.iter().map(|b| {
+        let v = b.0.to_string();
+        cfg_fx(move |c| c.bar_width = v.clone())
+    }).collect());
+
+    let r = ui.row(&t("menu.labels"), &t("settings.labels_desc"));
+    let on = cfg.labels;
+    ui.toggle(r, on, cfg_fx(move |c| c.labels = !on));
+
+    // spacing of the taskbar strip: between the widgets and at both ends
+    ui.group(&t("settings.spacing"));
+    gap_row(ui, &t("settings.gap_between"), &t("settings.gap_between_desc"), cfg.widget_gap, crate::config::GAP_MAX, |c| &mut c.widget_gap);
+    gap_row(ui, &t("settings.edge_left"), &t("settings.edge_left_desc"), cfg.edge_left, crate::config::EDGE_MAX, |c| &mut c.edge_left);
+    gap_row(ui, &t("settings.edge_right"), &t("settings.edge_right_desc"), cfg.edge_right, crate::config::EDGE_MAX, |c| &mut c.edge_right);
 }
 
-/// Updates of Gimbo Stats: the installed version, the check and the automatic install.
+/// Updates of Gimbo Stats, its settings file (open, back up, restore, reset), the folder and
+/// log, and the licences.
 fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_updates"));
+    ui.group(&t("settings.updates"));
     app_update(ui);
     let r = ui.row(&t("settings.update_check"), &t("settings.update_check_desc"));
     let on = cfg.update_check;
     ui.toggle(r, on, cfg_fx(move |c| c.update_check = !on));
+    // installing needs the daily check: dimmed while that is off
+    ui.sub = true;
+    ui.disabled = !cfg.update_check;
     let r = ui.row(&t("settings.update_auto"), &t("settings.update_auto_desc"));
     let on = cfg.update_auto;
     ui.toggle(r, on, cfg_fx(move |c| c.update_auto = !on));
+    ui.sub = false;
+    ui.disabled = false;
+
+    ui.group(&t("settings.config_file"));
+    let path = Config::path();
+    let r = ui.row(&t("settings.config_edit"), &t("settings.config_file_desc"));
+    ui.button(Some(r), &t("settings.open"), Effect::OpenText(path.display().to_string()));
+    let r = ui.row(&t("settings.backup"), &t("settings.backup_desc"));
+    ui.button(Some(r), &t("settings.backup_button"), Effect::ConfigExport);
+    let r = ui.row(&t("settings.restore"), &t("settings.restore_desc"));
+    ui.button(Some(r), &t("settings.restore_button"), Effect::ConfigImport);
+    let r = ui.row(&t("settings.reset"), &t("settings.reset_desc"));
+    ui.button(Some(r), &t("settings.reset_button"), Effect::ConfigReset);
+
+    ui.group(&t("settings.folders"));
+    let dir = crate::util::config_dir();
+    let r = ui.row(&t("settings.config_folder"), &dir.display().to_string());
+    ui.button(Some(r), &t("settings.open"), Effect::Open(dir.display().to_string()));
+    let r = ui.row(&t("settings.log"), &t("settings.log_desc"));
+    ui.button(Some(r), &t("settings.open"), Effect::OpenText(crate::util::log_path().display().to_string()));
+
+    ui.group_with(&t("settings.about"), &tf("settings.about_text", &[("v", crate::util::VERSION)]));
+    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    if let Some(license) = dir.as_ref().map(|d| d.join("LICENSE.txt")).filter(|p| p.is_file()) {
+        let r = ui.row(&t("settings.license"), "");
+        ui.button(Some(r), &t("settings.open"), Effect::OpenText(license.display().to_string()));
+    }
+    if let Some(notices) = dir.as_ref().map(|d| d.join("THIRD-PARTY-NOTICES.txt")).filter(|p| p.is_file()) {
+        let r = ui.row(&t("settings.licenses"), "");
+        ui.button(Some(r), &t("settings.open"), Effect::OpenText(notices.display().to_string()));
+    }
+    let r = ui.row(&t("settings.project_page"), crate::update::PROJECT_PAGE);
+    ui.button(Some(r), &t("settings.open"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
 }
 
 /// The installed version and its update (a click, or the daily check when it is on).
@@ -1776,29 +1930,20 @@ fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn
     ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 0, max, value: field });
 }
 
-fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
+fn page_appearance(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_appearance"));
+    ui.group(&t("settings.design"));
+    let r = ui.row(&t("menu.theme"), "");
+    let opts = [("auto", "menu.theme_auto"), ("dark", "menu.theme_dark"), ("light", "menu.theme_light")];
+    let sel = opts.iter().position(|o| o.0 == cfg.theme);
+    ui.segmented(r, &opts.iter().map(|o| t(o.1)).collect::<Vec<_>>(), sel, opts.iter().map(|o| {
+        let v = o.0.to_string();
+        cfg_fx(move |c| c.theme = v.clone())
+    }).collect());
+
     let sw = ui.swatches_w();
     let r = ui.color_row(&t("menu.accent_colour"), "", ColorTarget::Accent, sw);
     ui.swatches(r, &cfg.accent);
-
-    let r = ui.row(&t("menu.chart_width"), "");
-    let sel = crate::CHART_WIDTHS.iter().position(|c| c.0 == cfg.chart_width);
-    ui.segmented(r, &crate::CHART_WIDTHS.iter().map(|c| t(c.1)).collect::<Vec<_>>(), sel, crate::CHART_WIDTHS.iter().map(|c| {
-        let v = c.0;
-        cfg_fx(move |cf| cf.chart_width = v)
-    }).collect());
-
-    let r = ui.row(&t("menu.bar_width"), "");
-    let sel = crate::widgets::BAR_WIDTHS.iter().position(|b| b.0 == cfg.bar_width);
-    ui.segmented(r, &crate::widgets::BAR_WIDTHS.iter().map(|b| t(b.2)).collect::<Vec<_>>(), sel, crate::widgets::BAR_WIDTHS.iter().map(|b| {
-        let v = b.0.to_string();
-        cfg_fx(move |c| c.bar_width = v.clone())
-    }).collect());
-
-    let r = ui.row(&t("menu.labels"), &t("settings.labels_desc"));
-    let on = cfg.labels;
-    ui.toggle(r, on, cfg_fx(move |c| c.labels = !on));
 
     // Windows' own switch wins: say so instead of showing a setting that does nothing
     let desc = if crate::anim::system_enabled() { t("settings.animations_desc") } else { format!("{} {}", t("settings.animations_desc"), t("settings.animations_windows_off")) };
@@ -1806,28 +1951,8 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let on = cfg.animations;
     ui.toggle(r, on, cfg_fx(move |c| c.animations = !on));
 
-    let r = ui.row(&t("menu.popup_opacity"), "");
-    let sel = crate::POPUP_OPACITY.iter().position(|o| o.0 == cfg.popup_opacity);
-    ui.segmented(r, &crate::POPUP_OPACITY.iter().map(|o| t(o.1)).collect::<Vec<_>>(), sel, crate::POPUP_OPACITY.iter().map(|o| {
-        let v = o.0.to_string();
-        cfg_fx(move |c| c.popup_opacity = v.clone())
-    }).collect());
-
-    // spacing of the taskbar strip: between the widgets and at both ends
-    ui.section(&t("settings.spacing"));
-    gap_row(ui, &t("settings.gap_between"), &t("settings.gap_between_desc"), cfg.widget_gap, crate::config::GAP_MAX, |c| &mut c.widget_gap);
-    gap_row(ui, &t("settings.edge_left"), &t("settings.edge_left_desc"), cfg.edge_left, crate::config::EDGE_MAX, |c| &mut c.edge_left);
-    gap_row(ui, &t("settings.edge_right"), &t("settings.edge_right_desc"), cfg.edge_right, crate::config::EDGE_MAX, |c| &mut c.edge_right);
-
-    // text: every area on its own, titles and small print on top of that
-    ui.section(&t("settings.text_size"));
-    size_row(ui, &t("settings.size_taskbar"), &t("settings.font_size_desc"), cfg.font_scale, 2.0, |c| &mut c.font_scale);
-    size_row(ui, &t("settings.size_popup"), &t("settings.size_popup_desc"), cfg.popup_font_scale, 2.0, |c| &mut c.popup_font_scale);
-    size_row(ui, &t("settings.size_traffic"), &t("settings.size_traffic_desc"), cfg.traffic_font_scale, 2.0, |c| &mut c.traffic_font_scale);
-    size_row(ui, &t("settings.size_toast"), &t("settings.size_toast_desc"), cfg.toast_font_scale, 2.0, |c| &mut c.toast_font_scale);
-    size_row(ui, &t("settings.size_titles"), &t("settings.size_titles_desc"), cfg.title_font_scale, 1.5, |c| &mut c.title_font_scale);
-    size_row(ui, &t("settings.size_small"), &t("settings.size_small_desc"), cfg.small_font_scale, 1.5, |c| &mut c.small_font_scale);
-
+    // text: the family, then every area on its own, titles and small print on top of that
+    ui.group(&t("settings.font"));
     // installed families of the list, plus a family set in config.toml
     let mut families: Vec<String> = crate::FONT_FAMILIES.iter().filter(|f| f.is_empty() || crate::canvas::font_installed(f)).map(|f| f.to_string()).collect();
     if !families.contains(&cfg.font_family) {
@@ -1841,9 +1966,15 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let shown = if cfg.font_family.is_empty() { t("settings.font_default") } else { cfg.font_family.clone() };
     let r = ui.row(&t("settings.font_family"), "");
     ui.stepper_w(r, 0, 150.0, ("\u{2039}", "\u{203A}"), &shown, pick(cur + families.len() - 1), pick(cur + 1));
+    size_row(ui, &t("settings.size_taskbar"), &t("settings.font_size_desc"), cfg.font_scale, 2.0, |c| &mut c.font_scale);
+    size_row(ui, &t("settings.size_popup"), &t("settings.size_popup_desc"), cfg.popup_font_scale, 2.0, |c| &mut c.popup_font_scale);
+    size_row(ui, &t("settings.size_traffic"), &t("settings.size_traffic_desc"), cfg.traffic_font_scale, 2.0, |c| &mut c.traffic_font_scale);
+    size_row(ui, &t("settings.size_toast"), &t("settings.size_toast_desc"), cfg.toast_font_scale, 2.0, |c| &mut c.toast_font_scale);
+    size_row(ui, &t("settings.size_titles"), &t("settings.size_titles_desc"), cfg.title_font_scale, 1.5, |c| &mut c.title_font_scale);
+    size_row(ui, &t("settings.size_small"), &t("settings.size_small_desc"), cfg.small_font_scale, 1.5, |c| &mut c.small_font_scale);
 
     // own text colours: automatic follows the light or dark taskbar
-    ui.section(&t("settings.text_colors"));
+    ui.group(&t("settings.text_colors"));
     let auto = vec![t("settings.color_auto")];
     for (title, desc, target, value, start) in [
         (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
@@ -1855,19 +1986,21 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));
         ui.color_choice(r, &auto, own.is_none().then_some(0), own, target, start, vec![cfg_fx(move |c| target.reset(c))]);
     }
+}
 
-    // own short names in the titles; empty = what Windows reports (shown as the placeholder)
-    ui.section(&t("settings.names"));
-    ui.note(&t("settings.names_desc"));
-    let r = ui.row(&t("settings.name_cpu"), "");
-    let cpu = if m.cpu_name.is_empty() { t("popup.cpu") } else { m.cpu_name.clone() };
-    ui.text_field(r, Field::CpuName, &cfg.cpu_name, &cpu);
-    let r = ui.row(&t("settings.name_gpu"), "");
-    let gpu = if m.gpu_name.is_empty() { t("popup.gpu") } else { m.gpu_name.clone() };
-    ui.text_field(r, Field::GpuName, &cfg.gpu_name, &gpu);
-
+/// The windows that open from the strip: their look, the process lists, own names, the CPU
+/// cores and the drives of the disk window.
+fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
+    ui.heading(&t("settings.page_popups"));
+    ui.group(&t("settings.window"));
+    let r = ui.row(&t("menu.popup_opacity"), "");
+    let sel = crate::POPUP_OPACITY.iter().position(|o| o.0 == cfg.popup_opacity);
+    ui.segmented(r, &crate::POPUP_OPACITY.iter().map(|o| t(o.1)).collect::<Vec<_>>(), sel, crate::POPUP_OPACITY.iter().map(|o| {
+        let v = o.0.to_string();
+        cfg_fx(move |c| c.popup_opacity = v.clone())
+    }).collect());
+    top_rows_row(ui, cfg.top_processes);
     // parts of the detail windows hidden with "Customise"
-    ui.section(&t("settings.popup_parts"));
     let n = cfg.hidden_items.len();
     let desc = if n == 0 { t("settings.popup_parts_none") } else { tf("settings.popup_parts_some", &[("n", &n.to_string())]) };
     let r = ui.row(&t("settings.popup_parts_title"), &desc);
@@ -1875,17 +2008,30 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         ui.button(Some(r), &t("settings.show_all"), cfg_fx(|c| c.hidden_items.clear()));
     }
 
-    ui.section(&t("module.cpu"));
-    let r = ui.row(&t("menu.show_pe_splitter"), "");
+    // own short names in the titles; empty = what Windows reports (shown as the placeholder)
+    ui.group_with(&t("settings.names"), &t("settings.names_desc"));
+    let r = ui.row(&t("settings.name_cpu"), "");
+    let cpu = if m.cpu_name.is_empty() { t("popup.cpu") } else { m.cpu_name.clone() };
+    ui.text_field(r, Field::CpuName, &cfg.cpu_name, &cpu);
+    let r = ui.row(&t("settings.name_gpu"), "");
+    let gpu = if m.gpu_name.is_empty() { t("popup.gpu") } else { m.gpu_name.clone() };
+    ui.text_field(r, Field::GpuName, &cfg.gpu_name, &gpu);
+
+    ui.group(&t("module.cpu"));
+    let hybrid = m.cpu_hybrid();
+    let r = ui.row(&t(if hybrid { "menu.show_pe_splitter" } else { "menu.show_splitter" }), "");
     let on = cfg.split_pe_cores;
     ui.toggle(r, on, cfg_fx(move |c| c.split_pe_cores = !on));
-    let r = ui.row(&t("menu.group_pe_cores"), "");
-    let on = cfg.group_pe_cores;
-    ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
+    if hybrid {
+        let r = ui.row(&t("menu.group_pe_cores"), "");
+        let on = cfg.group_pe_cores;
+        ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
+    }
 
     // the disk window: how many drives it lists before folding, and which ones
-    ui.section(&t("module.disk"));
+    ui.group(&t("module.disk"));
     disk_rows_row(ui, cfg.disk_rows);
+    ui.sub = true;
     for d in &m.disks {
         let r = ui.row(&d.model, &crate::drivewin::disk_kind(d));
         let on = !cfg.disks_hidden.contains(&d.key);
@@ -1902,6 +2048,7 @@ fn page_appearance(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             }),
         );
     }
+    ui.end_group();
     ui.note(&t("settings.disks_shown_note"));
 }
 
@@ -1942,27 +2089,38 @@ fn disk_rows_row(ui: &mut Ui, value: u32) {
 fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_widgets"));
     ui.note(&t("settings.widgets_desc"));
-    ui.section(&t("settings.shown"));
+    ui.group(&t("settings.shown"));
     let n = cfg.widgets.len();
+    let vertical = VERTICAL.load(std::sync::atomic::Ordering::Relaxed);
     for (i, name) in cfg.widgets.iter().enumerate() {
         let Some((kind, _, title)) = crate::widgets::CATALOG.iter().find(|(_, n, _)| n == name) else { continue };
         let r = ui.row(&format!("{}  \u{00B7}  {}", kind.title(), t(title)), "");
         let bw = ui.t.s(34.0);
         let (y, h) = r;
-        // remove, down, up from the right
+        // remove, down, up from the right; on a taskbar at the side of the screen a chart can
+        // also take the free height (stretch)
         let mut x = ui.x + ui.w - ui.t.s(16.0) - bw;
-        for (sym, enabled, e) in [
-            ("\u{2715}", true, {
+        let mut buttons = vec![
+            ("\u{2715}", true, false, {
                 let nm = name.clone();
                 cfg_fx(move |c| c.widgets.retain(|w| *w != nm))
             }),
-            ("\u{2193}", i + 1 < n, cfg_fx(move |c| if i + 1 < c.widgets.len() { c.widgets.swap(i, i + 1) })),
-            ("\u{2191}", i > 0, cfg_fx(move |c| if i > 0 && i < c.widgets.len() { c.widgets.swap(i, i - 1) })),
-        ] {
+            ("\u{2193}", i + 1 < n, false, cfg_fx(move |c| if i + 1 < c.widgets.len() { c.widgets.swap(i, i + 1) })),
+            ("\u{2191}", i > 0, false, cfg_fx(move |c| if i > 0 && i < c.widgets.len() { c.widgets.swap(i, i - 1) })),
+        ];
+        if vertical && crate::widgets::is_chart(name) {
+            let nm = name.clone();
+            let on = cfg.stretched.iter().any(|w| *w == nm);
+            buttons.push(("\u{21D5}", true, on, cfg_fx(move |c| crate::toggle(&mut c.stretched, nm.clone()))));
+        }
+        for (sym, enabled, active, e) in buttons {
             let rr = RECT { left: x, top: y + (h - bw) / 2, right: x + bw, bottom: y + (h + bw) / 2 };
             let rad = ui.t.s(5.0) as f32;
             let hov = ui.hovered(&rr) && enabled;
             ui.c.fill_round_rect(rr.left, rr.top, bw, bw, rad, if hov { ui.t.text.alpha(0.14) } else { ui.pal.control });
+            if active {
+                ui.c.stroke_round_rect_r(rr.left, rr.top, bw, bw, rad, ui.pal.accent);
+            }
             let f = ui.f(13.0, FW_NORMAL);
             let (sw, sh) = ui.c.measure_text(sym, f);
             ui.c.draw_text(sym, x + (bw - sw) / 2, rr.top + (bw - sh) / 2, f, if enabled { ui.t.text } else { ui.t.dim.alpha(0.4) });
@@ -1972,7 +2130,9 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             x -= bw + ui.t.s(6.0);
         }
     }
-    ui.section(&t("settings.available"));
+    if crate::widgets::CATALOG.iter().any(|(_, name, _)| !cfg.widgets.iter().any(|w| w == name)) {
+        ui.group(&t("settings.available"));
+    }
     for (kind, name, title) in crate::widgets::CATALOG {
         if cfg.widgets.iter().any(|w| w == name) {
             continue;
@@ -1989,7 +2149,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             ui.button(Some(r), &t("settings.add"), cfg_fx(move |c| crate::widgets::toggle_widget(&mut c.widgets, &nm)));
         }
     }
-    ui.section(&t("menu.colour"));
+    ui.group(&t("settings.colors"));
     for k in crate::widgets::MODULES {
         if *k == Kind::Battery {
             continue;
@@ -2044,11 +2204,21 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         ui.hit_keep(rr, Effect::OpenPicker(target, None));
         x -= ui.t.s(8.0);
     }
+    if vertical {
+        ui.end_group();
+        ui.note(&t("settings.stretch_note"));
+    }
 }
 
 fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_alerts"));
     ui.note(&t("settings.alerts_desc"));
+    ui.group(&t("settings.delivery"));
+    let desc = if crate::install::has_shortcut() { t("settings.windows_notifications_desc") } else { format!("{} {}", t("settings.windows_notifications_desc"), t("settings.windows_notifications_portable")) };
+    let r = ui.row(&t("settings.windows_notifications"), &desc);
+    let on = cfg.windows_notifications;
+    ui.toggle(r, on, cfg_fx(move |c| c.windows_notifications = !on));
+    ui.group(&t("settings.rules"));
     for (i, rule) in cfg.alerts.iter().enumerate() {
         let measured = rule.metric.value(m).is_some();
         let cond = if rule.metric.is_capture() {
@@ -2150,6 +2320,7 @@ fn lhm_update(ui: &mut Ui) {
 fn page_privacy(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_privacy"));
     ui.note(&t("settings.privacy_desc"));
+    ui.group(&t("settings.connections"));
     let r = ui.row(&t("settings.ping"), &t("settings.ping_desc"));
     let hosts = ["", "1.1.1.1", "8.8.8.8"];
     let sel = hosts.iter().position(|h| *h == cfg.ping_host);
@@ -2160,25 +2331,18 @@ fn page_privacy(ui: &mut Ui, cfg: &Config) {
     let r = ui.row(&t("settings.external_ip"), &t("settings.external_ip_desc"));
     let on = cfg.external_ip;
     ui.toggle(r, on, cfg_fx(move |c| c.external_ip = !on));
-    ui.section(&t("settings.files"));
-    let dir = crate::util::config_dir();
-    ui.button(None, &t("settings.open_folder"), Effect::Open(dir.display().to_string()));
-    ui.button(None, &t("menu.open_config"), Effect::Open(Config::path().display().to_string()));
-    ui.button(None, &t("settings.open_log"), Effect::Open(crate::util::log_path().display().to_string()));
 }
 
 fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_sensors"));
     ui.note(&t("settings.sensors_desc"));
+    ui.group(&t("settings.helper"));
     let available = crate::sensorhost::helper_path().is_some();
     let desc = if available { t("settings.lhm_desc") } else { format!("{} {}", t("settings.lhm_desc"), t("settings.helper_missing")) };
     let r = ui.row(&t("settings.lhm"), &desc);
     let on = cfg.lhm_sensors;
     if available || on {
         ui.toggle(r, on, cfg_fx(move |c| c.lhm_sensors = !on));
-    }
-    if on {
-        ui.note(&t("settings.lhm_admin_disabled"));
     }
     let status = if !on {
         t("popup.helper_off")
@@ -2202,10 +2366,15 @@ fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     };
     ui.row(&t("settings.status"), &text);
     lhm_update(ui);
-    ui.section(&t("popup.why_missing"));
-    ui.note(&t("settings.pawnio_long"));
-    ui.button(None, &t("settings.pawnio_site"), Effect::Open("https://pawnio.eu".to_string()));
-    ui.button(None, "LibreHardwareMonitor (MPL-2.0)", Effect::Open("https://github.com/LibreHardwareMonitor/LibreHardwareMonitor".to_string()));
+    ui.end_group();
+    if on {
+        ui.note(&t("settings.lhm_admin_disabled"));
+    }
+    ui.group_with(&t("popup.why_missing"), &t("settings.pawnio_long"));
+    let r = ui.row("PawnIO", &t("settings.pawnio_what"));
+    ui.button(Some(r), &t("settings.open_site"), Effect::Open("https://pawnio.eu".to_string()));
+    let r = ui.row("LibreHardwareMonitor", &t("settings.lhm_what"));
+    ui.button(Some(r), &t("settings.open_site"), Effect::Open("https://github.com/LibreHardwareMonitor/LibreHardwareMonitor".to_string()));
 }
 
 #[cfg(test)]

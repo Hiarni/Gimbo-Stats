@@ -20,11 +20,13 @@ FLAG_GB = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/s
 INSTALL_DE = ("ZIP entpacken und `Install.cmd` doppelklicken (installiert für dein Konto) oder `GimboStats.exe` direkt "
               "starten. Für CPU-Temperatur und alle Sensoren: Einstellungen > Allgemein > **Als Administrator starten**, "
               "am besten mit einer Kopie in `C:\\Program Files\\Gimbo Stats` (siehe README). "
-              "Gimbo Stats hieß bis 2.3.5 Windows Stats: der erste Start übernimmt Einstellungen, Statistik und Autostart.")
+              "Gimbo Stats hieß bis 2.3.5 Windows Stats: der erste Start übernimmt Einstellungen, Statistik und Autostart. "
+              "`WindowsStats-…-x64.zip` ist nur für das Update aus einer installierten Windows Stats 2.x gedacht.")
 INSTALL_EN = ("Unzip and double-click `Install.cmd` (installs for your account), or run `GimboStats.exe` directly. "
               "For the CPU temperature and all sensors: Settings > General > **Run as administrator**, best with a "
               "copy in `C:\\Program Files\\Gimbo Stats` (see the README). "
-              "Gimbo Stats was called Windows Stats up to 2.3.5: its first start takes over the settings, statistics and autostart.")
+              "Gimbo Stats was called Windows Stats up to 2.3.5: its first start takes over the settings, statistics and autostart. "
+              "`WindowsStats-…-x64.zip` is only meant for the update from an installed Windows Stats 2.x.")
 
 
 def section(path, version, badges):

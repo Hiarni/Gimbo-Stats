@@ -63,13 +63,16 @@ pub struct Query {
 /// Automation ids of the fixed taskbar buttons (Windows 11).
 const BUTTON_IDS: &[&str] = &["StartButton", "SearchButton", "TaskViewButton", "WidgetsButton", "CopilotButton", "ChatButton"];
 const TASK_BUTTON_CLASS: &str = "Taskbar.TaskListButtonAutomationPeer";
+/// Automation id of the clock and the notification button: on the taskbar of another display
+/// (Windows 11) they are no window, so this is the only way to see where they start.
+const TRAY_ID: &str = "SystemTrayIcon";
 
 impl Query {
     pub fn new() -> windows::core::Result<Query> {
         unsafe {
             let uia = uia()?;
             let mut cond = uia.CreatePropertyCondition(UIA_ClassNamePropertyId, &VARIANT::from(TASK_BUTTON_CLASS))?;
-            for id in BUTTON_IDS {
+            for id in BUTTON_IDS.iter().chain([TRAY_ID].iter()) {
                 let c = uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(*id))?;
                 cond = uia.CreateOrCondition(&cond, &c)?;
             }
@@ -117,6 +120,8 @@ pub struct Occupied {
     pub left_end: Option<i32>,
     /// the task list and the buttons around it (Start, search, task view): (first, last)
     pub middle: Option<(i32, i32)>,
+    /// left edge of the clock / notification items at the right end, if any
+    pub right_start: Option<i32>,
 }
 
 /// Classify the items: the middle group is everything from Start to the last task button; the
@@ -133,7 +138,8 @@ pub fn occupied(items: &[Item]) -> Occupied {
         });
     }
     let left_end = items.iter().filter(|it| visible(&it.rect) && is_widgets(it)).map(|it| it.rect.right).max();
-    Occupied { left_end, middle: mid }
+    let right_start = items.iter().filter(|it| visible(&it.rect) && it.id == TRAY_ID).map(|it| it.rect.left).min();
+    Occupied { left_end, middle: mid, right_start }
 }
 
 /// Background watcher. It reads the taskbar items when poked (the hidden window forwards the

@@ -41,6 +41,28 @@ pub fn find(floating: bool) -> Option<Taskbar> {
     Some(Taskbar { floating, tray, notify, rebar, rebar_original, placed: std::cell::Cell::new(None) })
 }
 
+/// The taskbars of the other displays (Windows' "show my taskbar on all displays"), in no
+/// particular order.
+pub fn secondary_trays() -> Vec<HWND> {
+    let cls = wide("Shell_SecondaryTrayWnd");
+    let mut out = Vec::new();
+    let mut after: Option<HWND> = None;
+    // FindWindowEx walks the top-level windows from `after` on; a guard against a list that
+    // changes under us
+    while out.len() < 16 {
+        let Ok(h) = (unsafe { FindWindowExW(None, after.unwrap_or_default(), pcwstr(&cls), PCWSTR::null()) }) else { break };
+        out.push(h);
+        after = Some(h);
+    }
+    out
+}
+
+/// Windows shows a taskbar on every display (Settings > Personalization > Taskbar > Taskbar
+/// behaviors); missing value: Windows' default, on.
+pub fn all_displays_enabled() -> bool {
+    crate::util::reg_dword_hkcu(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MMTaskbarEnabled") != Some(0)
+}
+
 /// Rect of `child` expressed in `parent` client coordinates.
 pub fn child_rect(parent: HWND, child: HWND) -> Option<RECT> {
     unsafe {
@@ -53,6 +75,13 @@ pub fn child_rect(parent: HWND, child: HWND) -> Option<RECT> {
 }
 
 impl Taskbar {
+    /// The taskbar of another display. Its clock is no window on Windows 11 (UI Automation
+    /// finds it); Windows 10 has a ClockButton. The task list there is never resized.
+    pub fn secondary(tray: HWND, floating: bool) -> Taskbar {
+        let notify = find_child(tray, "ClockButton");
+        Taskbar { floating, tray, notify, rebar: None, rebar_original: None, placed: std::cell::Cell::new(None) }
+    }
+
     pub fn alive(&self) -> bool {
         unsafe { IsWindow(self.tray).as_bool() }
     }
@@ -272,6 +301,8 @@ pub fn can_host_children(tray: HWND) -> bool {
 /// of it up to the notification area). `occ` is in screen coordinates, `origin_x` the screen x
 /// of the client origin, `margin` the air kept next to Explorer's buttons.
 pub fn free_spans(client: RECT, notify_left: i32, occ: crate::taskbar_uia::Occupied, origin_x: i32, margin: i32) -> [(i32, i32); 2] {
+    // the clock of another display's taskbar is no window: its UI Automation item says where it starts
+    let notify_left = occ.right_start.map_or(notify_left, |x| notify_left.min(x - origin_x - margin));
     let left_start = occ.left_end.map(|x| x - origin_x + margin).unwrap_or(client.left).max(client.left);
     match occ.middle {
         Some((a, b)) => {
@@ -312,14 +343,23 @@ mod tests {
     const CLIENT: RECT = RECT { left: 0, top: 0, right: 1920, bottom: 48 };
 
     #[test]
+    fn the_clock_of_another_taskbar_ends_the_right_span() {
+        // a taskbar of another display at screen x 2560: Start in the middle, the clock at 4422
+        let client = RECT { left: 0, top: 0, right: 1920, bottom: 32 };
+        let occ = Occupied { left_end: None, middle: Some((3505, 3536)), right_start: Some(4422) };
+        let spans = free_spans(client, 1920, occ, 2560, 4);
+        assert_eq!(spans[1], (980, 1858));
+    }
+
+    #[test]
     fn spans_around_a_centred_task_list() {
-        let occ = Occupied { left_end: Some(170), middle: Some((674, 1247)) };
+        let occ = Occupied { left_end: Some(170), middle: Some((674, 1247)), right_start: None };
         let s = free_spans(CLIENT, 1523, occ, 0, 6);
         assert_eq!(s, [(176, 668), (1253, 1523)]);
         // nothing known: the whole width up to the tray, either way
         assert_eq!(free_spans(CLIENT, 1523, Occupied::default(), 0, 6), [(0, 1523), (0, 1523)]);
         // a task list that reaches the tray leaves nothing on the right
-        let full = Occupied { left_end: None, middle: Some((100, 1600)) };
+        let full = Occupied { left_end: None, middle: Some((100, 1600)), right_start: None };
         assert_eq!(free_spans(CLIENT, 1523, full, 0, 6)[1], (1523, 1523));
     }
 

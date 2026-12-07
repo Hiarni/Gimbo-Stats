@@ -12,6 +12,13 @@
 //! * installing (`--install`) also removes the old installation: its folder under
 //!   `%LOCALAPPDATA%\Programs\Windows Stats`, the Start menu shortcut and the Apps entry.
 //!
+//! The in-app update of Windows Stats 2.x looks for `WindowsStats-<v>-x64.zip` in the newest
+//! release (GitHub forwards the old repository name). Every release therefore also carries that
+//! "bridge" package: the Gimbo Stats files plus a copy of `GimboStats.exe` named
+//! `WindowsStats.exe`, which is what the old version swaps in and restarts. Started under the old
+//! name, the program hands over to `GimboStats.exe` next to it (`bridge`), which waits for it to
+//! end and then takes everything over as above, deleting `WindowsStats.exe`.
+//!
 //! Nothing here runs for a separate settings home (`GIMBO_STATS_HOME`, tests): it must never
 //! touch the real installation.
 
@@ -32,6 +39,46 @@ const OLD_RUN_VALUE: &str = "WindowsStats";
 const OLD_TASK: &str = "WindowsStats";
 const OLD_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsStats";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// The program file name since 3.0.0.
+const NEW_EXE: &str = "GimboStats.exe";
+
+/// Started as `WindowsStats.exe` (the bridge package of an update from 2.x): start
+/// `GimboStats.exe` from the same folder with the same arguments and end. True when it was
+/// started (the caller ends at once); false runs on under the old name (no `GimboStats.exe`
+/// next to it, or it could not be started).
+pub fn bridge(args: &[String]) -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    if !is_old_name(&exe) {
+        return false;
+    }
+    let new = exe.with_file_name(NEW_EXE);
+    if !new.exists() {
+        return false;
+    }
+    use std::os::windows::process::CommandExt;
+    let mut cmd = std::process::Command::new(&new);
+    // the new one waits until this process is gone, so it can delete WindowsStats.exe
+    cmd.args(args).arg("--wait-pid").arg(std::process::id().to_string());
+    if let Some(home) = std::env::var_os("GIMBO_STATS_HOME") {
+        cmd.arg("--home").arg(home);
+    }
+    if let Some(dir) = new.parent() {
+        cmd.current_dir(dir);
+    }
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    match cmd.creation_flags(DETACHED_PROCESS).spawn() {
+        Ok(_) => true,
+        Err(e) => {
+            crate::log!("moving over: {NEW_EXE} not started: {e}");
+            false
+        }
+    }
+}
+
+fn is_old_name(exe: &Path) -> bool {
+    exe.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(OLD_EXE))
+}
 
 fn real_home() -> bool {
     std::env::var_os("GIMBO_STATS_HOME").is_none()
@@ -224,6 +271,14 @@ fn remove_old_install(new_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_old_file_name_is_a_bridge() {
+        assert!(is_old_name(Path::new(r"C:\Program Files\Windows Stats\WindowsStats.exe")));
+        assert!(is_old_name(Path::new(r"C:\x\windowsstats.EXE")));
+        assert!(!is_old_name(Path::new(r"C:\x\GimboStats.exe")));
+        assert!(!is_old_name(Path::new(r"C:\WindowsStats.exe\GimboStats.exe")));
+    }
 
     #[test]
     fn settings_move_once_with_their_logs() {

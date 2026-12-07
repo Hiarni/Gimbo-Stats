@@ -14,6 +14,7 @@ on:
       - 'REPORT.md'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/dependabot.yml'
   workflow_dispatch:
 
 permissions:
@@ -64,6 +65,12 @@ jobs:
           $exe = Join-Path $dir 'GimboStats.exe'
           $product = (Get-Item $exe).VersionInfo.ProductVersion
           if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
+          # the bridge package for Windows Stats 2.x: the same files plus WindowsStats.exe
+          $bdir = Join-Path $env:RUNNER_TEMP 'bridge'
+          Expand-Archive "dist\WindowsStats-$env:VERSION-x64.zip" $bdir
+          foreach ($f in 'WindowsStats.exe', 'GimboStats.exe', 'sensors\GimboStats.Sensors.exe') {
+            if (-not (Test-Path (Join-Path $bdir $f))) { throw "missing in the bridge package: $f" }
+          }
           # two real samples, without any window
           $out = & $exe --dump 2 500 | Out-String
           if ($out -notmatch '"cpu":' -or $out -notmatch '"summary"') { throw "no samples: $out" }
@@ -77,12 +84,16 @@ jobs:
         run: |
           tag="v$VERSION"
           zip="dist/GimboStats-$VERSION-x64.zip"
+          # bridge package: what the in-app update of Windows Stats 2.x looks for (src/migrate.rs)
+          bridge="dist/WindowsStats-$VERSION-x64.zip"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)
-            # the upload of a first run failed: hand the zip in now
-            if [ -n "$assets" ] && ! echo "$assets" | grep -qx "$(basename "$zip")"; then gh release upload "$tag" "$zip"; fi
+            # the upload of a first run failed: hand the packages in now
+            for f in "$zip" "$bridge"; do
+              if [ -n "$assets" ] && ! echo "$assets" | grep -qx "$(basename "$f")"; then gh release upload "$tag" "$f"; fi
+            done
             echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
             exit 0
           fi
           python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh release create "$tag" "$zip" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          gh release create "$tag" "$zip" "$bridge" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

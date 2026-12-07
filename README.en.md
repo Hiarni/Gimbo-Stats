@@ -33,7 +33,7 @@
   only one): volumes with free space (including volumes spread over several drives), temperature,
   read/write and SMART with health in percent (life left, with “Caution” or “Bad” minus suspicious
   sectors) and use. Which drives it lists, and how many before
-  the rest can be expanded, is set under Settings > Appearance; drives with a warning always come
+  the rest can be expanded, is set under Settings > Detail windows; drives with a warning always come
   first. **Details** shows the “Drives” window: health, life left, temperature with limits, power-on hours,
   data read and written, volumes and every SMART value as a table (such as reallocated, pending and
   uncorrectable sectors, wear, spare), each explained on hover; values worth a look in orange,
@@ -53,17 +53,23 @@
   minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
 - **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
   over the window) and hide or show every part with a tick, from a whole section to a single row.
-- **Settings window** (right click > Settings…): widgets and their order, colours, theme
-  (system / dark / light), text and chart sizes, update interval (0.5 / 1 / 2 / 5 s), position,
-  start with Windows, notifications, sensors, privacy.
+- **Settings window** (right click > Settings…) on nine pages with groups as in the other Gimbo
+  apps: General (startup, language, measuring), Taskbar (placement, widgets in the strip, spacing),
+  Widgets (choice, order, colours), Detail windows, Appearance (theme, text, text colours), Sensors,
+  Notifications, Privacy, and Updates and info.
+- **Settings file**: under Settings > Updates and info it can be opened, backed up to a file,
+  restored from a backup or reset to the factory settings (the previous one stays as
+  `config.toml.bak`). What you change in `config.toml` by hand, Gimbo Stats takes over as soon as you
+  save; a file with a typo leaves the settings as they are, and a notification names the spot.
 - **Notifications**, e.g. "warn when CPU usage stays above 90% for 60 seconds". Values the device
   cannot measure never raise a notification. A CPU or memory warning names the program using the
   most; a click opens the matching panel, where it can be ended. Optional rules warn when one program
   has been using the microphone or the camera for longer than you set, when one program's memory
   keeps growing for hours, when a local drive is almost full, and when the battery reaches a level
   while charging (such as 80 %, to spare it). Notifications wait while a
-  full-screen game or presentation runs or Focus is on.
-- **Updates**: Settings > Updates shows the version; a click looks for a new one on GitHub, a second
+  full-screen game or presentation runs or Focus is on. Instead of the own card they can come through
+  Windows and then stay in the notification centre (Settings > Notifications; with the installed copy).
+- **Updates**: Settings > Updates and info shows the version; a click looks for a new one on GitHub, a second
   one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
   restarts. By default Gimbo Stats looks once a day by itself and installs an update when no
   window is open (both can be switched off).
@@ -108,33 +114,37 @@ traffic figures, the SMART values and the battery values are made-up sample data
 <details>
 <summary>More settings pages</summary>
 
-**Appearance** (with the colour picker open)
+**Taskbar**
 
-![Appearance settings with spacing, text sizes, text colours and own names](docs/images/en/settings-1.png)
+![Taskbar settings with placement, widgets in the strip and spacing](docs/images/en/settings-1.png)
 
 **Widgets**
 
-![Widget settings](docs/images/en/settings-2.png)
+![Widgets on the taskbar, available widgets and module colours](docs/images/en/settings-2.png)
 
-**Module colours**
+**Detail windows**
 
-![Module colours with an own colour](docs/images/en/settings-colors.png)
+![Detail windows with transparency, process list, own names, CPU and drives](docs/images/en/settings-3.png)
+
+**Appearance (with the colour picker open)**
+
+![Appearance with theme, accent colour, text and text colours](docs/images/en/settings-4.png)
 
 **Sensors**
 
-![Sensor settings with the LibreHardwareMonitor update](docs/images/en/settings-3.png)
+![Sensor settings with the LibreHardwareMonitor update](docs/images/en/settings-5.png)
 
 **Notifications**
 
-![Notification settings](docs/images/en/settings-4.png)
+![Notifications with Windows notifications and rules](docs/images/en/settings-6.png)
 
 **Privacy**
 
-![Privacy settings](docs/images/en/settings-5.png)
+![Privacy settings](docs/images/en/settings-7.png)
 
-**Updates**
+**Updates and info**
 
-![Updates with the version, the daily check and the automatic install](docs/images/en/settings-6.png)
+![Updates and info with the update, the settings file (back up, restore, reset), folder and licences](docs/images/en/settings-8.png)
 
 </details>
 
@@ -163,7 +173,8 @@ and statistics move from `%APPDATA%\WindowsStats` to `%APPDATA%\GimboStats`, and
 task of the "Run as administrator" option) then points to Gimbo Stats. If the ZIP was unzipped over an old folder,
 Gimbo Stats removes `WindowsStats.exe` and the old sensor helper there; `Install.cmd` also replaces an old
 installation and its Start menu entry. A folder you created yourself, such as `C:\Program Files\Windows Stats`,
-keeps its name.
+keeps its name. Since 3.0.2 the update from an installed Windows Stats 2.x (Settings > Updates) also reaches
+Gimbo Stats: it puts Gimbo Stats into the same folder, and its first start then moves everything over as described.
 
 **With administrator rights (all sensors):** CPU temperature, power, fans and motherboard voltages
 need the [PawnIO](https://pawnio.eu) driver and Gimbo Stats running with administrator rights. For
@@ -195,7 +206,8 @@ Copy-Item -Recurse -Force .\* $dir
 ## Usage
 
 - **Left click:** the widget's detail panel. **Right click:** a short menu with *Settings…*,
-  *Traffic statistics…*, the widgets per module, open/reload the configuration and Exit.
+  *Widgets…*, *Traffic statistics…*, *Drives…* and *Exit*; when an update is ready, it can be
+  installed from there too. Everything you can set is in the settings window.
 - **Drag and drop:** reorder the widgets on the strip.
 - **Double click:** Task Manager.
 - On Windows 11 the strip never covers the task list buttons: if the chosen side has no room it
@@ -234,7 +246,7 @@ previous files are put back. Writing to the program folder needs the rights the 
 ## Privacy and security
 
 - **No** telemetry. No network ports, no internet connection needed. Once a day Gimbo Stats asks
-  GitHub for the newest version (can be switched off in Settings > Updates); it sends
+  GitHub for the newest version (can be switched off in Settings > Updates and info); it sends
   nothing beyond what every web request contains. **Check for updates** in Settings > Sensors asks
   nuget.org for a newer LibreHardwareMonitor.
 - **The external IP is on by default** (it can be switched off in Settings > Privacy; once off, only a
@@ -259,7 +271,8 @@ previous files are put back. Writing to the program folder needs the rights the 
 - Measuring runs on its own thread, so the window embedded in the taskbar never waits for it and
   cannot make Explorer hang. When Explorer restarts, the strip reattaches by itself.
 - Settings live in `%APPDATA%\GimboStats\config.toml`, the log in `GimboStats.log`. A setting
-  with an invalid value is dropped on its own; the rest of the file is kept.
+  with an invalid value is dropped on its own; the rest of the file is kept. Changes made by hand
+  are taken over as soon as the file is saved.
 
 ## Performance
 
@@ -329,8 +342,9 @@ release. Download only from this repository's Releases page.
 Stats running with administrator rights (see [Install](#install)). Hardware support varies;
 unavailable values stay unavailable.
 
-**Can I show the strip on every monitor?** Not yet: the strip appears on the primary monitor's
-taskbar.
+**Can I show the strip on every monitor?** Yes, since 3.0.2: Settings > Taskbar > "Show on all
+taskbars". This needs "Show my taskbar on all displays" turned on in Windows. Each strip opens its windows on its
+own display; dragging and arranging widgets works on the main taskbar.
 
 **Why does the strip float or hide some widgets?** When Windows refuses taskbar embedding, it floats
 in the same area. On Windows 11 it may move sides or hide trailing widgets to avoid covering task
@@ -369,5 +383,5 @@ Gimbo Stats stands on the work of others. Thank you:
 ## Licence
 
 MIT. Details and the third-party components used: [LICENSE](LICENSE),
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`. In the app: Settings > General >
-About.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), `licenses\`. In the app: Settings > Updates and info >
+About Gimbo Stats.

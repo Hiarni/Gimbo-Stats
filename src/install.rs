@@ -28,6 +28,13 @@ pub fn install_dir() -> PathBuf {
     base.join("Programs").join("Gimbo Stats")
 }
 
+/// This copy is the installed one and its Start menu shortcut is there: Windows shows the
+/// banners of its notifications (the shortcut carries their app id).
+pub fn has_shortcut() -> bool {
+    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    here.as_deref() == Some(install_dir().as_path()) && shortcut_path().exists()
+}
+
 fn shortcut_path() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     base.join(r"Microsoft\Windows\Start Menu\Programs").join("Gimbo Stats.lnk")
@@ -86,10 +93,39 @@ fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
         link.SetWorkingDirectory(pcwstr(&dir))?;
         link.SetDescription(pcwstr(&desc))?;
         link.SetIconLocation(pcwstr(&t), 0)?;
+        // the app id of the Windows notifications: Windows shows their banners only for an app id
+        // that a Start menu shortcut carries (without one they go silently to the notification centre)
+        set_app_id(&link)?;
         let file: IPersistFile = link.cast()?;
         let l = wide(&lnk.display().to_string());
         file.Save(pcwstr(&l), true)?;
         Ok(())
+    }
+}
+
+/// System.AppUserModel.ID of the shortcut (a string property, VT_LPWSTR).
+unsafe fn set_app_id(link: &IShellLinkW) -> windows::core::Result<()> {
+    use windows::Win32::System::Com::StructuredStorage::{PropVariantChangeType, PROPVAR_CHANGE_FLAGS};
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PROPERTYKEY};
+    let store: IPropertyStore = link.cast()?;
+    let key = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3), pid: 5 };
+    let src = windows::core::PROPVARIANT::from(crate::winnotify::AUMID);
+    let mut value = windows::core::PROPVARIANT::default();
+    PropVariantChangeType(&mut value, &src, PROPVAR_CHANGE_FLAGS(0), VT_LPWSTR)?;
+    store.SetValue(&key, &value)?;
+    store.Commit()
+}
+
+/// The Start menu shortcut of the installed copy carries the notifications' app id (shortcuts of
+/// 3.0.0 and 3.0.1 do not): made again once after an update, only when it is still there.
+fn refresh_shortcut() {
+    let lnk = shortcut_path();
+    if !lnk.exists() {
+        return;
+    }
+    if let Err(e) = create_shortcut(&install_dir().join("GimboStats.exe"), &lnk) {
+        crate::log!("Start menu shortcut not renewed: {e}");
     }
 }
 
@@ -235,6 +271,7 @@ pub fn refresh_entry() {
     if String::from_utf16_lossy(&buf[..len]) != crate::util::VERSION {
         set_sz("DisplayVersion", crate::util::VERSION);
         set_sz("Publisher", PUBLISHER);
+        refresh_shortcut();
         crate::log!("Apps entry: version {}", crate::util::VERSION);
     }
 }
@@ -272,6 +309,8 @@ pub fn uninstall(quiet: bool) {
     unsafe {
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
     }
+    // the app id of the Windows notifications
+    crate::winnotify::unregister();
     if !quiet && message(&t("install.remove_settings"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         let _ = std::fs::remove_dir_all(crate::util::config_dir());
     }

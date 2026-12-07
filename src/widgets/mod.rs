@@ -297,43 +297,6 @@ pub fn normalize(list: &mut Vec<String>) {
     });
 }
 
-/// Move every local widget of `kind` one block to the left (-1) or right (+1).
-pub fn move_module(list: &mut Vec<String>, kind: Kind, dir: i32) {
-    move_block(list, &(String::new(), kind), dir)
-}
-
-fn move_block(list: &mut Vec<String>, which: &(String, Kind), dir: i32) {
-    move_by(list, which, dir, block_key)
-}
-
-fn move_by(list: &mut Vec<String>, which: &(String, Kind), dir: i32, key: impl Fn(&str) -> Option<(String, Kind)>) {
-    // blocks of consecutive entries, in list order
-    let mut blocks: Vec<((String, Kind), Vec<String>)> = Vec::new();
-    for n in list.iter() {
-        let Some(k) = key(n) else { continue };
-        match blocks.last_mut() {
-            Some((bk, names)) if *bk == k => names.push(n.clone()),
-            _ => blocks.push((k, vec![n.clone()])),
-        }
-    }
-    // merge scattered blocks of the same key into the first one so the move is predictable
-    let mut merged: Vec<((String, Kind), Vec<String>)> = Vec::new();
-    for (k, names) in blocks {
-        if let Some((_, existing)) = merged.iter_mut().find(|(bk, _)| *bk == k) {
-            existing.extend(names);
-        } else {
-            merged.push((k, names));
-        }
-    }
-    let Some(pos) = merged.iter().position(|(k, _)| k == which) else { return };
-    let target = pos as i32 + dir;
-    if target < 0 || target >= merged.len() as i32 {
-        return;
-    }
-    merged.swap(pos, target as usize);
-    *list = merged.into_iter().flat_map(|(_, names)| names).collect();
-}
-
 pub trait Widget {
     fn kind(&self) -> Kind;
     fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32;

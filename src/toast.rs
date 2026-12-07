@@ -1,6 +1,6 @@
 //! Threshold notifications as a small card in the corner above the taskbar, drawn like the
-//! popups. Self-drawn rather than a Windows toast: unpackaged apps need a registered app id and
-//! a Start menu shortcut for those, and this works the same on every machine.
+//! popups. The default, and what a copy that is not installed always shows; Windows' own
+//! notifications are an option (Settings > Notifications, `winnotify.rs`).
 
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::util::{pcwstr, wide};

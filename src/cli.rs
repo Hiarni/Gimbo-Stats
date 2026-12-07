@@ -28,7 +28,11 @@ pub fn run(args: &[String]) -> bool {
         "--taskbar-items" => {
             // diagnostics: what UI Automation reports below the taskbar (class, name, id, rect)
             attach_console();
-            let tray = unsafe { FindWindowW(windows::core::w!("Shell_TrayWnd"), windows::core::PCWSTR::null()) }.unwrap_or_default();
+            // `--taskbar-items 2`: the taskbar of another display (2, 3, ... in no fixed order)
+            let tray = match args.get(1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 2) {
+                Some(n) => crate::taskbar::secondary_trays().get(n - 2).copied().unwrap_or_default(),
+                None => unsafe { FindWindowW(windows::core::w!("Shell_TrayWnd"), windows::core::PCWSTR::null()) }.unwrap_or_default(),
+            };
             let t = tray.0 as isize;
             match crate::taskbar_uia::with_com(move || crate::taskbar_uia::all_items(windows::Win32::Foundation::HWND(t as *mut _)).map_err(|e| e.to_string())) {
                 Some(Ok(items)) => {

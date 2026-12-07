@@ -1,6 +1,6 @@
 [package]
 name = "gimbo-stats"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 rust-version = "1.85"
 description = "Gimbo Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"
@@ -67,6 +67,12 @@ features = [
     "Win32_System_DataExchange",
     "Win32_Security",
     "Win32_Security_Authorization",
+    # notifications through Windows (src/winnotify.rs); the app id on the Start menu shortcut
+    "UI_Notifications",
+    "Data_Xml_Dom",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
 ]
 
 

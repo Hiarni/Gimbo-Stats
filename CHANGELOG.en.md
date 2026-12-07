@@ -12,6 +12,15 @@
 
 </div>
 
+## 3.0.2
+
+- **Settings reorganised**: nine pages with groups as in the other Gimbo apps, with the new pages Taskbar, Detail windows, and Updates and info; options that depend on another sit indented below it and are dimmed while it is off
+- **Settings file** under Updates and info: open it, back it up to a file, restore it from a backup or reset to the factory settings (the previous one stays as `config.toml.bak`); changes made by hand are taken over as soon as the file is saved, a file with a typo leaves the settings as they are and a notification names the spot
+- **Right-click menu tidied up**: only Settings, Widgets, Traffic statistics, Drives and Exit, plus "Install update" when one is ready; what could be set in the menu before is in the settings (stretching a chart on a vertical taskbar is now on the Widgets page)
+- The strip can appear on **all taskbars**: Settings > Taskbar > "Show on all taskbars" (this needs "Show my taskbar on all displays" turned on in Windows); each strip opens its panels on its own display, dragging and arranging works on the main taskbar
+- Notifications can go **through Windows**: Settings > Notifications > "Windows notifications"; they stay in the notification centre and follow the Windows settings for sound and Do not disturb, and a click opens the matching window like the own card does (installed copy only, otherwise the own card stays)
+- The update from the app now also reaches **Windows Stats 2.x**: it fetches Gimbo Stats and moves settings, statistics and autostart over, with no manual download
+
 ## 3.0.1
 
 - Gimbo Stats can be installed with **winget**: `winget install Hiarni.GimboStats` installs for your account like `Install.cmd`, just without questions; updates come through `winget upgrade` or from the app as before (the package is being submitted to Microsoft and is available once it is approved)

@@ -119,6 +119,12 @@ pub struct Config {
     pub mode: String,
     /// Threshold notifications ("[[alerts]]"); the presets are all off.
     pub alerts: Vec<crate::alerts::Rule>,
+    /// Notifications through Windows (notification centre, Focus, sound) instead of the own
+    /// card; off by default.
+    pub windows_notifications: bool,
+    /// A strip on the taskbar of every monitor too (when Windows shows the taskbar on all
+    /// displays); off by default.
+    pub all_taskbars: bool,
     /// Advanced sensors through the LibreHardwareMonitor helper process (on by default).
     pub lhm_sensors: bool,
     /// Motion: values glide between samples, panels slide in. Also off while Windows'
@@ -235,6 +241,8 @@ impl Default for Config {
             traffic_cap_gb: 0,
             traffic_cap_day: 1,
             alerts: crate::alerts::default_rules(),
+            windows_notifications: false,
+            all_taskbars: false,
             lhm_sensors: true,
             animations: true,
             run_as_admin: true,
@@ -282,6 +290,36 @@ pub fn clean_name(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(NAME_MAX).collect::<String>().trim_end().to_string()
 }
 
+/// Time and size of config.toml as this program last read or wrote it: a different one means
+/// the file was changed from outside (by hand, a sync tool) and is taken over.
+static STAMP: std::sync::Mutex<Option<(std::time::SystemTime, u64)>> = std::sync::Mutex::new(None);
+
+fn file_stamp() -> Option<(std::time::SystemTime, u64)> {
+    let m = std::fs::metadata(Config::path()).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+fn remember_stamp() {
+    if let Ok(mut s) = STAMP.lock() {
+        *s = file_stamp();
+    }
+}
+
+/// config.toml changed since this program last read or wrote it (once per change).
+pub fn changed_on_disk() -> bool {
+    let now = file_stamp();
+    let Ok(mut s) = STAMP.lock() else { return false };
+    // nothing known yet (or the file is gone): nothing to take over
+    if now.is_none() || s.is_none() || now == *s {
+        if s.is_none() {
+            *s = now;
+        }
+        return false;
+    }
+    *s = now;
+    true
+}
+
 impl Config {
     pub fn path() -> PathBuf {
         crate::util::config_dir().join("config.toml")
@@ -293,6 +331,13 @@ impl Config {
     /// not UTF-8) is left alone: the defaults are used without overwriting it.
     pub fn load() -> Config {
         let path = Self::path();
+        let loaded = Self::load_file(&path);
+        remember_stamp();
+        loaded
+    }
+
+    fn load_file(path: &std::path::Path) -> Config {
+        let path = path.to_path_buf();
         match std::fs::read_to_string(&path) {
             Ok(s) => match Self::parse(&s) {
                 Ok(c) => c,
@@ -474,6 +519,7 @@ impl Config {
                         f.sync_all()
                     })
                     .and_then(|_| std::fs::rename(&tmp, &path));
+                remember_stamp();
                 if let Err(e) = result {
                     crate::log!("config save failed: {e}");
                     let _ = std::fs::remove_file(&tmp);

@@ -12,6 +12,15 @@
 
 </div>
 
+## 3.0.2
+
+- **Einstellungen neu geordnet**: neun Seiten mit Gruppen wie in den anderen Gimbo-Apps, neu sind die Seiten Taskleiste, Detailfenster sowie Updates und Info; abhängige Optionen stehen eingerückt darunter und sind ausgegraut, solange die übergeordnete aus ist
+- **Einstellungsdatei** unter Updates und Info: öffnen, in eine Datei sichern, aus einer Sicherung wiederherstellen oder auf Werkseinstellungen zurücksetzen (die bisherige bleibt als `config.toml.bak`); Änderungen von Hand übernimmt Gimbo Stats beim Speichern, eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, und eine Benachrichtigung nennt die Stelle
+- **Rechtsklickmenü aufgeräumt**: nur noch Einstellungen, Widgets, Datenstatistik, Laufwerke und Beenden, dazu „Update installieren“, wenn eines bereitliegt; was vorher im Menü einstellbar war, steht in den Einstellungen (Diagramm strecken bei senkrechter Taskleiste jetzt auf der Seite Widgets)
+- Die Leiste erscheint auf Wunsch auf **allen Taskleisten**: Einstellungen > Taskleiste > „Auf allen Taskleisten anzeigen“ (dafür muss in Windows „Taskleiste auf allen Bildschirmen anzeigen“ an sein); jede Leiste öffnet ihre Popups auf ihrem Bildschirm, Ziehen und Anordnen geht auf der Haupttaskleiste
+- Benachrichtigungen auf Wunsch **über Windows**: Einstellungen > Benachrichtigungen > „Windows-Benachrichtigungen“; sie bleiben im Benachrichtigungscenter und folgen den Windows-Einstellungen für Ton und „Nicht stören“, ein Klick öffnet wie bei der eigenen Karte das passende Fenster (nur mit der installierten Kopie, sonst bleibt es bei der eigenen Karte)
+- Das Update aus der App kommt jetzt auch bei **Windows Stats 2.x** an: es holt Gimbo Stats und zieht dabei Einstellungen, Statistik und Autostart um, ohne Download von Hand
+
 ## 3.0.1
 
 - Gimbo Stats lässt sich mit **winget** installieren: `winget install Hiarni.GimboStats` installiert für dein Konto wie `Install.cmd`, nur ohne Rückfragen; Updates kommen über `winget upgrade` oder wie bisher aus der App (das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist)
