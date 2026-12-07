@@ -4,7 +4,7 @@ The current state first; below it, unchanged, the development report of the upst
 (windows-stats 0.1.0) that Gimbo Stats grew out of. Its limitations and privacy statements describe
 0.1.0, not today's version.
 
-## Current state (3.0.2)
+## Current state (3.0.3)
 
 Development machine: Windows 11 (Insider), AMD Ryzen 7 5700X (16 logical cores), NVIDIA GeForce RTX 4070
 SUPER, 64 GB RAM, two SATA SSDs and one NVMe SSD, three monitors (2560×1440 main), no battery.

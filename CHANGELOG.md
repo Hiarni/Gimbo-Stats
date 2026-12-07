@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.3
+
+- Arbeitsspeicher im Sensoren-Fenster: Riegel, deren Steckplätze Windows auf jedem Kanal gleich nennt (zweimal „DIMM 0“), heißen jetzt nach ihrem Kanal, etwa „Kanal A · 32 GB“ und „Kanal B · 32 GB“
+
 ## 3.0.2
 
 - **Einstellungen neu geordnet**: neun Seiten mit Gruppen wie in den anderen Gimbo-Apps, neu sind die Seiten Taskleiste, Detailfenster sowie Updates und Info; abhängige Optionen stehen eingerückt darunter und sind ausgegraut, solange die übergeordnete aus ist

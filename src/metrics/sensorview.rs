@@ -361,9 +361,11 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
         let (head, desc, maker) = match md {
             Some(md) => {
                 let mut slot = if md.slot.trim().is_empty() { md.bank.trim().to_string() } else { md.slot.trim().to_string() };
-                // "DIMM 0 · Kanal A": boards name the slot of every channel alike
                 if let Some(ch) = super::smbios::channel(&md.bank).filter(|_| !md.slot.trim().is_empty()) {
-                    slot = format!("{slot} \u{00B7} {ch}");
+                    // boards that count the slots per channel name them alike ("DIMM 0" on channel A
+                    // and on channel B): then the channel alone tells them apart
+                    let shared = modules.iter().filter(|o| o.slot.trim() == md.slot.trim()).count() > 1;
+                    slot = if shared { ch } else { format!("{slot} \u{00B7} {ch}") };
                 }
                 let head = if md.size > 0 { format!("{slot} \u{00B7} {}", super::smbios::module_size(md.size)) } else { slot };
                 let mut desc = Vec::new();
@@ -652,6 +654,23 @@ mod tests {
         // the second module: no SPD chip of its own in the readings, the controller still runs it
         assert_eq!(texts[5].0, "DIMM 1 \u{00B7} 32 GB");
         assert!(texts.iter().skip(5).any(|(_, v)| v == "CL16 \u{00B7} 18-18-38"));
+    }
+
+    #[test]
+    fn slots_named_alike_on_every_channel_show_the_channel() {
+        use crate::metrics::smbios::MemModule;
+        let module = |slot: &str, bank: &str| MemModule { slot: slot.into(), bank: bank.into(), mem_type: "DDR4", speed: 3200, configured_speed: 3200, manufacturer: String::new(), part: String::new(), size: 32 << 30 };
+        let heads = |mods: Vec<MemModule>| -> Vec<String> {
+            let mut m = data(Vec::new());
+            m.mem_modules = mods;
+            memory_rows(&m).into_iter().filter(|r| r.key.ends_with("|head")).map(|r| r.label).collect()
+        };
+        let a = crate::i18n::tf("popup.channel", &[("c", "A")]);
+        let b = crate::i18n::tf("popup.channel", &[("c", "B")]);
+        // "DIMM 0" on channel A and on channel B: the channel alone
+        assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 0", "P0 CHANNEL B")]), vec![format!("{a} \u{00B7} 32 GB"), format!("{b} \u{00B7} 32 GB")]);
+        // slots with names of their own keep them
+        assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), vec![format!("DIMM 0 \u{00B7} {a} \u{00B7} 32 GB"), format!("DIMM 1 \u{00B7} {a} \u{00B7} 32 GB")]);
     }
 
     #[test]

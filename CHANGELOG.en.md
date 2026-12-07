@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.3
+
+- Memory in the sensors window: modules whose slots Windows names alike on every channel (“DIMM 0” twice) are now named after their channel, such as “Channel A · 32 GB” and “Channel B · 32 GB”
+
 ## 3.0.2
 
 - **Settings reorganised**: nine pages with groups as in the other Gimbo apps, with the new pages Taskbar, Detail windows, and Updates and info; options that depend on another sit indented below it and are dimmed while it is off
