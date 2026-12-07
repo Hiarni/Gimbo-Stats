@@ -805,9 +805,11 @@ impl Widget for BatteryWidget {
         } else {
             t.text
         };
-        let inner = bw - 4;
+        // inset as the outline, at every DPI
+        let pad = t.s(2.0);
+        let inner = bw - 2 * pad;
         let fw = ((inner as f32) * b.level).round().max(1.0) as i32;
-        c.fill_rect(bx + 2, by + 2, fw, bh - 4, fill_col);
+        c.fill_rect(bx + pad, by + pad, fw, bh - 2 * pad, fill_col);
     }
 }
 

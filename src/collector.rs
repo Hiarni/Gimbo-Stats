@@ -256,11 +256,12 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         Some(h) => {
                             let (r, info) = h.readings();
                             let smart = h.smart();
-                            if !smart.is_empty() {
-                                metrics.data.smart = smart;
-                            } else if std::env::var_os("WINDOWS_STATS_DEBUG_SMART").is_some() {
+                            if smart.is_empty() && std::env::var_os("WINDOWS_STATS_DEBUG_SMART").is_some() {
                                 let d = &metrics.data;
                                 metrics.data.smart = d.disks.iter().map(|x| crate::sensorhost::sample_smart(x.index, x.bus == "NVMe")).collect();
+                            } else {
+                                // empty once it is old: no stale temperature or caution
+                                metrics.data.smart = smart;
                             }
                             let first = metrics.data.ext_sensors.is_empty() && !r.is_empty();
                             metrics.data.apply_helper(r, info);
@@ -276,7 +277,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                                 );
                             }
                         }
-                        None => metrics.data.apply_helper(Vec::new(), Default::default()),
+                        None => {
+                            metrics.data.apply_helper(Vec::new(), Default::default());
+                            metrics.data.smart.clear();
+                        }
                     }
                     metrics.data.helper_enabled = settings.lhm;
                     metrics.data.helper_restarting = helper.restarting();

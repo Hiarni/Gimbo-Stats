@@ -1997,7 +1997,7 @@ unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                     app.open_panel(kind);
                     None
                 } else if std::mem::take(&mut app.toast_settings) {
-                    app.settings.page = settings::PAGE_UPDATES;
+                    app.settings.open_page(settings::PAGE_UPDATES);
                     app.open_settings();
                     None
                 } else {

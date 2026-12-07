@@ -417,6 +417,17 @@ impl Settings {
 
     /// Bring the window up (centred on the primary work area the first time). A window that
     /// opens is laid out first, so it appears at the height of its page at once.
+    /// Switch to page `p` (from the nav, or from outside such as the update toast while the
+    /// window is open): an edit on the old page ends, and the new one starts at the top.
+    pub fn open_page(&mut self, p: usize) {
+        self.end_edit();
+        self.close_picker();
+        self.slide = None;
+        self.page = p.min(PAGES.len() - 1);
+        self.scroll = 0;
+        self.invalidate();
+    }
+
     pub fn show(&mut self, light: bool, saved: &[i32], base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool) {
         let s = self.dpi() as f32 / 96.0;
         unsafe {
@@ -815,10 +826,7 @@ impl Settings {
                 None
             }
             Effect::Page(p) => {
-                self.end_edit();
-                self.page = p;
-                self.scroll = 0;
-                self.invalidate();
+                self.open_page(p);
                 None
             }
             Effect::OpenPicker(target, start) => {

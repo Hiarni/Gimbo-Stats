@@ -172,24 +172,50 @@ pub fn install() {
     });
 }
 
-/// Move every file of `from` to the same place under `to`; a file in use (the running program)
-/// is renamed to `<name>.old` first.
+/// Move every file of `from` to the same place under `to`; the file it replaces (the running
+/// program too, which Windows allows) is renamed to `<name>.old` first (`cleanup` removes them
+/// at the next start). If one fails, every file moved so far goes back: half an update, or a
+/// program file renamed away with nothing in its place, would leave an app that cannot start.
 fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut done = Vec::new();
+    let result = swap_into(from, to, &mut done);
+    if result.is_err() {
+        for (dst, old) in done.into_iter().rev() {
+            let _ = std::fs::remove_file(&dst);
+            if let Some(old) = old {
+                let _ = std::fs::rename(&old, &dst);
+            }
+        }
+    }
+    result
+}
+
+/// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
+fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let src = entry.path();
         let dst = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             std::fs::create_dir_all(&dst)?;
-            swap(&src, &dst)?;
+            swap_into(&src, &dst, done)?;
             continue;
         }
-        if dst.exists() && std::fs::remove_file(&dst).is_err() {
+        let old = if dst.exists() {
             let old = old_name(&dst);
             let _ = std::fs::remove_file(&old);
             std::fs::rename(&dst, &old)?;
+            Some(old)
+        } else {
+            None
+        };
+        if let Err(e) = std::fs::rename(&src, &dst) {
+            if let Some(old) = &old {
+                let _ = std::fs::rename(old, &dst);
+            }
+            return Err(e);
         }
-        std::fs::rename(&src, &dst)?;
+        done.push((dst, old));
     }
     Ok(())
 }
@@ -260,6 +286,23 @@ mod tests {
         assert_eq!(std::fs::read_to_string(to.join("a.txt")).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(to.join("sensors").join("b.dll")).unwrap(), "new");
         assert_eq!(old_name(&to.join("a.txt")), to.join("a.txt.old"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_failed_swap_puts_the_old_files_back() {
+        let base = std::env::temp_dir().join(format!("ws-update-rollback-{}", std::process::id()));
+        let (from, to) = (base.join("new"), base.join("app"));
+        std::fs::create_dir_all(from.join("sub")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.txt"), "new").unwrap();
+        std::fs::write(from.join("sub").join("b.dll"), "new").unwrap();
+        std::fs::write(to.join("a.txt"), "old").unwrap();
+        // a file where the new version has a folder: the swap fails after a.txt
+        std::fs::write(to.join("sub"), "file").unwrap();
+        assert!(swap(&from, &to).is_err());
+        assert_eq!(std::fs::read_to_string(to.join("a.txt")).unwrap(), "old");
+        assert!(!to.join("a.txt.old").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -59,7 +59,8 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
     let num = |i: usize| f.get(i).and_then(|s| s.parse::<u64>().ok());
     let int = |i: usize| f.get(i).and_then(|s| s.parse::<i32>().ok());
     match f.first().copied() {
-        Some("D") if f.len() >= 13 => {
+        // the firmware (last field) may be empty: up to 12 fields are enough
+        Some("D") if f.len() >= 12 => {
             let Some(index) = num(1) else { return };
             out.push(SmartDrive {
                 index: index as u32,
@@ -80,7 +81,7 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
                 temp_warn: int(9).filter(|v| *v > 0),
                 temp_crit: int(10).filter(|v| *v > 0),
                 nvme: f[11] == "1",
-                firmware: f[12].to_string(),
+                firmware: f.get(12).map(|s| s.to_string()).unwrap_or_default(),
                 attrs: Vec::new(),
             });
         }
@@ -173,6 +174,9 @@ pub(super) struct Shared {
     pub(super) info: HelperInfo,
     /// the last SMART data sent (only while the disk window asks for it)
     pub(super) smart: Vec<SmartDrive>,
+    /// when `smart` arrived (old SMART data must not pass for current: its temperature is a
+    /// fallback for the drive temperature and its alert)
+    pub(super) smart_at: Option<std::time::Instant>,
     /// when the last complete batch arrived (a helper that stops sending is restarted)
     pub(super) last_batch: Option<std::time::Instant>,
     /// the stream ended (EOF or a read error): the helper is gone or no longer heard
@@ -214,6 +218,12 @@ pub fn parse_line(line: &str, batch: &mut Vec<Reading>, info: &mut HelperInfo) -
     }
 }
 
+/// A line of the helper without its line end. Only that: a trailing tab is an empty last field
+/// (a D line without firmware, as Windows' SMART data and "no answer" send it).
+pub(super) fn line_text(line: &str) -> &str {
+    line.trim_end_matches(['\r', '\n'])
+}
+
 pub(super) fn read_stream(
     reader: impl std::io::Read,
     shared: Arc<Mutex<Shared>>,
@@ -240,7 +250,7 @@ pub(super) fn read_stream(
                 line.chars().take(40).collect::<String>()
             ));
         }
-        let line = line.trim_end();
+        let line = line_text(&line);
         if line == "B" {
             smart.clear();
         }
@@ -258,6 +268,7 @@ pub(super) fn read_stream(
             if done {
                 if !smart.is_empty() {
                     g.smart = std::mem::take(&mut smart);
+                    g.smart_at = Some(std::time::Instant::now());
                 }
                 g.readings = std::mem::take(&mut batch);
                 g.last_batch = Some(std::time::Instant::now());

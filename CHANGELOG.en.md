@@ -12,6 +12,37 @@
 
 </div>
 
+## 2.3.5
+
+- Drives the sensor library has no SMART values for show Windows' values again: since 2.3.3 they never arrived, nor did the note that a drive does not answer
+- When the sensor helper ends, the reason is now always in `sensors.log`, also when it ended itself
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | The SMART query through Windows bypassed the lock and asked every drive at once; it now waits its turn with the other reads, has a time limit and runs at most once a minute |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | When one drive hung, the others kept showing their old temperatures as if they were current; they now disappear after a minute without a new reading |
+| <picture><img src="https://img.shields.io/badge/Disks-10B981?style=flat-square" alt="Disks"></picture> | Old SMART values stayed after the disk panel closed and still counted for the temperature and its alert; they now expire after a minute |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A drive could be read only through Windows for 7 days although the CPU or graphics card had ended the sensor helper at the same time; this now takes a second crash on the same drive |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A single failed SMART query through Windows switched it off for that drive until the next start; it is now asked again next time |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | Windows' SMART values could be matched to a drive with a similar device ID |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | The sensor helper could crash while ending if a drive was being read |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A crash of the sensor helper was sometimes taken for a hang because Windows Stats did not wait for its exit code |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | When ending, Windows Stats could wait without limit for a hanging sensor helper; now at most 2 seconds |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | When replacing a file failed during an update, the program file could be missing and Windows Stats no longer start; the old files now go back in place |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | An old configuration with an invalid value skipped its migration (the old ping to 1.1.1.1 stayed) |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Clicking the update notice while the settings were open left an edit on the previous page active and showed the Updates page scrolled out of place |
+| <picture><img src="https://img.shields.io/badge/Detail_panels-EC4899?style=flat-square" alt="Detail panels"></picture> | Disk table: with two identical drives the hidden one switched as soon as one got warm, and hidden rows still counted towards “more drives” |
+| <picture><img src="https://img.shields.io/badge/Drives-14B8A6?style=flat-square" alt="Drives"></picture> | Instead of a contradiction such as “Good · 10 %”, an attribute at its threshold now counts as “Bad”, as in CrystalDiskInfo |
+| <picture><img src="https://img.shields.io/badge/Drives-14B8A6?style=flat-square" alt="Drives"></picture> | The popup and the Drives window sometimes showed different temperatures for the same drive |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Battery widget: the fill follows the display scaling, and its colour while charging matches the battery panel |
+
+</details>
+
 ## 2.3.4
 
 - New defaults for new installs: the hint “Why some values are missing” in the sensors panel is shown, and a new set of recently used colours; existing settings stay as they are

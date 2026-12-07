@@ -62,9 +62,13 @@ pub fn status_tip(s: &SmartDrive) -> String {
 
 /// The drive's rating: the one the helper reports, else worked out from its values the way
 /// CrystalDiskInfo does (many drives report none): an attribute at its threshold or under 10 %
-/// life left is bad, a counter that should stay 0 or under 30 % life is a caution.
+/// life left is bad, a counter that should stay 0 or under 30 % life is a caution. An attribute
+/// at its threshold is bad whatever the helper says (its condition is at most 10 % then too).
 pub fn health(s: &SmartDrive) -> u8 {
     if s.status != 0 {
+        if s.status < 3 && s.attrs.iter().any(|a| attr_level(a) >= 2) {
+            return 3;
+        }
         return s.status;
     }
     if s.attrs.is_empty() && s.life.is_none() {
@@ -102,7 +106,7 @@ pub fn condition(s: &SmartDrive) -> Option<u8> {
         cost += weight * 20.0 * (1.0 + n as f32).log10();
     }
     let mut p = (100.0 - cost).min(s.life.map_or(100.0, f32::from));
-    if rating >= 3 || s.attrs.iter().any(|a| attr_level(a) >= 2) {
+    if rating >= 3 {
         p = p.min(10.0);
     } else if rating == 2 {
         p = p.min(95.0);
@@ -519,7 +523,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
                 let (ww, _) = ui.c.draw_text(&word, tx, y3, f2, col);
                 let mut rest = String::new();
                 rest.push_str(&condition_suffix(s));
-                if let Some(tc) = s.temp.map(|v| v as f32).or(m.disk_temp(d)) {
+                if let Some(tc) = m.disk_temp(d).or(s.temp.map(|v| v as f32)) {
                     rest.push_str(&format!(" \u{00B7} {tc:.0} \u{00B0}C"));
                 }
                 ui.c.draw_text_clipped(&rest, tx + ww, y3, tw - ww, f2, ui.t.minor);
@@ -580,7 +584,7 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
         let pc = if health(s) >= 2 { col } else { ui.t.minor };
         items.push((t("drives.condition"), format!("{p} %"), pc, String::new(), Some(t("drives.condition_tip"))));
     }
-    if let Some(tc) = s.temp.map(|v| v as f32).or(m.disk_temp(d)) {
+    if let Some(tc) = m.disk_temp(d).or(s.temp.map(|v| v as f32)) {
         let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
         let sub = match (s.temp_warn, s.temp_crit) {
             (Some(a), Some(b)) => tf("drives.limits", &[("warn", &a.to_string()), ("crit", &b.to_string())]),
@@ -813,6 +817,10 @@ mod tests {
         assert_eq!(health(&d(0, None, vec![a("PendingSectorCount", 100, 0, 2)])), 2);
         assert_eq!(health(&d(0, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), 3);
         assert_eq!(health(&d(2, Some(100), vec![])), 2);
+        // at its threshold: bad, even if the helper says good (and the condition agrees)
+        assert_eq!(health(&d(1, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), 3);
+        assert_eq!(condition(&d(1, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), Some(10));
+        assert_eq!(health(&d(4, None, vec![])), 4);
         // condition: life as it is for a good drive, lowered by bad sectors, capped by the rating
         assert_eq!(condition(&d(0, None, vec![])), None);
         assert_eq!(condition(&d(0, Some(92), vec![a("PowerOnHours", 96, 0, 18733)])), Some(92));

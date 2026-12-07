@@ -166,9 +166,14 @@ impl SensorHost {
         self.shared.lock().map(|g| (g.readings.clone(), g.info)).unwrap_or_default()
     }
 
-    /// The last SMART data the helper sent.
+    /// The last SMART data the helper sent, while it is current: the helper sends it with every
+    /// batch while the disk popup or the Drives window is open, and no longer once both close.
     pub fn smart(&self) -> Vec<SmartDrive> {
-        self.shared.lock().map(|g| g.smart.clone()).unwrap_or_default()
+        let max_age = std::time::Duration::from_millis(self.interval as u64 * 10).max(std::time::Duration::from_secs(60));
+        self.shared
+            .lock()
+            .map(|g| if g.smart_at.is_some_and(|t| t.elapsed() <= max_age) { g.smart.clone() } else { Vec::new() })
+            .unwrap_or_default()
     }
 
     /// The helper is no longer useful: the process ended (crashed, killed, gave up), its output
@@ -217,6 +222,20 @@ pub struct Supervisor {
 }
 
 impl SensorHost {
+    /// Wait up to `max` for the process to end; true once it has.
+    fn wait_exit(&mut self, max: std::time::Duration) -> bool {
+        let until = std::time::Instant::now() + max;
+        loop {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return true;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    }
+
     /// The helper crashed (not: ended itself on purpose, was ended, or hangs). Its own ends have
     /// exit codes 0 (Windows Stats gone), 2 (an error it logged) and 4 (its output failed); only
     /// after a real crash may a drive it was reading be blamed (`--after-crash`).
@@ -262,6 +281,11 @@ impl Supervisor {
             let long_run = self.started.is_some_and(|t| now.duration_since(t) >= STABLE);
             self.failures = if long_run { 1 } else { self.failures + 1 };
             let wait = restart_delay(self.failures);
+            // its output can end a moment before the process does: wait for the exit code,
+            // or a crash would be taken for a hang (and the drive it was reading not checked)
+            if h.shared.lock().map_or(true, |g| g.ended) {
+                h.wait_exit(std::time::Duration::from_millis(500));
+            }
             let why = h.end_reason();
             crate::log!("sensor helper stopped or stopped answering ({why}); starting it again in {} s", wait.as_secs());
             self.after_crash = h.crashed();
@@ -298,7 +322,9 @@ impl Supervisor {
 impl Drop for SensorHost {
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        // a helper stuck in a driver call may not end at once: never block the collector on
+        // it (closing the job below ends it anyway)
+        self.wait_exit(std::time::Duration::from_secs(2));
         if let Some(job) = self.job.take() {
             unsafe {
                 let _ = windows::Win32::Foundation::CloseHandle(job);
@@ -341,6 +367,22 @@ mod tests {
         assert_eq!(needs(Some(Kind::Disk), false), "chsd");
         assert_eq!(needs(Some(Kind::Net), true), "cht");
         assert_eq!(needs(Some(Kind::Disk), true), "chsd");
+    }
+
+    #[test]
+    fn drive_lines_without_firmware_are_kept() {
+        // SMART from Windows and "no answer" end with an empty firmware field (a trailing tab)
+        let out = "H\t2.3.5\t1\t0\r\nB\nD\t2\tUnknown\t\t18733\t2964\t\t\t36\t\t\t0\t\r\n\
+                   A\t2\t5\tReallocatedSectorsCount\t\t100\t100\t10\t0\n\
+                   D\t3\tNoResponse\t\t\t\t\t\t\t\t\t0\t\nE\n";
+        let mut smart = Vec::new();
+        for l in out.split_inclusive('\n') {
+            stream::parse_smart(stream::line_text(l), &mut smart);
+        }
+        assert_eq!(smart.len(), 2);
+        assert_eq!((smart[0].index, smart[0].hours, smart[0].temp, smart[0].firmware.as_str()), (2, 18733, Some(36), ""));
+        assert_eq!(smart[0].attrs.len(), 1);
+        assert_eq!(smart[1].status, 4);
     }
 
     #[test]

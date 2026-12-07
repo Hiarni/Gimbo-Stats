@@ -12,6 +12,37 @@
 
 </div>
 
+## 2.3.5
+
+- Laufwerke, für die die Sensor-Bibliothek keine SMART-Werte hat, zeigen wieder die von Windows: seit 2.3.3 kamen sie nicht an, ebenso wenig der Hinweis, dass ein Laufwerk nicht antwortet
+- Endet das Sensor-Hilfsprogramm, steht der Grund jetzt immer in `sensors.log`, auch wenn es sich selbst beendet hat
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Die SMART-Abfrage über Windows lief an der Sperre vorbei und fragte alle Laufwerke gleichzeitig ab; jetzt kommt sie nacheinander mit den übrigen Lesevorgängen dran, mit Zeitlimit und höchstens einmal pro Minute |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Hing ein Laufwerk, zeigten die übrigen ihre alten Temperaturen weiter, als wären sie aktuell; jetzt verschwinden sie nach einer Minute ohne neue Messung |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Alte SMART-Werte blieben nach dem Schließen des Datenträger-Fensters gespeichert und galten weiter für Temperatur und Warnung; jetzt verfallen sie nach einer Minute |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Laufwerk konnte 7 Tage lang nur über Windows gelesen werden, obwohl gleichzeitig CPU oder Grafikkarte das Sensor-Hilfsprogramm beendet hatten; jetzt erst nach einem zweiten Absturz beim selben Laufwerk |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein einzelner Fehler der SMART-Abfrage über Windows schaltete sie für das Laufwerk bis zum Neustart ab; jetzt wird beim nächsten Mal wieder gefragt |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Die SMART-Werte von Windows konnten einem Laufwerk mit ähnlicher Geräte-ID zugeordnet werden |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm konnte beim Beenden abstürzen, wenn gerade ein Laufwerk gelesen wurde |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Hilfsprogramms wurde manchmal als Hänger gewertet, weil Windows Stats nicht auf seinen Exit-Code wartete |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Beim Beenden konnte Windows Stats ohne Zeitlimit auf ein hängendes Sensor-Hilfsprogramm warten; jetzt höchstens 2 Sekunden |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Scheiterte beim Update das Ersetzen einer Datei, konnte die Programmdatei fehlen und Windows Stats nicht mehr starten; jetzt kommen die alten Dateien zurück |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine alte Konfiguration mit einem ungültigen Wert übersprang ihre Umstellung (der alte Ping auf 1.1.1.1 blieb) |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein Klick auf die Update-Meldung bei schon offenen Einstellungen ließ eine laufende Eingabe auf der vorigen Seite aktiv und zeigte die Updates-Seite verrutscht |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Datenträger-Tabelle: bei zwei gleichen Laufwerken wechselte das ausgeblendete, sobald eines warm wurde, und ausgeblendete Zeilen zählten bei „weitere Laufwerke“ mit |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-14B8A6?style=flat-square" alt="Laufwerke"></picture> | Statt eines Widerspruchs wie „Gut · 10 %“ gilt ein Attribut auf seinem Grenzwert jetzt als „Schlecht“, wie bei CrystalDiskInfo |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-14B8A6?style=flat-square" alt="Laufwerke"></picture> | Popup und Laufwerke-Fenster zeigten für dasselbe Laufwerk teils verschiedene Temperaturen |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Akku-Widget: die Füllung passt sich der Anzeigeskalierung an, und die Farbe beim Laden ist dieselbe wie im Akku-Fenster |
+
+</details>
+
 ## 2.3.4
 
 - Neue Werkseinstellungen für neue Installationen: der Hinweis „Warum manche Werte fehlen“ im Sensoren-Fenster ist sichtbar, dazu eine neue Auswahl zuletzt benutzter Farben; bestehende Einstellungen bleiben, wie sie sind

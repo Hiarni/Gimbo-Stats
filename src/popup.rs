@@ -1003,10 +1003,19 @@ impl Ui<'_> {
     /// A key for the part about to be drawn: window / heading / label, numbered on repeats.
     fn part_key(&mut self, part: &str) -> String {
         let part = self.next_part.take().unwrap_or_else(|| key_part(part));
-        let base = if part.is_empty() { format!("{}/{}", self.kind, self.scope) } else { format!("{}/{}/{}", self.kind, self.scope, part) };
+        let base = self.base_key(&part);
         let n = self.seen.entry(base.clone()).or_insert(0);
         *n += 1;
         if *n == 1 { base } else { format!("{base}#{n}") }
+    }
+
+    fn base_key(&self, part: &str) -> String {
+        if part.is_empty() { format!("{}/{}", self.kind, self.scope) } else { format!("{}/{}/{}", self.kind, self.scope, part) }
+    }
+
+    /// A part named `part`, drawn once here, is hidden (not while customising).
+    fn hides(&self, part: &str) -> bool {
+        !self.editing && self.is_hidden(&self.base_key(&key_part(part)))
     }
 
     fn mark(&self, key: String) -> Mark {
@@ -2579,6 +2588,8 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     // past the set number the rest is folded away
     let warn = |r: &Row| r.smart.is_some_and(|s| crate::drivewin::health(s) >= 2) || r.temp.as_ref().is_some_and(|(_, c)| *c != ui.t.minor);
     rows.sort_by_key(|r| !warn(r));
+    // a row the user hid takes no place among the shown ones
+    rows.retain(|r| !ui.hides(&r.d.key));
     let limit = (ui.disk_rows.max(1) as usize).max(rows.iter().filter(|r| warn(r)).count());
     let folded = rows.len().saturating_sub(limit);
     if folded > 0 && !ui.disks_open {
@@ -2639,7 +2650,9 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     for (i, r) in rows.iter().enumerate() {
         let d = r.d;
         let on = |c: Color| if d.enabled { c } else { c.alpha(0.45) };
-        let part = ui.begin_in(&d.model);
+        // its own key (the model, numbered when two drives share it), not the place in the
+        // order: that changes when a drive gets warm or a caution
+        let part = ui.begin_in(&d.key);
         if i > 0 {
             ui.c.fill_rect(ui.x0, ui.y, ui.w, 1, line_c);
             ui.y += ui.t.s(5.0);
@@ -2760,7 +2773,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     };
     ui.title_r(&t("popup.battery"), &sub, &state);
     // like every other chart and level: the accent colour, warm and critical only when it runs low
-    let col = if b.on_ac {
+    // as the taskbar widget: charging counts as plugged in
+    let col = if b.charging || b.on_ac {
         ui.t.accent
     } else if b.level < 0.15 {
         CRIT

@@ -109,7 +109,8 @@ static class Program
             }
             catch (ArgumentException)
             {
-                return 0; // the parent is already gone
+                Log.Write($"helper {Version}: Windows Stats (process {parent}) was already gone at the start");
+                return 0;
             }
             catch
             {
@@ -197,7 +198,12 @@ static class Program
                 output.Flush();
                 int woke = WaitHandle.WaitAny(waits, interval);
                 if (parentWait != null && woke == 0 && !Native.Running(parentProc))
-                    break; // Windows Stats ended
+                {
+                    // Windows Stats ended (logged: an end of the helper with code 0 while Windows
+                    // Stats still runs would show here)
+                    Log.Write($"helper {Version}: Windows Stats (process {parent}) ended ({Native.ExitCode(parentProc)}); ending too");
+                    break;
+                }
                 if (parentWait != null && woke == 0)
                 {
                     // woke for Windows Stats ending, yet it runs: its handle was closed under us
@@ -206,7 +212,11 @@ static class Program
                     waits = new WaitHandle[] { Wake };
                     parentWait = null;
                 }
-                if (parentWait == null && parentProc != null && !Native.Running(parentProc)) break;
+                if (parentWait == null && parentProc != null && !Native.Running(parentProc))
+                {
+                    Log.Write($"helper {Version}: Windows Stats (process {parent}) ended ({Native.ExitCode(parentProc)}, checked); ending too");
+                    break;
+                }
             }
         }
         catch (IOException e)
@@ -223,7 +233,9 @@ static class Program
         }
         finally
         {
-            try { computer.Close(); } catch { }
+            // not while a drive thread is still inside the library (closing under it can crash
+            // the helper, which would then count as a crash on that drive)
+            try { if (DriveWorker.Quiet(2000)) computer.Close(); } catch { }
         }
         return 0;
     }
@@ -427,6 +439,11 @@ sealed class DriveWorker
     /// the marker of a drive the library crashed on (2.3.1 and 2.3.2 also blamed drives for
     /// ends that were no crash: their "crash" markers are dropped)
     const string CrashKind = "libcrash";
+    /// the helper crashed once while the library read this drive
+    const string SuspectKind = "suspect";
+    /// how long SMART values from Windows are kept before asking again (the query goes to every
+    /// disk; the values change slowly)
+    const int WindowsEveryMs = 60000;
 
     /// One drive read through the library at a time.
     static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
@@ -440,6 +457,9 @@ sealed class DriveWorker
     bool told;
     /// Windows has none for this drive either (NVMe, USB): not asked again
     bool windowsEmpty;
+    /// the last SMART lines from Windows, and when they came
+    string[] windowsLines;
+    int windowsAt;
     volatile bool busy;
     volatile bool smart;
     volatile bool answered;
@@ -467,8 +487,11 @@ sealed class DriveWorker
     static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
 
     /// At start: the "reading" marker the last helper left. Only after a real crash (Windows
-    /// Stats passes --after-crash only then, not when the helper was ended or ended itself) is
-    /// that drive the culprit; drives are read one at a time, so there is at most one.
+    /// Stats passes --after-crash only then, not when the helper was ended or ended itself) can
+    /// that drive be the culprit; drives are read one at a time, so there is at most one. The
+    /// CPU, GPU and board are read at the same time, though, and may have crashed it instead: a
+    /// drive is avoided only when the helper crashed while reading it a second time within the
+    /// week (the first time it becomes a suspect).
     public static void CheckMarkers(bool afterCrash)
     {
         try
@@ -481,22 +504,44 @@ sealed class DriveWorker
             {
                 var name = Path.GetFileName(left[0]);
                 var num = name.Substring("WindowsStats.Sensors.drive".Length).Split('.')[0];
-                File.WriteAllText(MarkerOf(int.Parse(num, CultureInfo.InvariantCulture), CrashKind), DateTime.Now.ToString("s"));
-                Log.Write($"drive {num}: the helper crashed while the library read it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
+                int drive = int.Parse(num, CultureInfo.InvariantCulture);
+                var suspect = MarkerOf(drive, SuspectKind);
+                if (File.Exists(suspect) && DateTime.UtcNow - File.GetLastWriteTimeUtc(suspect) < AvoidFor)
+                {
+                    File.WriteAllText(MarkerOf(drive, CrashKind), DateTime.Now.ToString("s"));
+                    File.Delete(suspect);
+                    Log.Write($"drive {num}: the helper crashed again while the library read it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
+                }
+                else
+                {
+                    File.WriteAllText(suspect, DateTime.Now.ToString("s"));
+                    Log.Write($"drive {num}: the helper crashed while the library read it (or another device at the same time); a second time, and it is read through Windows for {AvoidFor.TotalDays} days");
+                }
             }
             foreach (var f in left) File.Delete(f);
         }
         catch { }
     }
 
+    /// No drive thread is inside the library (waits up to `ms`); the gate stays taken, for the end.
+    public static bool Quiet(int ms) => Gate.Wait(ms);
+
     /// The sensor lines ("S ...") of the last finished read through the library; empty for a
-    /// drive read only through Windows.
-    public string SensorLines => sensorLines;
+    /// drive read only through Windows, and once three reads in a row did not finish and the
+    /// last one that did is over a minute old (a hanging drive, or one another drive's hang keeps
+    /// waiting): old temperatures must not pass for current ones. Drives waiting their turn for
+    /// a few seconds keep theirs.
+    public string SensorLines =>
+        Volatile.Read(ref unanswered) >= 3 && Environment.TickCount - sensorAt > 60000 ? "" : sensorLines;
     volatile string sensorLines = "";
+    /// reads asked for since the last one that finished, and when that one finished
+    int unanswered;
+    volatile int sensorAt = Environment.TickCount;
 
     /// Read again if the last read is done; `withSmart`: also collect the SMART lines.
     public void Kick(bool withSmart)
     {
+        Interlocked.Increment(ref unanswered);
         if (busy || (avoid && !withSmart)) return;
         smart = withSmart;
         busy = true;
@@ -537,9 +582,25 @@ sealed class DriveWorker
                 // the library had nothing this time (or failed): Windows' own SMART data
                 if (!told && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
                 told = true;
-                var win = WmiSmart.Read(drive);
-                windowsEmpty = win.Length == 0;
-                if (win.Length > 0 || got == null) got = win;
+                string[] win = windowsLines;
+                if (win == null || Environment.TickCount - windowsAt > WindowsEveryMs)
+                {
+                    // asks every disk: never while the library reads one (the gate)
+                    win = null;
+                    if (Gate.Wait(HungMs))
+                    {
+                        try { win = WmiSmart.Read(drive); }
+                        finally { Gate.Release(); }
+                    }
+                    if (win != null)
+                    {
+                        windowsLines = win;
+                        windowsAt = Environment.TickCount;
+                        // a failed query (null) is asked again; an empty answer is final
+                        windowsEmpty = win.Length == 0;
+                    }
+                }
+                if (win != null && (win.Length > 0 || got == null)) got = win;
             }
             if (smart && got != null && (got.Length > 0 || lines.Length == 0))
             {
@@ -562,6 +623,8 @@ sealed class DriveWorker
             var s = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
             Program.Emit(s, Hardware, false);
             sensorLines = s.ToString();
+            sensorAt = Environment.TickCount;
+            Interlocked.Exchange(ref unanswered, 0);
             if (!smart) return new string[0];
             var w = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
             Program.EmitSmart(w, Hardware);
@@ -598,14 +661,18 @@ static class WmiSmart
         { 200, "Write Error Rate" }, { 240, "Head Flying Hours" }, { 241, "Total LBAs Written" }, { 242, "Total LBAs Read" },
     };
 
+    /// The drive's D and A lines; empty: Windows has no SMART data for it; null: the query
+    /// failed (asked again later).
     public static string[] Read(int drive)
     {
         if (drive < 0) return new string[0];
         try
         {
             string pnp = null;
-            using (var s = new System.Management.ManagementObjectSearcher($"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index = {drive}"))
-                foreach (System.Management.ManagementObject o in s.Get()) pnp = o["PNPDeviceID"] as string;
+            using (var s = new System.Management.ManagementObjectSearcher(@"root\cimv2",$"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index = {drive}", Options()))
+            using (var all = s.Get())
+                foreach (System.Management.ManagementObject o in all)
+                    using (o) pnp = o["PNPDeviceID"] as string;
             if (string.IsNullOrEmpty(pnp)) return new string[0];
             byte[] data = Find("MSStorageDriver_FailurePredictData", pnp, "VendorSpecific") as byte[];
             if (data == null || data.Length < 362) return new string[0];
@@ -648,21 +715,29 @@ static class WmiSmart
         }
         catch (Exception e)
         {
-            Log.Write($"drive {drive}: SMART through Windows failed: {e.GetType().Name}: {e.Message}");
-            return new string[0];
+            Log.Once("wmi " + drive, $"drive {drive}: SMART through Windows failed: {e.GetType().Name}: {e.Message}");
+            return null;
         }
     }
+
+    /// A query that cannot hang the drive's thread for long.
+    static System.Management.EnumerationOptions Options() =>
+        new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(10), ReturnImmediately = true, Rewindable = false };
 
     /// A property of the root\wmi instance of class `cls` that belongs to the device `pnp`
     /// (its InstanceName is the device ID with "_0" behind it).
     static object Find(string cls, string pnp, string prop)
     {
-        using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", $"SELECT InstanceName, {prop} FROM {cls}"))
-            foreach (System.Management.ManagementObject o in s.Get())
-            {
-                var inst = o["InstanceName"] as string ?? "";
-                if (inst.StartsWith(pnp, StringComparison.OrdinalIgnoreCase)) return o[prop];
-            }
+        // "<device ID>_0": the device ID alone could also begin another drive's
+        string want = pnp + "_";
+        using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", $"SELECT InstanceName, {prop} FROM {cls}", Options()))
+        using (var all = s.Get())
+            foreach (System.Management.ManagementObject o in all)
+                using (o)
+                {
+                    var inst = o["InstanceName"] as string ?? "";
+                    if (inst.StartsWith(want, StringComparison.OrdinalIgnoreCase)) return o[prop];
+                }
         return null;
     }
 }
@@ -725,5 +800,12 @@ static class Native
     {
         try { return !GetExitCodeProcess(p.Handle, out uint code) || code == StillActive; }
         catch { return true; }
+    }
+
+    /// The exit code of an ended process, for the log.
+    public static string ExitCode(Process p)
+    {
+        try { return GetExitCodeProcess(p.Handle, out uint code) ? $"exit code {code} (0x{code:X8})" : "exit code unknown"; }
+        catch (Exception e) { return "exit code unknown: " + e.GetType().Name; }
     }
 }

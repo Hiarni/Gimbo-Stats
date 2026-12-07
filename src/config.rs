@@ -340,6 +340,9 @@ impl Config {
     /// The defaults with every key of `user` that is valid on its own.
     fn merge_valid(user: toml::Table) -> Config {
         let Ok(toml::Value::Table(mut base)) = toml::Value::try_from(Config::default()) else { return Config::default() };
+        // a file without a version is an old one (see `config_version`), whatever else is wrong
+        // in it: it still needs its migration
+        base.insert("config_version".into(), toml::Value::Integer(0));
         for (key, mut value) in user {
             if key == "alerts" {
                 if let toml::Value::Array(rules) = &mut value {
@@ -524,6 +527,10 @@ mod tests {
         // a host chosen by the user in a current file stays
         let c = Config::parse("config_version = 1\nping_host = \"1.1.1.1\"\n").unwrap();
         assert_eq!(c.ping_host, "1.1.1.1");
+        // an old file with an invalid value is migrated too
+        let c = Config::parse("ping_host = \"1.1.1.1\"\nfont_scale = \"big\"\n").unwrap();
+        assert!(c.ping_host.is_empty());
+        assert_eq!(c.config_version, CONFIG_VERSION);
     }
 
     #[test]
