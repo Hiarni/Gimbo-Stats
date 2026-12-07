@@ -54,14 +54,14 @@ jobs:
       - name: Check the package
         shell: pwsh
         run: |
-          $zip = "dist\WindowsStats-$env:VERSION-x64.zip"
+          $zip = "dist\GimboStats-$env:VERSION-x64.zip"
           $dir = Join-Path $env:RUNNER_TEMP 'pkg'
           Expand-Archive $zip $dir
-          foreach ($f in 'WindowsStats.exe', 'Install.cmd', 'README.md', 'README.en.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
-                         'sensors\WindowsStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
+          foreach ($f in 'GimboStats.exe', 'Install.cmd', 'README.md', 'README.en.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
+                         'sensors\GimboStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing in the package: $f" }
           }
-          $exe = Join-Path $dir 'WindowsStats.exe'
+          $exe = Join-Path $dir 'GimboStats.exe'
           $product = (Get-Item $exe).VersionInfo.ProductVersion
           if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
           # two real samples, without any window
@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$VERSION"
-          zip="dist/WindowsStats-$VERSION-x64.zip"
+          zip="dist/GimboStats-$VERSION-x64.zip"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)
             # the upload of a first run failed: hand the zip in now
@@ -85,4 +85,4 @@ jobs:
             exit 0
           fi
           python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh release create "$tag" "$zip" --title "Windows Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          gh release create "$tag" "$zip" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

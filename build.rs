@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-const ICON: &str = "assets/winstats.ico";
-const MANIFEST: &str = "assets/WindowsStats.manifest";
+const ICON: &str = "assets/GimboStats.ico";
+const MANIFEST: &str = "assets/GimboStats.manifest";
 
 const RT_ICON: u16 = 3;
 const RT_GROUP_ICON: u16 = 14;
@@ -158,15 +158,15 @@ fn version_info() -> Vec<u8> {
         fixed.extend_from_slice(&v.to_le_bytes());
     }
 
-    let copyright = format!("Copyright \u{00A9} {year} Windows Stats contributors. Based on winstats, Copyright \u{00A9} 2026 Oleksandr Zhabotynskyi (MIT)");
+    let copyright = format!("Copyright \u{00A9} {year} Gimbo Stats contributors. Based on winstats, Copyright \u{00A9} 2026 Oleksandr Zhabotynskyi (MIT)");
     let strings = [
-        ("CompanyName", "Windows Stats"),
-        ("FileDescription", "Windows Stats"),
+        ("CompanyName", "Gimbo Stats"),
+        ("FileDescription", "Gimbo Stats"),
         ("FileVersion", version),
-        ("InternalName", "WindowsStats"),
+        ("InternalName", "GimboStats"),
         ("LegalCopyright", copyright.as_str()),
-        ("OriginalFilename", "WindowsStats.exe"),
-        ("ProductName", "Windows Stats"),
+        ("OriginalFilename", "GimboStats.exe"),
+        ("ProductName", "Gimbo Stats"),
         ("ProductVersion", version),
     ];
     let table: Vec<Vec<u8>> = strings.iter().map(|(k, v)| string(k, v)).collect();

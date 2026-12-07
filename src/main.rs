@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Windows Stats: system resource widgets in the Windows taskbar, in the style of macOS Stats.
+//! Gimbo Stats: system resource widgets in the Windows taskbar, in the style of macOS Stats.
 //! Based on winstats by Oleksandr Zhabotynskyi (MIT).
 //!
 //! Threads: the UI thread owns every window (the strip inside the taskbar, the popups, the
@@ -18,6 +18,7 @@ mod install;
 mod lhm;
 mod menu;
 mod metrics;
+mod migrate;
 mod alerts;
 mod backdrop;
 mod popup;
@@ -87,7 +88,7 @@ const MENU_RELOAD: usize = 3;
 /// open the traffic statistics window
 const MENU_TRAFFIC: usize = 4;
 const MENU_SETTINGS: usize = 8;
-/// posted by `WindowsStats.exe --settings` to a running instance
+/// posted by `GimboStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
 /// `--settings` when no instance was running: open the window once started
 /// the external IP arrived (posted from the fetch thread)
@@ -95,14 +96,14 @@ const WM_APP_EXTIP: u32 = WM_APP + 7;
 pub static OPEN_SETTINGS_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Class names of our windows (also checked by the full-screen detection).
-const CLASS_HIDDEN: &str = "WindowsStatsHidden";
-const CLASS_BAR: &str = "WindowsStatsBar";
-const CLASS_POPUP: &str = "WindowsStatsPopup";
-const CLASS_SHADOW: &str = "WindowsStatsShadow";
-const CLASS_TOAST: &str = "WindowsStatsToast";
-const CLASS_SETTINGS: &str = "WindowsStatsSettings";
-const CLASS_TRAFFIC: &str = "WindowsStatsTraffic";
-const CLASS_DRIVES: &str = "WindowsStatsDrives";
+const CLASS_HIDDEN: &str = "GimboStatsHidden";
+const CLASS_BAR: &str = "GimboStatsBar";
+const CLASS_POPUP: &str = "GimboStatsPopup";
+const CLASS_SHADOW: &str = "GimboStatsShadow";
+const CLASS_TOAST: &str = "GimboStatsToast";
+const CLASS_SETTINGS: &str = "GimboStatsSettings";
+const CLASS_TRAFFIC: &str = "GimboStatsTraffic";
+const CLASS_DRIVES: &str = "GimboStatsDrives";
 
 struct App {
     cfg: Config,
@@ -257,7 +258,7 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
     while i < args.len() {
         match args[i].as_str() {
             "--home" if i + 1 < args.len() => {
-                std::env::set_var("WINDOWS_STATS_HOME", &args[i + 1]);
+                std::env::set_var("GIMBO_STATS_HOME", &args[i + 1]);
                 args.drain(i..i + 2);
             }
             "--wait-pid" if i + 1 < args.len() => {
@@ -278,6 +279,9 @@ fn main() {
     if cli::run(&args) {
         return;
     }
+    // Windows Stats, the name until 2.3.5: its settings, autostart and files taken over (first,
+    // before anything is logged into a new settings folder)
+    migrate::at_start();
     util::rotate_log();
     // what an update left behind: the old program files, the unpacked download
     update::cleanup();
@@ -311,10 +315,10 @@ fn main() {
         // the shell calls on this thread (process icons, opening files and settings pages) may
         // go through COM: an apartment for them
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
-        // single instance; a separate settings home (WINDOWS_STATS_HOME, tests) is its own instance
+        // single instance; a separate settings home (GIMBO_STATS_HOME, tests) is its own instance
         let instance = match util::instance_tag() {
-            Some(tag) => format!("Local\\WindowsStats-single-instance-{tag}"),
-            None => "Local\\WindowsStats-single-instance".to_string(),
+            Some(tag) => format!("Local\\GimboStats-single-instance-{tag}"),
+            None => "Local\\GimboStats-single-instance".to_string(),
         };
         let name = wide(&instance);
         let _mutex = CreateMutexW(None, false, pcwstr(&name));
@@ -461,7 +465,7 @@ fn main() {
         let _ = RegisterApplicationRestart(PCWSTR::null(), RESTART_NO_PATCH | RESTART_NO_REBOOT);
     }
     log!(
-        "Windows Stats {} started (Windows build {}, win11={}, floating={}, language={})",
+        "Gimbo Stats {} started (Windows build {}, win11={}, floating={}, language={})",
         util::VERSION,
         util::windows_build(),
         util::is_windows11(),
@@ -497,7 +501,7 @@ fn main() {
             app.shutdown();
         }
     });
-    log!("Windows Stats stopped");
+    log!("Gimbo Stats stopped");
 }
 
 /// The program icon (resource 1, embedded by build.rs) at the given size, for the title bar,
@@ -587,7 +591,7 @@ impl App {
             self.canvas = Canvas::new();
             let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).unwrap().into() };
             let cls = wide(CLASS_BAR);
-            let title = wide("Windows Stats bar");
+            let title = wide("Gimbo Stats bar");
             let bar = unsafe {
                 CreateWindowExW(
                     WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY,
@@ -841,11 +845,11 @@ impl App {
         self.tick();
         // Never automate the user's normal instance. Use an explicit scratch home and dump dir.
         if self.debug_samples == 4
-            && std::env::var_os("WINDOWS_STATS_HOME").is_some()
-            && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some()
+            && std::env::var_os("GIMBO_STATS_HOME").is_some()
+            && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some()
         {
             self.debug_samples += 1; // consume the one-shot even if another message has no data
-            let kind = match std::env::var("WINDOWS_STATS_DEBUG_POPUP").as_deref() {
+            let kind = match std::env::var("GIMBO_STATS_DEBUG_POPUP").as_deref() {
                 Ok("cpu") => Some(Kind::Cpu),
                 Ok("gpu") => Some(Kind::Gpu),
                 Ok("mem") => Some(Kind::Mem),
@@ -1359,8 +1363,8 @@ impl App {
                 log!("UpdateLayeredWindow failed: {e}");
             }
         }
-        // WINDOWS_STATS_DEBUG_DUMP=<dir>: the strip as drawn, for checking the rendering
-        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+        // GIMBO_STATS_DEBUG_DUMP=<dir>: the strip as drawn, for checking the rendering
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join("strip.bmp"));
         }
     }
@@ -2255,7 +2259,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                 Some(settings::Effect::RunAsAdmin(true)) if admin::unsafe_location().is_some() => {
                     let dir = admin::unsafe_location().unwrap_or_default();
                     let text = wide(&i18n::tf("settings.run_as_admin_warn", &[("dir", &dir.display().to_string())]));
-                    let title = wide("Windows Stats");
+                    let title = wide("Gimbo Stats");
                     let answer = MessageBoxW(hwnd, pcwstr(&text), pcwstr(&title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
                     if answer == IDYES {
                         log!("run as administrator: turned on despite the folder warning");
@@ -2303,7 +2307,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         }
         WM_KILLFOCUS => {
             // (screenshots of a field being edited run in the background: kept there)
-            if std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_none() {
+            if std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() {
                 with_app(|app| app.settings.end_edit());
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)

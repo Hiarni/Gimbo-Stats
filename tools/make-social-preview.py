@@ -1,4 +1,4 @@
-"""Compose a 1280x640 social preview from reviewed, real Windows Stats PNGs.
+"""Compose a 1280x640 social preview from reviewed, real Gimbo Stats PNGs.
 
 Usage: python tools/make-social-preview.py docs/images .devtmp/social-preview.png
 Requires Pillow. Never captures the desktop or fabricates application pixels.
@@ -33,7 +33,7 @@ def main():
 
     preview = Image.new("RGB", (1280, 640), "#11161d")
     draw = ImageDraw.Draw(preview)
-    draw.text((48, 26), "Windows Stats", font=font(54, True), fill="#f1f5f9")
+    draw.text((48, 26), "Gimbo Stats", font=font(54, True), fill="#f1f5f9")
     draw.text((50, 98), "System monitoring in your Windows taskbar", font=font(23), fill="#b8c6d5")
     draw.text((50, 134), "Windows 10 / 11  ·  Open source  ·  No telemetry", font=font(18), fill="#73c8a9")
 
@@ -52,7 +52,7 @@ def main():
     ]:
         draw.text((box[0], 249), title, font=font(17, True), fill="#b8c6d5")
         place(name, box)
-    draw.text((48, 600), "github.com/husodrn46/windows-stats", font=font(18), fill="#8a9bac")
+    draw.text((48, 600), "github.com/Hiarni/Gimbo-Stats", font=font(18), fill="#8a9bac")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     preview.save(args.output, format="PNG")
     print(f"Saved {args.output} (1280x640); review before uploading to GitHub.")

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- UI test helper for Windows Stats: screen capture (layered windows included) and mouse
+  <!-- UI test helper for Gimbo Stats: screen capture (layered windows included) and mouse
        input, used by scripts\ui-smoke.ps1. Built into target\uitest (not shipped). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

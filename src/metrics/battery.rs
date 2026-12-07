@@ -303,7 +303,7 @@ impl Figures {
     }
 }
 
-/// The time since the plug was pulled (or since the start, when Windows Stats started on battery).
+/// The time since the plug was pulled (or since the start, when Gimbo Stats started on battery).
 #[derive(Clone, Copy, Debug)]
 pub struct Unplug {
     pub since: Instant,
@@ -371,7 +371,7 @@ impl Track {
         self.last_ac = Some(b.on_ac);
     }
 
-    /// Simulated history for screenshots (WINDOWS_STATS_DEBUG_BATTERY).
+    /// Simulated history for screenshots (GIMBO_STATS_DEBUG_BATTERY).
     fn seed_fake(&mut self, now: Instant, clock: u32) {
         let Some(f) = fake() else { return };
         let charging = f == Fake::Charging;
@@ -438,15 +438,15 @@ enum Fake {
     Discharging,
 }
 
-/// WINDOWS_STATS_DEBUG_BATTERY=charging|discharging, together with a scratch home and dump folder
+/// GIMBO_STATS_DEBUG_BATTERY=charging|discharging, together with a scratch home and dump folder
 /// (the capture setup): invented values for README screenshots on machines without a battery.
 fn fake() -> Option<Fake> {
     static F: std::sync::OnceLock<Option<Fake>> = std::sync::OnceLock::new();
     *F.get_or_init(|| {
-        if std::env::var_os("WINDOWS_STATS_HOME").is_none() || std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_none() {
+        if std::env::var_os("GIMBO_STATS_HOME").is_none() || std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() {
             return None;
         }
-        match std::env::var("WINDOWS_STATS_DEBUG_BATTERY").ok()?.as_str() {
+        match std::env::var("GIMBO_STATS_DEBUG_BATTERY").ok()?.as_str() {
             "charging" => Some(Fake::Charging),
             "discharging" => Some(Fake::Discharging),
             _ => None,

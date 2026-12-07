@@ -109,7 +109,7 @@ impl Drop for Handle {
 
 fn fetch() -> Option<String> {
     unsafe {
-        let agent = wide("Windows Stats");
+        let agent = wide("Gimbo Stats");
         let session = Handle(WinHttpOpen(pcwstr(&agent), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0));
         if session.0.is_null() {
             return None;

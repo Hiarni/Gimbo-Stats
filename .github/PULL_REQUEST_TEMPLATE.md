@@ -5,7 +5,7 @@
 ## Validation / Prüfung
 
 <!-- List checks actually run, their results, and the Windows version/build.
-Mention any checks you could not run. Screenshots should show only Windows Stats
+Mention any checks you could not run. Screenshots should show only Gimbo Stats
 and contain no private data. For sensor changes, state whether the helper ran
 as a standard user; do not assume elevated-helper results apply to the release. -->
 

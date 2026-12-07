@@ -1,8 +1,8 @@
-//! The optional sensor helper (`WindowsStats.Sensors.exe`, LibreHardwareMonitorLib): started as
+//! The optional sensor helper (`GimboStats.Sensors.exe`, LibreHardwareMonitorLib): started as
 //! a hidden child process when the user switches "advanced sensors" on, read line by line on
 //! its own thread. It talks only through its pipes (stdout: readings; stdin: which hardware to
 //! read, "N <letters>", see `needs`): no port, no shared files. It sits in a
-//! job object that ends it together with Windows Stats (also after a crash), watches its parent
+//! job object that ends it together with Gimbo Stats (also after a crash), watches its parent
 //! (`--parent`) as well, and is killed when switched off.
 
 use std::os::windows::process::CommandExt;
@@ -84,9 +84,9 @@ fn dotnet48() -> bool {
 /// separate sensor build output. Never search parent or sibling paths in a release.
 fn helper_candidates(exe: &std::path::Path, development: bool) -> Vec<std::path::PathBuf> {
     let Some(dir) = exe.parent() else { return Vec::new() };
-    let mut candidates = vec![dir.join("sensors").join("WindowsStats.Sensors.exe")];
+    let mut candidates = vec![dir.join("sensors").join("GimboStats.Sensors.exe")];
     if development {
-        candidates.push(dir.join("..").join("sensors").join("bin").join("Release").join("net48").join("WindowsStats.Sensors.exe"));
+        candidates.push(dir.join("..").join("sensors").join("bin").join("Release").join("net48").join("GimboStats.Sensors.exe"));
     }
     candidates
 }
@@ -237,7 +237,7 @@ impl SensorHost {
     }
 
     /// The helper crashed (not: ended itself on purpose, was ended, or hangs). Its own ends have
-    /// exit codes 0 (Windows Stats gone), 2 (an error it logged) and 4 (its output failed); only
+    /// exit codes 0 (Gimbo Stats gone), 2 (an error it logged) and 4 (its output failed); only
     /// after a real crash may a drive it was reading be blamed (`--after-crash`).
     fn crashed(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(Some(st)) if !matches!(st.code(), Some(0 | 2 | 4)))
@@ -395,12 +395,12 @@ mod tests {
 
     #[test]
     fn release_only_uses_packaged_sensor_helper() {
-        let exe = std::path::Path::new(r"C:\Windows Stats\WindowsStats.exe");
-        let expected = exe.parent().unwrap().join("sensors").join("WindowsStats.Sensors.exe");
+        let exe = std::path::Path::new(r"C:\Gimbo Stats\GimboStats.exe");
+        let expected = exe.parent().unwrap().join("sensors").join("GimboStats.Sensors.exe");
         assert_eq!(helper_candidates(exe, false), vec![expected.clone()]);
         let debug = helper_candidates(exe, true);
         assert_eq!(debug[0], expected);
         assert_eq!(debug.len(), 2);
-        assert!(debug[1].ends_with(std::path::Path::new(r"sensors\bin\Release\net48\WindowsStats.Sensors.exe")));
+        assert!(debug[1].ends_with(std::path::Path::new(r"sensors\bin\Release\net48\GimboStats.Sensors.exe")));
     }
 }

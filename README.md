@@ -2,7 +2,7 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="README.en.md">English</a>
 
-<img src="docs/images/de/banner.png" width="100%" alt="Windows Stats: schlanke Systemanzeige direkt in der Windows-Taskleiste. Für Windows 10 und 11, kostenlos, ohne Telemetrie und Konto. Rechts das CPU- und das Datenträger-Fenster über der Leiste">
+<img src="docs/images/de/banner.png" width="100%" alt="Gimbo Stats: schlanke Systemanzeige direkt in der Windows-Taskleiste. Für Windows 10 und 11, kostenlos, ohne Telemetrie und Konto. Rechts das CPU- und das Datenträger-Fenster über der Leiste">
 
 [Download](../../releases/latest) · [Installation](#installation) · [Funktionen](#funktionen) · [Sensoren](#sensoren) · [Datenschutz](#datenschutz-und-sicherheit) · [Änderungen](CHANGELOG.md)
 
@@ -28,7 +28,7 @@
 - **Statistik zum Datenverkehr** („Statistik öffnen“ im Netzwerk-Fenster): Tag, Woche, Monat, Jahr
   oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken,
   Linie oder Tabelle, Monatsübersicht, Rekorde (Höchstraten auch in Mbit/s), Verteilung nach Adapter und CSV-Export. Optional
-  warnt Windows Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
+  warnt Gimbo Stats bei 80 und 100 % eines monatlichen Datenvolumens (Grenze und Stichtag frei
   wählbar, ab Werk aus).
 - **Datenträger mit SMART**: im Detailfenster eine Tabelle mit einer Zeile je Laufwerk (bei nur einem
   eine Karte): Partitionen mit freiem Platz (auch über mehrere Laufwerke verteilte), Temperatur,
@@ -69,7 +69,7 @@
   Benachrichtigungen.
 - **Updates**: Einstellungen > Updates zeigt die Version; ein Klick sucht auf GitHub nach einer
   neuen, ein zweiter lädt sie, prüft sie gegen die SHA-256-Prüfsumme von GitHub, ersetzt die Dateien
-  und startet neu. Ab Werk sucht Windows Stats einmal am Tag selbst und installiert ein Update, sobald
+  und startet neu. Ab Werk sucht Gimbo Stats einmal am Tag selbst und installiert ein Update, sobald
   kein Fenster offen ist (beides abschaltbar).
 - **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke merken sich die Größe, die Sie
   ihnen geben; beim ersten Öffnen richten sie sich nach dem Inhalt, höchstens 70 % der
@@ -150,36 +150,44 @@ Wie die Bilder entstehen, steht in der [Anleitung für Screenshots](docs/screens
 
 **Für dein Benutzerkonto (ohne Administratorrechte):**
 
-1. `WindowsStats-<version>-x64.zip` unter [Releases](../../releases) herunterladen und entpacken.
-2. `Install.cmd` doppelklicken. Das Programm wird nach `%LOCALAPPDATA%\Programs\Windows Stats` kopiert,
+1. `GimboStats-<version>-x64.zip` unter [Releases](../../releases) herunterladen und entpacken.
+2. `Install.cmd` doppelklicken. Das Programm wird nach `%LOCALAPPDATA%\Programs\Gimbo Stats` kopiert,
    ins Startmenü eingetragen und auf Wunsch mit Windows gestartet.
-3. **Deinstallieren:** Einstellungen > Apps > Windows Stats > Deinstallieren. Die Taskleiste bleibt,
+3. **Deinstallieren:** Einstellungen > Apps > Gimbo Stats > Deinstallieren. Die Taskleiste bleibt,
    wie sie war; gefragt wird, ob auch die Einstellungen gelöscht werden sollen.
 
-`WindowsStats.exe` lässt sich auch ohne Installation direkt aus dem entpackten Ordner starten.
+`GimboStats.exe` lässt sich auch ohne Installation direkt aus dem entpackten Ordner starten.
+
+**Umstieg von Windows Stats:** Gimbo Stats hieß bis Version 2.3.5 *Windows Stats* und gehört seit 3.0.0
+zur Gimbo-Familie. Der erste Start übernimmt alles: Eine laufende alte Version wird beendet, die Einstellungen
+und die Statistik ziehen von `%APPDATA%\WindowsStats` nach `%APPDATA%\GimboStats` um, und der Autostart (auch die
+Aufgabe der Option „Als Administrator starten“) zeigt danach auf Gimbo Stats. Wurde das ZIP über einen alten Ordner
+entpackt, entfernt Gimbo Stats dort `WindowsStats.exe` und das alte Sensor-Hilfsprogramm; `Install.cmd` ersetzt
+auch eine alte Installation samt Startmenü-Eintrag. Ein selbst angelegter Ordner wie `C:\Program Files\Windows Stats`
+behält seinen Namen.
 
 **Mit Administratorrechten (alle Sensoren):** CPU-Temperatur, Leistung, Lüfter und
 Mainboard-Spannungen brauchen den Treiber [PawnIO](https://pawnio.eu) und ein mit
-Administratorrechten laufendes Windows Stats. Dafür ist unter Einstellungen > Allgemein **Als
-Administrator starten** ab Werk an: Windows fragt beim Start nach, dann läuft Windows Stats mit
+Administratorrechten laufendes Gimbo Stats. Dafür ist unter Einstellungen > Allgemein **Als
+Administrator starten** ab Werk an: Windows fragt beim Start nach, dann läuft Gimbo Stats mit
 Administratorrechten. Wer das nicht will, schaltet die Option dort aus.
 
 - Ist **Mit Windows starten** an, startet es über eine Aufgabe in der Aufgabenplanung
-  (`WindowsStats`, bei der Anmeldung, höchste Rechte), damit beim Anmelden keine Nachfrage kommt; der
+  (`GimboStats`, bei der Anmeldung, höchste Rechte), damit beim Anmelden keine Nachfrage kommt; der
   normale Autostart-Eintrag entfällt dann.
 - Ein normaler Start (Startmenü, Doppelklick) fragt Windows jedes Mal nach den Rechten. Ein Nein
-  lässt Windows Stats ohne Administratorrechte laufen.
+  lässt Gimbo Stats ohne Administratorrechte laufen.
 - Ausschalten stellt den normalen Autostart wieder her; die Rechte gelten noch bis zum nächsten Start.
 - Dein Konto braucht Administratorrechte.
 
 **Sicherheit:** Eine Kopie, die mit Administratorrechten startet, gehört in einen Ordner, den nur
 Administratoren ändern dürfen. Liegt sie in deinem Benutzerprofil (wie nach `Install.cmd`), könnte ein
 Programm, das unter deinem Konto läuft, die Datei austauschen; sie liefe beim nächsten Anmelden mit
-Administratorrechten. Windows Stats warnt beim Einschalten, wenn es in so einem Ordner liegt. Sicherer: in einer PowerShell **als Administrator** im entpackten Ordner nach
-`C:\Program Files\WindowsStats` kopieren, von dort starten und die Option einschalten:
+Administratorrechten. Gimbo Stats warnt beim Einschalten, wenn es in so einem Ordner liegt. Sicherer: in einer PowerShell **als Administrator** im entpackten Ordner nach
+`C:\Program Files\Gimbo Stats` kopieren, von dort starten und die Option einschalten:
 
 ```powershell
-$dir = 'C:\Program Files\WindowsStats'
+$dir = 'C:\Program Files\Gimbo Stats'
 New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item -Recurse -Force .\* $dir
 ```
@@ -210,13 +218,13 @@ Copy-Item -Recurse -Force .\* $dir
 | Aktive Speicher-Timings | LibreHardwareMonitor + PawnIO-Treiber (Speichercontroller) | **Nötig**; JEDEC-Werte und Modultemperatur aus dem SPD-Chip |
 
 Erweiterte Sensoren sind ab Werk an (abschaltbar unter **Einstellungen > Sensoren**). Dafür läuft ein
-eigener Prozess, `sensors\WindowsStats.Sensors.exe`, mit denselben Rechten wie Windows Stats (etwa 60 MB
+eigener Prozess, `sensors\GimboStats.Sensors.exe`, mit denselben Rechten wie Gimbo Stats (etwa 60 MB
 Speicher) und endet zusammen mit ihm. Er liest nur, was gerade zu sehen ist: ständig CPU, die GPU
 im Hintergrund nur alle paar Sekunden, Mainboard, Speichermodule, Laufwerke und SMART nur bei
 offenem Fenster. Die Laufwerke werden nacheinander auf eigenen Threads gelesen: Ein schlafendes oder
 hängendes hält CPU, GPU und die übrigen Werte nicht auf und zeigt „Keine Antwort“. Kommt die Sensor-Bibliothek mit einem Laufwerk
 nicht zurecht, liest der Helfer dessen SMART-Werte direkt über Windows (SATA-Laufwerke); warum, steht
-in `%APPDATA%\WindowsStats\sensors.log`. Windows Stats **installiert nie einen Treiber**. Nicht
+in `%APPDATA%\GimboStats\sensors.log`. Gimbo Stats **installiert nie einen Treiber**. Nicht
 unterstützte Werte bleiben leer, statt erfundene Zahlen zu zeigen.
 
 **LibreHardwareMonitor aktualisieren:** Einstellungen > Sensoren zeigt die installierte Version.
@@ -225,37 +233,37 @@ unterstützte Werte bleiben leer, statt erfundene Zahlen zu zeigen.
 Prüfsumme von nuget.org geprüft, die Dateien werden ersetzt, das Hilfsprogramm damit getestet und
 wieder gestartet. Schlägt der Test fehl, kommen die bisherigen Dateien zurück. Für das Schreiben in
 den Programmordner braucht es die Rechte, die der Ordner verlangt (bei `C:\Program Files` ein mit
-Administratorrechten laufendes Windows Stats).
+Administratorrechten laufendes Gimbo Stats).
 
 ## Datenschutz und Sicherheit
 
 - **Keine** Telemetrie. Keine offenen Netzwerkports, keine Internetverbindung nötig. Einmal am Tag
-  fragt Windows Stats GitHub nach der neuesten Version (abschaltbar unter Einstellungen >
+  fragt Gimbo Stats GitHub nach der neuesten Version (abschaltbar unter Einstellungen >
   Updates); mitgeschickt wird nur, was jede Webanfrage enthält. **Nach Updates suchen** unter
   Einstellungen > Sensoren fragt nuget.org nach einer neueren LibreHardwareMonitor-Version.
 - **Die externe IP ist ab Werk an** (abschaltbar unter Einstellungen > Datenschutz; ausgeschaltet
-  schaltet sie erst ein Klick auf **Abrufen** im Netzwerk-Fenster wieder ein). Windows Stats fragt, nur solange das
+  schaltet sie erst ein Klick auf **Abrufen** im Netzwerk-Fenster wieder ein). Gimbo Stats fragt, nur solange das
   Netzwerk-Fenster offen ist und etwa alle 5 Minuten sowie nach einem Netzwechsel, `https://1.1.1.1/cdn-cgi/trace` von
   Cloudflare nach der Adresse; dabei sieht Cloudflare deine IP.
 - Die Statistik zum Datenverkehr bleibt auf dem Gerät: empfangene und gesendete Bytes je Adapter und Tag (die letzten Wochen
   auch je Stunde) in
-  `%APPDATA%\WindowsStats\traffic.csv`, ohne Ziele oder Inhalte. Das Statistikfenster setzt sie
+  `%APPDATA%\GimboStats\traffic.csv`, ohne Ziele oder Inhalte. Das Statistikfenster setzt sie
   ganz oder teilweise zurück.
 - Das Netzwerk-Fenster bietet eine optionale Latenzmessung, ab Werk aus. Solange das Fenster offen
   ist, sendet sie ICMP-Echo-Anfragen nur an die Adresse, die du einträgst (ein Hostname braucht
   eventuell eine DNS-Abfrage). Sie weicht nie auf TCP aus und fragt keine DNS-Server oder Gateways ab.
-- **Mikrofon- und Kamerawarnungen sind ab Werk aus.** Eingeschaltet schaut Windows Stats alle paar
+- **Mikrofon- und Kamerawarnungen sind ab Werk aus.** Eingeschaltet schaut Gimbo Stats alle paar
   Sekunden, welche Programme einen Aufnahmekanal am Mikrofon offen haben, und liest die
   Nutzungseinträge, die Windows für seine eigene Datenschutzseite führt. Es hört nie mit: Kein Ton und
   kein Bild wird gelesen, aufgenommen, gespeichert oder gesendet.
 - Fordert Administratorrechte nur an, wenn **Als Administrator starten** an ist (ab Werk an; ein Nein
   bei der Nachfrage von Windows lässt es ohne laufen; ausgeschaltet `asInvoker`);
   die eigenen Einstellungen nutzen nur Benutzerschlüssel (`HKCU`), dazu mit der Option die Aufgabe
-  `WindowsStats` in der Aufgabenplanung.
+  `GimboStats` in der Aufgabenplanung.
 - Gemessen wird in einem eigenen Thread: Das in die Taskleiste eingebettete Fenster wartet nie darauf
   und kann den Explorer nicht blockieren. Startet der Explorer neu, hängt sich die Leiste von selbst
   wieder ein.
-- Einstellungen liegen in `%APPDATA%\WindowsStats\config.toml`, das Protokoll in `WindowsStats.log`.
+- Einstellungen liegen in `%APPDATA%\GimboStats\config.toml`, das Protokoll in `GimboStats.log`.
   Ein ungültiger Wert wird einzeln verworfen; der Rest der Datei bleibt erhalten.
 
 ## Leistung
@@ -266,8 +274,8 @@ Netzwerk), Aktualisierung jede Sekunde, alle Fenster zu, über je zwei Minuten:
 
 | Prozess | CPU | Privater Speicher |
 |---|---|---|
-| `WindowsStats.exe` | 0,6–0,8 % eines Kerns, etwa **0,05 % der gesamten CPU** | etwa 43 MB |
-| `WindowsStats.Sensors.exe` (erweiterte Sensoren) | etwa 0,4 % eines Kerns | etwa 55 MB |
+| `GimboStats.exe` | 0,6–0,8 % eines Kerns, etwa **0,05 % der gesamten CPU** | etwa 43 MB |
+| `GimboStats.Sensors.exe` (erweiterte Sensoren) | etwa 0,4 % eines Kerns | etwa 55 MB |
 
 Eine Messung aller Werte dauert etwa 1,8 ms. Der Sensor-Helfer liest seit 2.0.0 nur, was gerade zu
 sehen ist (vorher etwa 1,3 % eines Kerns). Die CPU-Last weicht höchstens 2 Punkte vom Task-Manager
@@ -287,7 +295,7 @@ abgeschaltet hat.
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 ```
 
-Ergebnis: `target\release\WindowsStats.exe` und `dist\WindowsStats-<version>-x64.zip` (Programm,
+Ergebnis: `target\release\GimboStats.exe` und `dist\GimboStats-<version>-x64.zip` (Programm,
 Sensor-Hilfsprogramm, Lizenzen, `Install.cmd`). Icon, Versionsinfo und Manifest bettet `build.rs` ein.
 
 Auf GitHub baut und testet `.github/workflows/build.yml` jeden Push auf `main`. Steht in `Cargo.toml` eine neue Version und in
@@ -297,14 +305,14 @@ beiden Changelogs ein Abschnitt dazu, legt er das Release an (Tag `v<version>`, 
 ## Kommandozeile
 
 ```
-WindowsStats.exe                   starten
-WindowsStats.exe --settings        Einstellungen öffnen
-WindowsStats.exe --install         für dieses Konto installieren (--quiet: ohne Rückfragen)
-WindowsStats.exe --uninstall       deinstallieren (--quiet: ohne Rückfragen, Einstellungen bleiben)
-WindowsStats.exe --quit            laufende Instanz sauber beenden
-WindowsStats.exe --dump 10 1000    10 Messwerte als JSON-Zeilen ausgeben
-WindowsStats.exe --taskbar-items   Elemente der Taskleiste auflisten (Diagnose)
-WindowsStats.exe --version
+GimboStats.exe                   starten
+GimboStats.exe --settings        Einstellungen öffnen
+GimboStats.exe --install         für dieses Konto installieren (--quiet: ohne Rückfragen)
+GimboStats.exe --uninstall       deinstallieren (--quiet: ohne Rückfragen, Einstellungen bleiben)
+GimboStats.exe --quit            laufende Instanz sauber beenden
+GimboStats.exe --dump 10 1000    10 Messwerte als JSON-Zeilen ausgeben
+GimboStats.exe --taskbar-items   Elemente der Taskleiste auflisten (Diagnose)
+GimboStats.exe --version
 ```
 
 ## Tests
@@ -324,7 +332,7 @@ kann vor einem unbekannten Herausgeber warnen, und Virenscanner melden neue Vers
 heuristisch. Lade nur von der Releases-Seite dieses Repos.
 
 **Warum fehlt die CPU-Temperatur?** Sie braucht das Sensor-Hilfsprogramm, den PawnIO-Treiber und ein
-mit Administratorrechten laufendes Windows Stats (siehe [Installation](#installation)). Was die
+mit Administratorrechten laufendes Gimbo Stats (siehe [Installation](#installation)). Was die
 Hardware nicht liefert, bleibt leer.
 
 **Kann die Leiste auf jedem Monitor erscheinen?** Noch nicht: Sie erscheint in der Taskleiste des
@@ -334,8 +342,8 @@ Hauptmonitors.
 an derselben Stelle. Unter Windows 11 wechselt sie eventuell die Seite oder blendet hintere Widgets
 aus, um keine Programmsymbole zu verdecken. Über einer Vollbildanwendung blendet sie sich aus.
 
-**Wo melde ich einen Fehler?** Als Issue mit Windows-Version/Build, Version von Windows Stats und den
-Schritten zum Nachstellen. Private Angaben aus `%APPDATA%\WindowsStats\WindowsStats.log` vor dem
+**Wo melde ich einen Fehler?** Als Issue mit Windows-Version/Build, Version von Gimbo Stats und den
+Schritten zum Nachstellen. Private Angaben aus `%APPDATA%\GimboStats\GimboStats.log` vor dem
 Anhängen entfernen.
 
 ## Code-Signatur
@@ -344,7 +352,7 @@ Die Releases sind derzeit nicht signiert. Siehe [Richtlinie zu Code-Signatur und
 
 ## Danke
 
-Windows Stats baut auf der Arbeit anderer auf. Danke an:
+Gimbo Stats baut auf der Arbeit anderer auf. Danke an:
 
 - **[husodrn46](https://github.com/husodrn46)** für **[windows-stats](https://github.com/husodrn46/windows-stats)**
   (MIT), das Projekt, das hier weitergeführt wird.
@@ -360,6 +368,8 @@ Windows Stats baut auf der Arbeit anderer auf. Danke an:
 - **Microsoft und die Mitwirkenden an [windows-rs](https://github.com/microsoft/windows-rs)**, die
   **.NET Foundation**, die Betreuer von **[serde](https://serde.rs) und [toml](https://github.com/toml-rs/toml)**
   und **das Rust-Projekt**.
+
+<p align="center"><img src="docs/banner.png" width="760" alt="Gimbo Stats"></p>
 
 ## Lizenz
 

@@ -23,7 +23,7 @@ pub struct Toast {
 impl Toast {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
         let cls = wide(class);
-        let title = wide("Windows Stats notification");
+        let title = wide("Gimbo Stats notification");
         let hwnd = unsafe {
             CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, pcwstr(&cls), pcwstr(&title), WS_POPUP, 0, 0, 10, 10, None, None, hinstance, None).ok()?
         };
@@ -79,7 +79,7 @@ impl Toast {
             self.canvas.draw_text(l, x, y, bf, t.dim);
             y += lh;
         }
-        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join("toast.bmp"));
         }
         unsafe {

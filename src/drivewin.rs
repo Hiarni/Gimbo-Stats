@@ -387,7 +387,7 @@ impl DriveWin {
         self.content_h = end;
         self.fit.apply(self.hwnd, end + pad, h);
         if present {
-            if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+            if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
                 // the whole page, however tall (the window stops at the screen edge)
                 let full = end + pad;
                 let mut page = Canvas::new();

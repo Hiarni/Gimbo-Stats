@@ -2,7 +2,7 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="README.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
 
-<img src="docs/images/en/banner.png" width="100%" alt="Windows Stats: a lean system monitor right in the Windows taskbar. For Windows 10 and 11, free, no telemetry, no account. On the right the CPU and disk panels above the strip">
+<img src="docs/images/en/banner.png" width="100%" alt="Gimbo Stats: a lean system monitor right in the Windows taskbar. For Windows 10 and 11, free, no telemetry, no account. On the right the CPU and disk panels above the strip">
 
 [Download](../../releases/latest) · [Install](#install) · [Features](#features) · [Sensors](#sensors) · [Privacy](#privacy-and-security) · [Changelog](CHANGELOG.en.md)
 
@@ -27,7 +27,7 @@
   [Privacy](#privacy-and-security)), traffic since start, today, this month and in total.
 - **Traffic statistics** ("Open statistics" in the network panel): day, week, month, year or all
   time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
-  table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Windows Stats warns at
+  table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Gimbo Stats warns at
   80 and 100 % of a monthly data cap (limit and reset day of your choice, off by default).
 - **Disks with SMART**: in the detail panel a table with one row per drive (a card when there is
   only one): volumes with free space (including volumes spread over several drives), temperature,
@@ -65,7 +65,7 @@
   full-screen game or presentation runs or Focus is on.
 - **Updates**: Settings > Updates shows the version; a click looks for a new one on GitHub, a second
   one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
-  restarts. By default Windows Stats looks once a day by itself and installs an update when no
+  restarts. By default Gimbo Stats looks once a day by itself and installs an update when no
   window is open (both can be switched off).
 - **Windows sized to their content**: settings, statistics and drives remember the size you give
   them; the first time they fit their content, at most 70 % of the screen height, the rest scrolls
@@ -144,34 +144,42 @@ The [capture guide](docs/screenshots.md) shows how these images are made.
 
 **For your user account (no administrator rights):**
 
-1. Download `WindowsStats-<version>-x64.zip` from [Releases](../../releases) and unzip it.
-2. Double-click `Install.cmd`. The program is copied to `%LOCALAPPDATA%\Programs\Windows Stats`, added
+1. Download `GimboStats-<version>-x64.zip` from [Releases](../../releases) and unzip it.
+2. Double-click `Install.cmd`. The program is copied to `%LOCALAPPDATA%\Programs\Gimbo Stats`, added
    to the Start menu and, if you like, started with Windows.
-3. **Uninstall:** Settings > Apps > Windows Stats > Uninstall. The taskbar is left as it was; you are
+3. **Uninstall:** Settings > Apps > Gimbo Stats > Uninstall. The taskbar is left as it was; you are
    asked whether to delete your settings as well.
 
-You can also just run `WindowsStats.exe` from the unzipped folder.
+You can also just run `GimboStats.exe` from the unzipped folder.
+
+**Coming from Windows Stats:** Gimbo Stats was called *Windows Stats* up to version 2.3.5 and has been part of
+the Gimbo family since 3.0.0. Its first start takes everything over: a running old version is closed, the settings
+and statistics move from `%APPDATA%\WindowsStats` to `%APPDATA%\GimboStats`, and starting with Windows (also the
+task of the "Run as administrator" option) then points to Gimbo Stats. If the ZIP was unzipped over an old folder,
+Gimbo Stats removes `WindowsStats.exe` and the old sensor helper there; `Install.cmd` also replaces an old
+installation and its Start menu entry. A folder you created yourself, such as `C:\Program Files\Windows Stats`,
+keeps its name.
 
 **With administrator rights (all sensors):** CPU temperature, power, fans and motherboard voltages
-need the [PawnIO](https://pawnio.eu) driver and Windows Stats running with administrator rights. For
+need the [PawnIO](https://pawnio.eu) driver and Gimbo Stats running with administrator rights. For
 this, **Run as administrator** in Settings > General is on by default: Windows asks at start, then
-Windows Stats runs with administrator rights. If you do not want that, switch the option off there.
+Gimbo Stats runs with administrator rights. If you do not want that, switch the option off there.
 
-- With **Start with Windows** on, a task in Task Scheduler starts it (`WindowsStats`, at sign-in,
+- With **Start with Windows** on, a task in Task Scheduler starts it (`GimboStats`, at sign-in,
   highest privileges), so signing in brings no prompt; the normal autostart entry goes away.
 - A normal start (Start menu, double-click) asks Windows for the rights every time. Saying no lets
-  Windows Stats run without administrator rights.
+  Gimbo Stats run without administrator rights.
 - Turning it off brings the normal autostart back; the rights last until the next start.
 - Your account needs administrator rights.
 
 **Security:** a copy that starts with administrator rights belongs in a folder only administrators
 can change. In your user profile (where `Install.cmd` puts it), a program running under your account
-could swap the file, and it would run with administrator rights at your next sign-in. Windows Stats warns when the option is turned on in such a folder. Safer:
-in an **administrator** PowerShell inside the unzipped folder, copy it to `C:\Program Files\WindowsStats`,
+could swap the file, and it would run with administrator rights at your next sign-in. Gimbo Stats warns when the option is turned on in such a folder. Safer:
+in an **administrator** PowerShell inside the unzipped folder, copy it to `C:\Program Files\Gimbo Stats`,
 start it from there and turn the option on:
 
 ```powershell
-$dir = 'C:\Program Files\WindowsStats'
+$dir = 'C:\Program Files\Gimbo Stats'
 New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item -Recurse -Force .\* $dir
 ```
@@ -202,13 +210,13 @@ Copy-Item -Recurse -Force .\* $dir
 | Active memory timings | LibreHardwareMonitor + PawnIO driver (memory controller) | **Required**; JEDEC values and module temperature from the SPD chip |
 
 Advanced sensors are on by default (they can be switched off in **Settings > Sensors**). A separate process,
-`sensors\WindowsStats.Sensors.exe`, runs with the rights of Windows Stats (about 60 MB of memory)
+`sensors\GimboStats.Sensors.exe`, runs with the rights of Gimbo Stats (about 60 MB of memory)
 and ends together with it. It reads only what is on screen: the CPU all the time, the GPU every few
 seconds in the background, and the motherboard, memory modules, drives and SMART only while their
 window is open. The drives are read one after another on threads of their own: one that is asleep or hangs
 does not hold up the CPU, GPU and other readings and shows “No answer”. Where the sensor library cannot handle a drive, the helper
 reads its SMART values straight from Windows (SATA drives); why is noted in
-`%APPDATA%\WindowsStats\sensors.log`. Windows Stats **never installs a driver**. Unsupported readings stay empty
+`%APPDATA%\GimboStats\sensors.log`. Gimbo Stats **never installs a driver**. Unsupported readings stay empty
 instead of showing made-up values.
 
 **Updating LibreHardwareMonitor:** Settings > Sensors shows the installed version. **Check for
@@ -216,36 +224,36 @@ updates** asks nuget.org for the newest stable release; if there is one, **Updat
 the sensor helper is stopped, every package is checked against the SHA-512 that nuget.org publishes,
 the files are replaced, the helper is tested with them and started again. If the test fails, the
 previous files are put back. Writing to the program folder needs the rights the folder demands (for
-`C:\Program Files` an elevated Windows Stats).
+`C:\Program Files` an elevated Gimbo Stats).
 
 ## Privacy and security
 
-- **No** telemetry. No network ports, no internet connection needed. Once a day Windows Stats asks
+- **No** telemetry. No network ports, no internet connection needed. Once a day Gimbo Stats asks
   GitHub for the newest version (can be switched off in Settings > Updates); it sends
   nothing beyond what every web request contains. **Check for updates** in Settings > Sensors asks
   nuget.org for a newer LibreHardwareMonitor.
 - **The external IP is on by default** (it can be switched off in Settings > Privacy; once off, only a
   click on **Fetch** in the network panel turns it on again). Only while the network panel is open and about
-  every 5 minutes and after a network change, Windows Stats asks Cloudflare's `https://1.1.1.1/cdn-cgi/trace` for the
+  every 5 minutes and after a network change, Gimbo Stats asks Cloudflare's `https://1.1.1.1/cdn-cgi/trace` for the
   address; Cloudflare sees your IP doing so.
 - The traffic statistics stay on the device: received and sent bytes per adapter and day (the last weeks also per
   hour) in
-  `%APPDATA%\WindowsStats\traffic.csv`, without destinations or content. The statistics window
+  `%APPDATA%\GimboStats\traffic.csv`, without destinations or content. The statistics window
   resets them in whole or in part.
 - The network panel offers optional latency measurement. It is off by default. While the network
   panel is open, it sends ICMP echo requests only to the address you choose. Hostnames may require a
   DNS lookup. It never falls back to TCP or probes adapter DNS servers or gateways.
-- **Microphone and camera warnings are off by default.** When switched on, Windows Stats looks, every
+- **Microphone and camera warnings are off by default.** When switched on, Gimbo Stats looks, every
   few seconds, at which programs have a recording stream open on a microphone and at the usage
   records Windows keeps for its own privacy page. It never listens: no sound or image is read,
   recorded, stored or sent.
 - Asks for administrator rights only with **Run as administrator** on (on by default; saying no to
   the Windows prompt lets it run without them; when off, `asInvoker`); its own
-  settings use only per-user keys (`HKCU`), plus the `WindowsStats` task in Task Scheduler with the
+  settings use only per-user keys (`HKCU`), plus the `GimboStats` task in Task Scheduler with the
   option.
 - Measuring runs on its own thread, so the window embedded in the taskbar never waits for it and
   cannot make Explorer hang. When Explorer restarts, the strip reattaches by itself.
-- Settings live in `%APPDATA%\WindowsStats\config.toml`, the log in `WindowsStats.log`. A setting
+- Settings live in `%APPDATA%\GimboStats\config.toml`, the log in `GimboStats.log`. A setting
   with an invalid value is dropped on its own; the rest of the file is kept.
 
 ## Performance
@@ -256,8 +264,8 @@ updating every second, all windows closed, over two minutes each:
 
 | Process | CPU | Private memory |
 |---|---|---|
-| `WindowsStats.exe` | 0.6–0.8% of one core, about **0.05% of the machine's CPU** | about 43 MB |
-| `WindowsStats.Sensors.exe` (extended sensors) | about 0.4% of one core | about 55 MB |
+| `GimboStats.exe` | 0.6–0.8% of one core, about **0.05% of the machine's CPU** | about 43 MB |
+| `GimboStats.Sensors.exe` (extended sensors) | about 0.4% of one core | about 55 MB |
 
 Reading every value once takes about 1.8 ms. Since 2.0.0 the sensor helper reads only what is on
 screen (before, about 1.3% of one core). CPU load matches Task Manager within 2 points
@@ -276,7 +284,7 @@ off in Settings > Appearance and stay off while animation effects are off in Win
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 ```
 
-Output: `target\release\WindowsStats.exe` and `dist\WindowsStats-<version>-x64.zip` (app, sensor
+Output: `target\release\GimboStats.exe` and `dist\GimboStats-<version>-x64.zip` (app, sensor
 helper, licences, `Install.cmd`). Icon, version information and manifest are embedded by `build.rs`.
 
 On GitHub, `.github/workflows/build.yml` builds and tests every push to `main`. With a new version in `Cargo.toml` and a
@@ -286,14 +294,14 @@ section for it in both changelogs it creates the release (tag `v<version>`, pack
 ## Command line
 
 ```
-WindowsStats.exe                   start
-WindowsStats.exe --settings        open the settings window
-WindowsStats.exe --install         install for this user (--quiet: no questions)
-WindowsStats.exe --uninstall       uninstall (--quiet: no questions, settings kept)
-WindowsStats.exe --quit            close the running app cleanly
-WindowsStats.exe --dump 10 1000    print 10 samples as JSON lines
-WindowsStats.exe --taskbar-items   list the taskbar's items (diagnostics)
-WindowsStats.exe --version
+GimboStats.exe                   start
+GimboStats.exe --settings        open the settings window
+GimboStats.exe --install         install for this user (--quiet: no questions)
+GimboStats.exe --uninstall       uninstall (--quiet: no questions, settings kept)
+GimboStats.exe --quit            close the running app cleanly
+GimboStats.exe --dump 10 1000    print 10 samples as JSON lines
+GimboStats.exe --taskbar-items   list the taskbar's items (diagnostics)
+GimboStats.exe --version
 ```
 
 ## Tests
@@ -323,9 +331,9 @@ taskbar.
 in the same area. On Windows 11 it may move sides or hide trailing widgets to avoid covering task
 buttons. It hides over a full-screen application.
 
-**Where do I report a problem?** Open an issue with the Windows version/build, the Windows Stats
+**Where do I report a problem?** Open an issue with the Windows version/build, the Gimbo Stats
 version and steps to reproduce. Remove private information from
-`%APPDATA%\WindowsStats\WindowsStats.log` before attaching it.
+`%APPDATA%\GimboStats\GimboStats.log` before attaching it.
 
 ## Code signing policy
 
@@ -333,7 +341,7 @@ Releases are currently unsigned. See the [code signing and privacy policy](CODE_
 
 ## Acknowledgements
 
-Windows Stats stands on the work of others. Thank you:
+Gimbo Stats stands on the work of others. Thank you:
 
 - **[husodrn46](https://github.com/husodrn46)** for **[windows-stats](https://github.com/husodrn46/windows-stats)**
   (MIT), the project this one continues.
@@ -350,6 +358,8 @@ Windows Stats stands on the work of others. Thank you:
 - **Microsoft and the [windows-rs](https://github.com/microsoft/windows-rs) contributors**, the
   **.NET Foundation**, the **[serde](https://serde.rs) and [toml](https://github.com/toml-rs/toml)
   maintainers** and **the Rust project**.
+
+<p align="center"><img src="docs/banner.png" width="760" alt="Gimbo Stats"></p>
 
 ## Licence
 

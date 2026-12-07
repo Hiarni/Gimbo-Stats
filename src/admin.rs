@@ -70,11 +70,11 @@ fn user_sid() -> Option<String> {
     }
 }
 
-/// Name of the logon task: "WindowsStats"; a separate settings home (tests) gets its own.
+/// Name of the logon task: "GimboStats"; a separate settings home (tests) gets its own.
 pub fn task_name() -> String {
     match crate::util::instance_tag() {
-        Some(tag) => format!("WindowsStats-{tag}"),
-        None => "WindowsStats".to_string(),
+        Some(tag) => format!("GimboStats-{tag}"),
+        None => "GimboStats".to_string(),
     }
 }
 
@@ -113,7 +113,7 @@ fn xml_escape(s: &str) -> String {
 /// The command line arguments every copy started for this one gets: the settings home, when it
 /// is not the default one (an elevated process does not inherit the environment).
 pub fn home_args() -> Vec<String> {
-    match std::env::var_os("WINDOWS_STATS_HOME") {
+    match std::env::var_os("GIMBO_STATS_HOME") {
         Some(h) => vec!["--home".into(), h.to_string_lossy().into_owned()],
         None => Vec::new(),
     }
@@ -128,7 +128,7 @@ pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Windows Stats: starts with administrator rights at sign-in (Settings &gt; General).</Description>
+    <Description>Gimbo Stats: starts with administrator rights at sign-in (Settings &gt; General).</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -190,7 +190,7 @@ fn create_task(exe: &Path) -> bool {
     for u in xml.encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
-    let file = std::env::temp_dir().join(format!("WindowsStats-task-{}.xml", std::process::id()));
+    let file = std::env::temp_dir().join(format!("GimboStats-task-{}.xml", std::process::id()));
     if let Err(e) = std::fs::write(&file, bytes) {
         crate::log!("autostart task: {e}");
         return false;
@@ -199,6 +199,21 @@ fn create_task(exe: &Path) -> bool {
     let _ = std::fs::remove_file(&file);
     crate::log!("autostart task for {}: {}", exe.display(), if ok { "created" } else { "failed" });
     ok
+}
+
+/// Whether a logon task of this name exists (`refresh_task` for the current one).
+pub fn task_exists(name: &str) -> bool {
+    run_schtasks(&["/Query", "/TN", name])
+}
+
+/// The logon task for `exe` (administrator rights needed).
+pub fn create_task_for(exe: &Path) -> bool {
+    create_task(exe)
+}
+
+/// Remove the logon task `name` (an old one; administrator rights needed).
+pub fn delete_task_named(name: &str) -> bool {
+    run_schtasks(&["/Delete", "/TN", name, "/F"])
 }
 
 fn delete_task() -> bool {
@@ -436,8 +451,8 @@ mod tests {
 
     #[test]
     fn task_xml_escapes_and_runs_with_highest_privileges() {
-        let x = task_xml(Path::new(r"C:\Program Files\A&B\WindowsStats.exe"), "S-1-5-21-1", &["--home".into(), r"C:\t m".into()]);
-        assert!(x.contains(r"<Command>C:\Program Files\A&amp;B\WindowsStats.exe</Command>"));
+        let x = task_xml(Path::new(r"C:\Program Files\A&B\GimboStats.exe"), "S-1-5-21-1", &["--home".into(), r"C:\t m".into()]);
+        assert!(x.contains(r"<Command>C:\Program Files\A&amp;B\GimboStats.exe</Command>"));
         assert!(x.contains(r"<WorkingDirectory>C:\Program Files\A&amp;B</WorkingDirectory>"));
         assert!(x.contains(r#"<Arguments>--home &quot;C:\t m&quot;</Arguments>"#));
         assert!(x.contains("<RunLevel>HighestAvailable</RunLevel>"));
@@ -445,12 +460,12 @@ mod tests {
         assert_eq!(x.matches("<UserId>S-1-5-21-1</UserId>").count(), 2);
     }
 
-    /// Manual check: writes the task for this user to WINDOWS_STATS_TASK_XML, for
+    /// Manual check: writes the task for this user to GIMBO_STATS_TASK_XML, for
     /// `schtasks /Create /XML` (run with `--ignored`).
     #[test]
     #[ignore]
     fn write_task_xml_for_a_manual_check() {
-        let Some(path) = std::env::var_os("WINDOWS_STATS_TASK_XML") else { return };
+        let Some(path) = std::env::var_os("GIMBO_STATS_TASK_XML") else { return };
         let xml = task_xml(&std::env::current_exe().unwrap(), &user_sid().expect("sid"), &["--home".into(), r"C:\t m".into()]);
         let mut bytes = vec![0xFF, 0xFE];
         for u in xml.encode_utf16() {

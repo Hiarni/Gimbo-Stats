@@ -1,7 +1,7 @@
 //! Per-user installation without administrator rights:
 //!
 //! * `--install`: copies the program (with the sensor helper and the licences) to
-//!   %LOCALAPPDATA%\Programs\Windows Stats, adds a Start menu shortcut and an entry in
+//!   %LOCALAPPDATA%\Programs\Gimbo Stats, adds a Start menu shortcut and an entry in
 //!   Settings > Apps (HKCU), optionally starts it with Windows, and launches it;
 //! * `--uninstall` (what Settings > Apps runs): closes the running app, removes the autostart
 //!   value, the shortcut, the Apps entry and the program folder; the settings folder only when
@@ -16,20 +16,20 @@ use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, HKEY_CUR
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsStats";
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GimboStats";
 
 pub fn install_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Programs").join("Windows Stats")
+    base.join("Programs").join("Gimbo Stats")
 }
 
 fn shortcut_path() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join(r"Microsoft\Windows\Start Menu\Programs").join("Windows Stats.lnk")
+    base.join(r"Microsoft\Windows\Start Menu\Programs").join("Gimbo Stats.lnk")
 }
 
 fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_STYLE) -> windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_RESULT {
-    let title = wide("Windows Stats");
+    let title = wide("Gimbo Stats");
     let text = wide(text);
     unsafe { MessageBoxW(None, pcwstr(&text), pcwstr(&title), flags) }
 }
@@ -72,7 +72,7 @@ fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         let t = wide(&target.display().to_string());
         let dir = wide(&target.parent().map(|p| p.display().to_string()).unwrap_or_default());
-        let desc = wide("Windows Stats");
+        let desc = wide("Gimbo Stats");
         link.SetPath(pcwstr(&t))?;
         link.SetWorkingDirectory(pcwstr(&dir))?;
         link.SetDescription(pcwstr(&desc))?;
@@ -137,7 +137,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut size: u64 = 0;
     std::fs::create_dir_all(dir)?;
-    size += copy_retry(exe, &dir.join("WindowsStats.exe"))?;
+    size += copy_retry(exe, &dir.join("GimboStats.exe"))?;
     for f in ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.md", "README.en.md"] {
         if src.join(f).exists() {
             size += copy_retry(&src.join(f), &dir.join(f))?;
@@ -161,6 +161,8 @@ pub fn install(quiet: bool) {
         }
         return;
     }
+    // Windows Stats, the name until 2.3.5: closed, its settings taken over
+    crate::migrate::before_install();
     let was_running = close_running();
     let size = match copy_files(&exe, &dir) {
         Ok(size) => size,
@@ -170,13 +172,14 @@ pub fn install(quiet: bool) {
                 message(&tf("install.failed", &[("err", &e.to_string())]), MB_OK | MB_ICONWARNING);
             } else if was_running {
                 // bring back whatever is installed rather than leave the user without it
-                let _ = std::process::Command::new(dir.join("WindowsStats.exe")).current_dir(&dir).spawn();
+                let _ = std::process::Command::new(dir.join("GimboStats.exe")).current_dir(&dir).spawn();
             }
             return;
         }
     };
     let installed = register(&dir, size);
     crate::log!("installed to {}", dir.display());
+    crate::migrate::installed(&dir, &installed);
     // the autostart value points at the installed copy
     if quiet {
         // scripted (winget, scripts): no questions, no autostart; started again only if the
@@ -201,14 +204,14 @@ pub fn install(quiet: bool) {
 
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.
 fn register(dir: &Path, size: u64) -> PathBuf {
-    let installed = dir.join("WindowsStats.exe");
+    let installed = dir.join("GimboStats.exe");
     if let Err(e) = create_shortcut(&installed, &shortcut_path()) {
         crate::log!("install: shortcut failed: {e}");
     }
     let quoted = format!("\"{}\"", installed.display());
-    set_sz("DisplayName", "Windows Stats");
+    set_sz("DisplayName", "Gimbo Stats");
     set_sz("DisplayVersion", crate::util::VERSION);
-    set_sz("Publisher", "Windows Stats");
+    set_sz("Publisher", "Gimbo Stats");
     set_sz("DisplayIcon", &installed.display().to_string());
     set_sz("InstallLocation", &dir.display().to_string());
     set_sz("UninstallString", &format!("{quoted} --uninstall"));

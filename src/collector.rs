@@ -256,7 +256,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         Some(h) => {
                             let (r, info) = h.readings();
                             let smart = h.smart();
-                            if smart.is_empty() && std::env::var_os("WINDOWS_STATS_DEBUG_SMART").is_some() {
+                            if smart.is_empty() && std::env::var_os("GIMBO_STATS_DEBUG_SMART").is_some() {
                                 let d = &metrics.data;
                                 metrics.data.smart = d.disks.iter().map(|x| crate::sensorhost::sample_smart(x.index, x.bus == "NVMe")).collect();
                             } else {

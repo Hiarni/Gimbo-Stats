@@ -121,23 +121,23 @@ pub fn system_light_theme() -> bool {
     ) == Some(1)
 }
 
-/// Settings and log live in the user's profile: %APPDATA%\WindowsStats. `WINDOWS_STATS_HOME`
+/// Settings and log live in the user's profile: %APPDATA%\GimboStats. `GIMBO_STATS_HOME`
 /// overrides it (tests run against a scratch directory and leave the real settings alone).
 pub fn config_dir() -> std::path::PathBuf {
-    if let Some(home) = std::env::var_os("WINDOWS_STATS_HOME") {
+    if let Some(home) = std::env::var_os("GIMBO_STATS_HOME") {
         return std::path::PathBuf::from(home);
     }
     let base = std::env::var_os("APPDATA")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    base.join("WindowsStats")
+    base.join("GimboStats")
 }
 
-/// A separate settings home (`WINDOWS_STATS_HOME`, used by tests) runs as its own instance:
+/// A separate settings home (`GIMBO_STATS_HOME`, used by tests) runs as its own instance:
 /// this tag goes into the single-instance mutex and the hidden window's title. None normally.
 pub fn instance_tag() -> Option<String> {
     use std::hash::{Hash, Hasher};
-    let home = std::env::var_os("WINDOWS_STATS_HOME")?;
+    let home = std::env::var_os("GIMBO_STATS_HOME")?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     home.hash(&mut h);
     Some(format!("{:016x}", h.finish()))
@@ -146,16 +146,16 @@ pub fn instance_tag() -> Option<String> {
 /// Title of the hidden window, which `--quit` looks for.
 pub fn hidden_title() -> String {
     match instance_tag() {
-        Some(tag) => format!("Windows Stats [{tag}]"),
-        None => "Windows Stats".to_string(),
+        Some(tag) => format!("Gimbo Stats [{tag}]"),
+        None => "Gimbo Stats".to_string(),
     }
 }
 
 pub fn log_path() -> std::path::PathBuf {
-    config_dir().join("WindowsStats.log")
+    config_dir().join("GimboStats.log")
 }
 
-/// Keeps the log small: past 1 MB it moves to WindowsStats.log.old at start-up.
+/// Keeps the log small: past 1 MB it moves to GimboStats.log.old at start-up.
 pub fn rotate_log() {
     let path = log_path();
     if std::fs::metadata(&path).map(|m| m.len() > 1 << 20).unwrap_or(false) {
@@ -299,7 +299,7 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w:
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
     use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
     let [x, y, w, h] = saved else { return false };
-    if *w <= 0 || *h <= 0 || std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
+    if *w <= 0 || *h <= 0 || std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
         return false;
     }
     unsafe {
@@ -359,7 +359,7 @@ pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i
     }
 }
 
-/// When a window of Windows Stats fits its height to its page: only when it opens without a
+/// When a window of Gimbo Stats fits its height to its page: only when it opens without a
 /// size of the user's (the first time, or after the saved place left the screens), and then no
 /// taller than `AUTO_HEIGHT_SHARE` of the screen. A size the user gave it is kept as it is (it
 /// is saved when the window is moved, resized or closed); a maximised window is left alone.
@@ -412,7 +412,7 @@ pub fn app_started() -> std::time::Instant {
     i
 }
 
-/// Local day and minute of the day when Windows Stats started.
+/// Local day and minute of the day when Gimbo Stats started.
 fn start_stamp() -> (crate::traffic::Day, u32) {
     static STAMP: std::sync::OnceLock<(crate::traffic::Day, u32)> = std::sync::OnceLock::new();
     *STAMP.get_or_init(|| {
@@ -445,9 +445,9 @@ pub fn format_duration(secs: u32) -> String {
 }
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "WindowsStats";
+const RUN_VALUE: &str = "GimboStats";
 
-/// True when the HKCU Run entry for Windows Stats exists (whichever copy it starts).
+/// True when the HKCU Run entry for Gimbo Stats exists (whichever copy it starts).
 pub fn run_entry_exists() -> bool {
     let k = wide(RUN_KEY);
     let v = wide(RUN_VALUE);

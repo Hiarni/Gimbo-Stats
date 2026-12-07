@@ -3,7 +3,7 @@
 //! * `--dump [samples] [interval_ms]` runs the collectors without any window and prints one
 //!   JSON object per sample, then a summary with the cost of collecting (own CPU time, memory).
 //!   `scripts\compare-taskmgr.ps1` compares these values with Windows' own performance counters.
-//! * `--quit` asks a running Windows Stats to close (cleanly: the taskbar is put back).
+//! * `--quit` asks a running Gimbo Stats to close (cleanly: the taskbar is put back).
 //! * `--version`, `--help`.
 
 use crate::metrics::{Metrics, MetricsData};
@@ -84,17 +84,17 @@ pub fn run(args: &[String]) -> bool {
         "--quit" => {
             attach_console();
             let found = quit_running();
-            println!("{}", if found { "Windows Stats closing" } else { "Windows Stats is not running" });
+            println!("{}", if found { "Gimbo Stats closing" } else { "Gimbo Stats is not running" });
             true
         }
         "--version" => {
             attach_console();
-            println!("Windows Stats {}", crate::util::VERSION);
+            println!("Gimbo Stats {}", crate::util::VERSION);
             true
         }
         "--help" | "-h" | "/?" => {
             attach_console();
-            println!("Windows Stats {}\n\nWindowsStats.exe                 start (taskbar widgets)\nWindowsStats.exe --dump [n] [ms] print n samples as JSON lines\nWindowsStats.exe --quit          close the running instance\nWindowsStats.exe --settings      open the settings\nWindowsStats.exe --version", crate::util::VERSION);
+            println!("Gimbo Stats {}\n\nGimboStats.exe                 start (taskbar widgets)\nGimboStats.exe --dump [n] [ms] print n samples as JSON lines\nGimboStats.exe --quit          close the running instance\nGimboStats.exe --settings      open the settings\nGimboStats.exe --version", crate::util::VERSION);
             true
         }
         _ => false,

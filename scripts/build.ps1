@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-  Windows Stats build script.
+  Gimbo Stats build script.
 
 .DESCRIPTION
   Uses the project-local toolchain (.toolchain: Rust 1.99 GNU) if present, otherwise the cargo on
-  PATH. Builds the release, optionally runs the tests, and packs dist\WindowsStats-<version>\
+  PATH. Builds the release, optionally runs the tests, and packs dist\GimboStats-<version>\
   (exe, sensor helper, licences, README) into a zip. Icon, version info and manifest are embedded
   by build.rs; no windres is needed. Needs no administrator rights and changes no system settings.
 
@@ -40,14 +40,14 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw "tests failed ($LASTEXITCODE)" }
 }
 
-$exe = Join-Path $root 'target\release\WindowsStats.exe'
+$exe = Join-Path $root 'target\release\GimboStats.exe'
 if (-not (Test-Path $exe)) { throw "no output: $exe" }
 $version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 Write-Host "Built: $exe ($version, $([math]::Round((Get-Item $exe).Length / 1KB)) KB)"
 
 # --- package ---------------------------------------------------------------------------------
 if (-not $NoPackage) {
-    $dist = Join-Path $root "dist\WindowsStats-$version"
+    $dist = Join-Path $root "dist\GimboStats-$version"
     if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     Copy-Item $exe $dist
@@ -59,8 +59,11 @@ if (-not $NoPackage) {
     Copy-Item (Join-Path $root 'scripts\Install.cmd') (Join-Path $dist 'Install.cmd')
     # optional sensor helper (LibreHardwareMonitorLib): needs the .NET SDK to build
     if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+        # built afresh: files of an older build (such as WindowsStats.Sensors.exe before 3.0.0) stay out of the package
+        $helperOut = Join-Path $root 'target\sensors\bin\Release'
+        if (Test-Path $helperOut) { Remove-Item -Recurse -Force $helperOut }
         # the helper carries the release version, so both executables report the same product version
-        & dotnet build (Join-Path $root 'helpers\sensors\WindowsStats.Sensors.csproj') -c Release --nologo -v quiet "-p:Version=$version"
+        & dotnet build (Join-Path $root 'helpers\sensors\GimboStats.Sensors.csproj') -c Release --nologo -v quiet "-p:Version=$version"
         if ($LASTEXITCODE -ne 0) { throw "sensor helper build failed ($LASTEXITCODE)" }
         $helper = Join-Path $root 'target\sensors\bin\Release\net48'
         $sdir = Join-Path $dist 'sensors'
@@ -68,13 +71,13 @@ if (-not $NoPackage) {
         # -Force: NuGet caches can hand out hidden files, which would otherwise be left out
         Get-ChildItem $helper -Include '*.exe', '*.dll', '*.config' -File -Recurse -Force | Copy-Item -Destination $sdir -Force
         Get-ChildItem $sdir -File -Force | ForEach-Object { $_.Attributes = 'Normal' }
-        foreach ($need in 'WindowsStats.Sensors.exe', 'LibreHardwareMonitorLib.dll') {
+        foreach ($need in 'GimboStats.Sensors.exe', 'LibreHardwareMonitorLib.dll') {
             if (-not (Test-Path (Join-Path $sdir $need))) { throw "sensor helper incomplete: $need missing" }
         }
     } else {
         Write-Warning 'dotnet not found: package built without the sensor helper'
     }
-    $zip = Join-Path $root "dist\WindowsStats-$version-x64.zip"
+    $zip = Join-Path $root "dist\GimboStats-$version-x64.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"

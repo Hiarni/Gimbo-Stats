@@ -1,4 +1,4 @@
-// Windows Stats sensor helper.
+// Gimbo Stats sensor helper.
 //
 // Reads hardware sensors with LibreHardwareMonitorLib (MPL-2.0, unmodified) and prints them as
 // tab-separated lines, one batch per interval:
@@ -10,7 +10,7 @@
 //                                                      timings the memory runs at, see MemTimings)
 //   E                                                  end of a batch
 //
-// What it reads follows what Windows Stats shows (stdin lines "N <letters>", start value
+// What it reads follows what Gimbo Stats shows (stdin lines "N <letters>", start value
 // --needs): c CPU, g GPU, h GPU every 5th interval (its running figures while no window shows
 // it; the driver query is the most expensive one), b mainboard, m memory modules, a battery,
 // s drives every interval, t drives about once a minute (a drive-temperature alert), d the SMART
@@ -29,8 +29,8 @@
 // (empty field: not reported; status Unknown / Good / Caution / Bad as CrystalDiskInfo rates it) Hardware that is not asked for is
 // neither read nor sent, so a closed window costs nothing.
 //
-// Output goes to stdout only: Windows Stats starts the helper as its own child. It runs with the
-// privileges of Windows Stats itself and never asks for elevation.
+// Output goes to stdout only: Gimbo Stats starts the helper as its own child. It runs with the
+// privileges of Gimbo Stats itself and never asks for elevation.
 //
 // The helper never installs anything. Sensors that need the PawnIO kernel driver (CPU
 // temperature, power and clocks, Super I/O fans and voltages, DIMM temperatures) are only
@@ -55,7 +55,7 @@ static class Program
     static string Version =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
 
-    /// Sensor types Windows Stats shows; the others (loads, data, throughput...) it measures
+    /// Sensor types Gimbo Stats shows; the others (loads, data, throughput...) it measures
     /// itself or does not use, so they are not sent at all.
     static readonly SensorType[] Wanted =
     {
@@ -65,7 +65,7 @@ static class Program
 
     static int Main(string[] args)
     {
-        // a failure must end the helper quietly (Windows Stats starts it again), never with a
+        // a failure must end the helper quietly (Gimbo Stats starts it again), never with a
         // crash dialog or an error report
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
         {
@@ -109,7 +109,7 @@ static class Program
             }
             catch (ArgumentException)
             {
-                Log.Write($"helper {Version}: Windows Stats (process {parent}) was already gone at the start");
+                Log.Write($"helper {Version}: Gimbo Stats (process {parent}) was already gone at the start");
                 return 0;
             }
             catch
@@ -117,7 +117,7 @@ static class Program
                 parentProc = null;
             }
             // keep the handle open from now on (fails only without access: then the
-            // job object of Windows Stats still ends the helper)
+            // job object of Gimbo Stats still ends the helper)
             try { if (parentProc != null) { var _ = parentProc.Handle; } } catch { parentProc = null; }
         }
 
@@ -143,7 +143,7 @@ static class Program
             IsMotherboardEnabled = true,
             IsStorageEnabled = elevated,     // SMART needs the drive opened for read/write
             IsBatteryEnabled = true,
-            IsNetworkEnabled = false,        // Windows Stats measures the network itself
+            IsNetworkEnabled = false,        // Gimbo Stats measures the network itself
             IsControllerEnabled = false,     // probes COM / USB devices: never by default
             IsPsuEnabled = false,
             IsPowerMonitorEnabled = false,
@@ -183,7 +183,7 @@ static class Program
                     if (worker != null) { output.Write(worker.SensorLines); continue; }
                     // one device failing (a driver error) does not end the others
                     // read into a buffer: an error of the device (even an IOException, such as a
-                    // locked BitLocker volume) must not look like Windows Stats closing stdout
+                    // locked BitLocker volume) must not look like Gimbo Stats closing stdout
                     var buf = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
                     try { Emit(buf, hw, ring0); } catch (Exception e) { Log.Once("emit " + hw.Name, $"{hw.Name}: {e.GetType().Name}: {e.Message}"); }
                     output.Write(buf.ToString());
@@ -199,31 +199,31 @@ static class Program
                 int woke = WaitHandle.WaitAny(waits, interval);
                 if (parentWait != null && woke == 0 && !Native.Running(parentProc))
                 {
-                    // Windows Stats ended (logged: an end of the helper with code 0 while Windows
+                    // Gimbo Stats ended (logged: an end of the helper with code 0 while Windows
                     // Stats still runs would show here)
-                    Log.Write($"helper {Version}: Windows Stats (process {parent}) ended ({Native.ExitCode(parentProc)}); ending too");
+                    Log.Write($"helper {Version}: Gimbo Stats (process {parent}) ended ({Native.ExitCode(parentProc)}); ending too");
                     break;
                 }
                 if (parentWait != null && woke == 0)
                 {
-                    // woke for Windows Stats ending, yet it runs: its handle was closed under us
+                    // woke for Gimbo Stats ending, yet it runs: its handle was closed under us
                     // and the number reused. Checked every round from now on instead.
-                    Log.Write("the wait on Windows Stats woke although it still runs; checking it every round instead");
+                    Log.Write("the wait on Gimbo Stats woke although it still runs; checking it every round instead");
                     waits = new WaitHandle[] { Wake };
                     parentWait = null;
                 }
                 if (parentWait == null && parentProc != null && !Native.Running(parentProc))
                 {
-                    Log.Write($"helper {Version}: Windows Stats (process {parent}) ended ({Native.ExitCode(parentProc)}, checked); ending too");
+                    Log.Write($"helper {Version}: Gimbo Stats (process {parent}) ended ({Native.ExitCode(parentProc)}, checked); ending too");
                     break;
                 }
             }
         }
         catch (IOException e)
         {
-            // a pipe Windows Stats closed is ignored by the console stream; anything else here
+            // a pipe Gimbo Stats closed is ignored by the console stream; anything else here
             // is unexpected and must leave a trace
-            Log.Write($"helper {Version}: writing to Windows Stats failed: {e}");
+            Log.Write($"helper {Version}: writing to Gimbo Stats failed: {e}");
             return 4;
         }
         catch (Exception e)
@@ -240,9 +240,9 @@ static class Program
         return 0;
     }
 
-    /// What Windows Stats shows right now (see the header); changed through stdin.
+    /// What Gimbo Stats shows right now (see the header); changed through stdin.
     static volatile string Needs = "cg";
-    /// the helper before this one ended by itself or hung (Windows Stats passes --after-crash)
+    /// the helper before this one ended by itself or hung (Gimbo Stats passes --after-crash)
     static bool AfterCrash;
     internal static readonly AutoResetEvent Wake = new AutoResetEvent(false);
 
@@ -484,7 +484,7 @@ sealed class DriveWorker
 
     string Marker(string kind) => MarkerOf(drive, kind);
 
-    static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"WindowsStats.Sensors.drive{drive}.{kind}");
+    static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"GimboStats.Sensors.drive{drive}.{kind}");
 
     /// At start: the "reading" marker the last helper left. Only after a real crash (Windows
     /// Stats passes --after-crash only then, not when the helper was ended or ended itself) can
@@ -497,13 +497,15 @@ sealed class DriveWorker
         try
         {
             var dir = Path.GetTempPath();
-            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.crashed")) File.Delete(old);
-            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.crash")) File.Delete(old);
-            var left = Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.reading");
+            // the markers of Windows Stats (the name until 2.3.5)
+            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.*")) File.Delete(old);
+            foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crashed")) File.Delete(old);
+            foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crash")) File.Delete(old);
+            var left = Directory.GetFiles(dir, "GimboStats.Sensors.drive*.reading");
             if (afterCrash && left.Length == 1)
             {
                 var name = Path.GetFileName(left[0]);
-                var num = name.Substring("WindowsStats.Sensors.drive".Length).Split('.')[0];
+                var num = name.Substring("GimboStats.Sensors.drive".Length).Split('.')[0];
                 int drive = int.Parse(num, CultureInfo.InvariantCulture);
                 var suspect = MarkerOf(drive, SuspectKind);
                 if (File.Exists(suspect) && DateTime.UtcNow - File.GetLastWriteTimeUtc(suspect) < AvoidFor)
@@ -643,7 +645,7 @@ sealed class DriveWorker
 /// Needs administrator rights; NVMe drives are not listed there.
 static class WmiSmart
 {
-    /// Attribute IDs as DiskInfoToolkit names them (Windows Stats explains these).
+    /// Attribute IDs as DiskInfoToolkit names them (Gimbo Stats explains these).
     static readonly System.Collections.Generic.Dictionary<int, string> Kinds = new System.Collections.Generic.Dictionary<int, string>
     {
         { 1, "ReadErrorRate" }, { 3, "SpinUpTime" }, { 4, "StartStopCount" }, { 5, "ReallocatedSectorsCount" },
@@ -653,7 +655,7 @@ static class WmiSmart
         { 199, "CRCErrorCount" },
     };
 
-    /// Names of common attributes without an explanation in Windows Stats.
+    /// Names of common attributes without an explanation in Gimbo Stats.
     static readonly System.Collections.Generic.Dictionary<int, string> Names = new System.Collections.Generic.Dictionary<int, string>
     {
         { 2, "Throughput Performance" }, { 8, "Seek Time Performance" }, { 10, "Spin Retry Count" },
@@ -742,7 +744,7 @@ static class WmiSmart
     }
 }
 
-/// sensors.log next to the log of Windows Stats: why a drive could not be read. Kept small.
+/// sensors.log next to the log of Gimbo Stats: why a drive could not be read. Kept small.
 static class Log
 {
     static readonly object Gate = new object();
@@ -751,8 +753,8 @@ static class Log
     {
         try
         {
-            string dir = Environment.GetEnvironmentVariable("WINDOWS_STATS_HOME");
-            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WindowsStats");
+            string dir = Environment.GetEnvironmentVariable("GIMBO_STATS_HOME");
+            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboStats");
             string path = Path.Combine(dir, "sensors.log");
             lock (Gate)
             {
@@ -795,7 +797,7 @@ static class Native
     }
 
     /// The process still runs; when that cannot be told, it is taken as running (the job object
-    /// of Windows Stats ends the helper with it anyway).
+    /// of Gimbo Stats ends the helper with it anyway).
     public static bool Running(Process p)
     {
         try { return !GetExitCodeProcess(p.Handle, out uint code) || code == StillActive; }

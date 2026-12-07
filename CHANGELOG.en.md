@@ -2,15 +2,21 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <a href="CHANGELOG.md">Deutsch</a> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <b>English</b>
 
-<img src="docs/icon.png" width="72" alt="Windows Stats">
+<img src="docs/icon.png" width="72" alt="Gimbo Stats">
 
 # Changelog
 
-**Everything new in Windows Stats, newest version first.**
+**Everything new in Gimbo Stats, newest version first.**
 
 [Download](../../releases/latest) · [README](README.en.md)
 
 </div>
+
+## 3.0.0
+
+- Windows Stats is now called **Gimbo Stats** and part of the Gimbo family: new icon, new name in the app, its windows, the installation and on GitHub (`Hiarni/Gimbo-Stats`)
+- The first start takes everything over from Windows Stats: settings and statistics move to `%APPDATA%\GimboStats`, starting with Windows and the task for "Run as administrator" point to Gimbo Stats, a running old version is closed and old program files in the same folder are removed
+- `Install.cmd` replaces an old installation of Windows Stats together with its Start menu entry and its entry under "Apps"
 
 ## 2.3.5
 
@@ -31,9 +37,9 @@
 | <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A single failed SMART query through Windows switched it off for that drive until the next start; it is now asked again next time |
 | <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | Windows' SMART values could be matched to a drive with a similar device ID |
 | <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | The sensor helper could crash while ending if a drive was being read |
-| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A crash of the sensor helper was sometimes taken for a hang because Windows Stats did not wait for its exit code |
-| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | When ending, Windows Stats could wait without limit for a hanging sensor helper; now at most 2 seconds |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | When replacing a file failed during an update, the program file could be missing and Windows Stats no longer start; the old files now go back in place |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A crash of the sensor helper was sometimes taken for a hang because Gimbo Stats did not wait for its exit code |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | When ending, Gimbo Stats could wait without limit for a hanging sensor helper; now at most 2 seconds |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | When replacing a file failed during an update, the program file could be missing and Gimbo Stats no longer start; the old files now go back in place |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | An old configuration with an invalid value skipped its migration (the old ping to 1.1.1.1 stayed) |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Clicking the update notice while the settings were open left an edit on the previous page active and showed the Updates page scrolled out of place |
 | <picture><img src="https://img.shields.io/badge/Detail_panels-EC4899?style=flat-square" alt="Detail panels"></picture> | Disk table: with two identical drives the hidden one switched as soon as one got warm, and hidden rows still counted towards “more drives” |
@@ -72,7 +78,7 @@
 
 ## 2.3.2
 
-- The sensor helper no longer quits unnoticed: a driver or the library can no longer close its connection to Windows Stats, and every unexpected stop is in `sensors.log` with its reason
+- The sensor helper no longer quits unnoticed: a driver or the library can no longer close its connection to Gimbo Stats, and every unexpected stop is in `sensors.log` with its reason
 - README with a new title image: the CPU and disk panels above the strip
 
 <details>
@@ -83,7 +89,7 @@
 | Area | What is better now |
 |:--|:--|
 | <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | On some PCs (for example with a locked BitLocker drive) the sensor helper ended with exit code 0 shortly after starting and kept restarting |
-| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A false “Windows Stats ended” signal no longer stops the sensor helper: it first checks whether Windows Stats still runs |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A false “Gimbo Stats ended” signal no longer stops the sensor helper: it first checks whether Gimbo Stats still runs |
 | <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | A read error of one device now costs only that one round and is written once to `sensors.log` |
 
 </details>
@@ -173,7 +179,7 @@
 - CPU and GPU clock and memory clock with average and maximum, also under Sensors
 - Much lighter: the sensor helper reads only what is on screen (mainboard, memory, drives and SMART only while their window is open); the main program stays below 1 % of a core
 - The statistics and settings windows keep their size and position
-- “Since Windows Stats started” now reads “Since” with the start date and time
+- “Since Gimbo Stats started” now reads “Since” with the start date and time
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -329,7 +335,7 @@
 
 | Area | What is better now |
 |:--|:--|
-| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | The sensor helper always ends together with Windows Stats, also after a crash |
+| <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | The sensor helper always ends together with Gimbo Stats, also after a crash |
 | <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | A hanging sensor helper is detected and restarted instead of showing old values as current |
 | <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | When one device fails, the other sensors keep reporting |
 | <picture><img src="https://img.shields.io/badge/Sensors-8B5CF6?style=flat-square" alt="Sensors"></picture> | The sensor helper takes a new update interval right away |

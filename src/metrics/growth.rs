@@ -14,7 +14,7 @@ const WINDOW_SECS: u64 = 6 * 3600;
 const MIN_SPAN_SECS: u64 = 3600;
 
 /// Seconds between samples. A development build can run the whole watch 120 times faster
-/// (WINDOWS_STATS_GROWTH_FAST=1: a sample every 5 s, an hour becomes 30 s) to try it on a real
+/// (GIMBO_STATS_GROWTH_FAST=1: a sample every 5 s, an hour becomes 30 s) to try it on a real
 /// leaking program.
 pub fn step_secs() -> u64 {
     STEP_SECS / fast()
@@ -22,7 +22,7 @@ pub fn step_secs() -> u64 {
 
 fn fast() -> u64 {
     #[cfg(debug_assertions)]
-    if std::env::var_os("WINDOWS_STATS_GROWTH_FAST").is_some() {
+    if std::env::var_os("GIMBO_STATS_GROWTH_FAST").is_some() {
         return 120;
     }
     1

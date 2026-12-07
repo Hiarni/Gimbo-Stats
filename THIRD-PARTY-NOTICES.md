@@ -1,11 +1,11 @@
 # Third-party notices
 
-Windows Stats uses or is inspired by the open-source work below; the licence terms of every
+Gimbo Stats uses or is inspired by the open-source work below; the licence terms of every
 component are kept.
 
 ## 1. windows-stats and winstats (code base)
 
-Windows Stats continues **windows-stats** by husodrn46, itself a fork of **winstats**. The taskbar
+Gimbo Stats continues **windows-stats** by husodrn46, itself a fork of **winstats**. The taskbar
 embedding, the collectors, the detail panels and the menu come from there and are used in modified
 form.
 
@@ -40,7 +40,7 @@ SOFTWARE.
 ## 2. Stats (design inspiration only)
 
 The visual language and module layout are inspired by the macOS app **Stats**. No source code of
-Stats is used (Swift/macOS; Windows Stats is Rust/Win32).
+Stats is used (Swift/macOS; Gimbo Stats is Rust/Win32).
 
 - Project: https://github.com/exelban/stats
 - Author: Serhiy Mytrovtsiy
@@ -66,7 +66,7 @@ MIT licence text is above; the copyright holders of each library are listed in i
 
 ## 4. MinGW-w64 runtime and libgcc
 
-Windows Stats is built for the `x86_64-pc-windows-gnu` target. The MinGW-w64 start-up code (crt) and
+Gimbo Stats is built for the `x86_64-pc-windows-gnu` target. The MinGW-w64 start-up code (crt) and
 parts of libgcc that come with the Rust toolchain are linked statically into the executable.
 
 - mingw-w64 runtime: mostly public domain / ZPL 2.1 / MIT-style permissive licences
@@ -79,11 +79,11 @@ parts of libgcc that come with the Rust toolchain are linked statically into the
 - Rust toolchain (rustc, cargo), MIT OR Apache-2.0
 - .NET SDK (for the sensor helper), MIT
 
-## 6. Optional sensor helper (WindowsStats.Sensors.exe)
+## 6. Optional sensor helper (GimboStats.Sensors.exe)
 
-Advanced sensors (on by default, can be switched off) are read by a separate process, `sensors\WindowsStats.Sensors.exe`.
+Advanced sensors (on by default, can be switched off) are read by a separate process, `sensors\GimboStats.Sensors.exe`.
 It uses the libraries below **unmodified**. The source code of the MPL-2.0 files, in the versions
-listed, is available at the addresses given (MPL-2.0 §3.2). Windows Stats' own code is not covered
+listed, is available at the addresses given (MPL-2.0 §3.2). Gimbo Stats' own code is not covered
 by the MPL; together with these libraries it forms a "Larger Work" (MPL-2.0 §3.3).
 
 | Component | Version | Licence | Source |
@@ -102,10 +102,10 @@ The versions above are the ones shipped. After an update in Settings > Sensors t
 The licence texts are shipped in the `licenses\` folder: `MPL-2.0.txt`, `LGPL-2.1.txt`,
 `Apache-2.0-HidSharp.txt`, `MIT-dotnet.txt`.
 
-**Driver:** the PawnIO kernel driver (GPL-2.0) is **not** distributed with Windows Stats and is never
+**Driver:** the PawnIO kernel driver (GPL-2.0) is **not** distributed with Gimbo Stats and is never
 installed by it. Users who want it install it themselves from https://pawnio.eu.
 
 ## 7. Windows components
 
 The Segoe UI fonts, DirectWrite, PDH, DXGI and the other system APIs are part of Windows and are not
-distributed with Windows Stats.
+distributed with Gimbo Stats.

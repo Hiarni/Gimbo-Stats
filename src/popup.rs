@@ -180,7 +180,7 @@ pub struct Popup {
 fn create_window(hinstance: HINSTANCE, class: &str, native: crate::backdrop::Mode, opacity: crate::backdrop::Opacity) -> Option<(HWND, crate::backdrop::Mode, crate::backdrop::Mode)> {
     use crate::backdrop::{Mode, apply, mode_for};
     let cls = wide(class);
-    let title = wide("Windows Stats popup");
+    let title = wide("Gimbo Stats popup");
     let want = mode_for(native, opacity);
     let layered = if want == Mode::Layered { WS_EX_LAYERED } else { WINDOW_EX_STYLE(0) };
     // DWM gives a backdrop only to framed windows; the frame itself is cut away in WM_NCCALCSIZE
@@ -207,7 +207,7 @@ impl Popup {
     pub fn new(hinstance: HINSTANCE, class: &str, opacity: crate::backdrop::Opacity) -> Option<Self> {
         let (hwnd, backdrop, native) = create_window(hinstance, class, crate::backdrop::mode(), opacity)?;
         let shadow = unsafe {
-            let cls = wide("WindowsStatsShadow");
+            let cls = wide("GimboStatsShadow");
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
                 pcwstr(&cls),
@@ -231,8 +231,8 @@ impl Popup {
             hinstance,
             class: class.to_string(),
             animate: false,
-            // captures show the "Customise" mode: WINDOWS_STATS_POPUP_EDIT=1
-            editing: std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() && std::env::var_os("WINDOWS_STATS_POPUP_EDIT").is_some(),
+            // captures show the "Customise" mode: GIMBO_STATS_POPUP_EDIT=1
+            editing: std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
             extra_dip: 0.0,
             disk_rows: 6,
             disks_hidden: Vec::new(),
@@ -739,7 +739,7 @@ impl Popup {
         let mouse = self.mouse.map(|(mx, my)| (mx + sh + pad, my + sh + pad));
         self.bar.draw(&mut self.canvas, t.scale, t.text, sh + w, sh + pad, h - pad * 2, content_h, self.scroll, mouse);
         // Export only our rendered pixels; no desktop or other windows are captured.
-        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
             let name = match kind {
                 Kind::Cpu => "cpu",
                 Kind::Gpu => "gpu",

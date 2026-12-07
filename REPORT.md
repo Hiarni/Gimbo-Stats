@@ -1,4 +1,4 @@
-# Windows Stats: Development Report (version 0.1.0)
+# Gimbo Stats: Development Report (version 0.1.0)
 
 Development report of the upstream project (version 0.1.0), kept for reference.
 
@@ -69,7 +69,7 @@ sensor protocol, DirectWrite text, JSON output) and `compare-taskmgr.ps1`.
   support one.
 - **Other languages:** only English and Turkish are complete. In the 27 other languages from
   winstats, new strings appear in English.
-- **Notifications** appear on Windows Stats' own card, not in the Windows notification centre.
+- **Notifications** appear on Gimbo Stats' own card, not in the Windows notification centre.
 - The **sensor helper** uses about 80–100 MB of extra memory while on (.NET + LibreHardwareMonitor),
   so it is off by default. Administrator mode asks for UAC at every start (starting it without a
   prompt through a scheduled task was left out, as that is a system-wide change).

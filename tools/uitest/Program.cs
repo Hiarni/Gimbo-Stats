@@ -1,4 +1,4 @@
-// UI test helper for Windows Stats (not shipped with the app).
+// UI test helper for Gimbo Stats (not shipped with the app).
 //   uitest shot <out.bmp> [x y w h]       screen capture, layered windows included (CAPTUREBLT)
 //   uitest click <x> <y> [right]          mouse click at physical pixel coordinates
 //   uitest drag <x1> <y1> <x2> <y2>       press, move in steps, release

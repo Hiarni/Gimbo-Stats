@@ -1,5 +1,5 @@
 // Update of LibreHardwareMonitorLib (and the packages it needs) from nuget.org, started only by a
-// click in the settings of Windows Stats, which stops the sensor helper first.
+// click in the settings of Gimbo Stats, which stops the sensor helper first.
 //
 //   --lhm-check            prints  I <installed>  and  L <latest stable listed version>
 //   --lhm-update [version] downloads, verifies, swaps the DLLs next to this executable, tests the
@@ -105,7 +105,7 @@ static class LhmUpdate
 
             // the DLLs for .NET Framework 4.8 x64 of the final versions
             Line("P", "verify");
-            staging = Path.Combine(Path.GetTempPath(), "WindowsStats-lhm-" + Guid.NewGuid().ToString("N"));
+            staging = Path.Combine(Path.GetTempPath(), "GimboStats-lhm-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             foreach (var w in want)
             {
@@ -377,8 +377,8 @@ static class LhmUpdate
     /// The helper with the new files: it must start and deliver a complete batch.
     static bool SelfTest()
     {
-        // WINDOWS_STATS_LHM_FAIL_TEST=1: a failing test, for checking the restore
-        if (Environment.GetEnvironmentVariable("WINDOWS_STATS_LHM_FAIL_TEST") == "1") return false;
+        // GIMBO_STATS_LHM_FAIL_TEST=1: a failing test, for checking the restore
+        if (Environment.GetEnvironmentVariable("GIMBO_STATS_LHM_FAIL_TEST") == "1") return false;
         var psi = new ProcessStartInfo(Assembly.GetEntryAssembly().Location, "--interval 1000 --parent " + Process.GetCurrentProcess().Id)
         {
             UseShellExecute = false,
@@ -467,7 +467,7 @@ static class LhmUpdate
         if (!url.StartsWith("https://api.nuget.org/", StringComparison.OrdinalIgnoreCase))
             throw new Fail("other", "unexpected address " + url);
         var req = (HttpWebRequest)WebRequest.Create(url);
-        req.UserAgent = "WindowsStats-Sensors";
+        req.UserAgent = "GimboStats-Sensors";
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         req.Timeout = 30000;
         req.ReadWriteTimeout = 30000;

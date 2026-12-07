@@ -1,5 +1,5 @@
 name: Bug report / Hata bildirimi
-description: Report a reproducible problem with Windows Stats.
+description: Report a reproducible problem with Gimbo Stats.
 title: "[Bug]: "
 labels: [bug]
 body:
@@ -11,7 +11,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Windows Stats version
+      label: Gimbo Stats version
       placeholder: "e.g. 1.0.0-beta (Settings, bottom left)"
     validations:
       required: true
@@ -44,8 +44,8 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: WindowsStats.log
+      label: GimboStats.log
       description: |
-        Attach the relevant part of %APPDATA%\WindowsStats\WindowsStats.log, or describe why it is unavailable.
+        Attach the relevant part of %APPDATA%\GimboStats\GimboStats.log, or describe why it is unavailable.
         Remove usernames, personal paths, IP/MAC addresses, Wi-Fi names and other private information first.
         Include only screenshots of the application itself.

@@ -1,4 +1,4 @@
-//! Update of Windows Stats from its GitHub releases: looked for by a click in the settings or,
+//! Update of Gimbo Stats from its GitHub releases: looked for by a click in the settings or,
 //! with "Check for updates automatically", once a day. The sensor helper does the network part
 //! (`--app-check`, `--app-download`: download, SHA-256 against the digest GitHub publishes,
 //! unpack into `update\` next to the program); this module stops the running helper, moves the
@@ -50,7 +50,7 @@ static MAIN: AtomicIsize = AtomicIsize::new(0);
 pub static FOUND_AUTO: AtomicBool = AtomicBool::new(false);
 
 /// The project on GitHub.
-pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Windows-Stats";
+pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Gimbo-Stats";
 
 /// Posted to the hidden window when the new version is in place.
 pub const WM_APP_UPDATE_RESTART: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 9;
@@ -232,7 +232,7 @@ pub fn start_new_version() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut cmd = std::process::Command::new(&exe);
     cmd.arg("--wait-pid").arg(std::process::id().to_string());
-    if let Some(home) = std::env::var_os("WINDOWS_STATS_HOME") {
+    if let Some(home) = std::env::var_os("GIMBO_STATS_HOME") {
         cmd.arg("--home").arg(home);
     }
     const DETACHED_PROCESS: u32 = 0x0000_0008;

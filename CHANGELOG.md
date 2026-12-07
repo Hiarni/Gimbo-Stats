@@ -2,15 +2,21 @@
 
 <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> <b>Deutsch</b> &nbsp;·&nbsp; <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> <a href="CHANGELOG.en.md">English</a>
 
-<img src="docs/icon.png" width="72" alt="Windows Stats">
+<img src="docs/icon.png" width="72" alt="Gimbo Stats">
 
 # Änderungen
 
-**Alle Neuerungen in Windows Stats, die neueste Version zuerst.**
+**Alle Neuerungen in Gimbo Stats, die neueste Version zuerst.**
 
 [Download](../../releases/latest) · [README](README.md)
 
 </div>
+
+## 3.0.0
+
+- Windows Stats heißt jetzt **Gimbo Stats** und gehört zur Gimbo-Familie: neues Icon, neuer Name im Programm, in den Fenstern, bei der Installation und auf GitHub (`Hiarni/Gimbo-Stats`)
+- Der erste Start übernimmt alles von Windows Stats: Einstellungen und Statistik ziehen nach `%APPDATA%\GimboStats` um, der Autostart und die Aufgabe für „Als Administrator starten“ zeigen auf Gimbo Stats, eine laufende alte Version wird beendet und alte Programmdateien im selben Ordner werden entfernt
+- `Install.cmd` ersetzt eine alte Installation von Windows Stats samt Startmenü-Eintrag und Eintrag unter „Apps“
 
 ## 2.3.5
 
@@ -31,9 +37,9 @@
 | <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein einzelner Fehler der SMART-Abfrage über Windows schaltete sie für das Laufwerk bis zum Neustart ab; jetzt wird beim nächsten Mal wieder gefragt |
 | <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Die SMART-Werte von Windows konnten einem Laufwerk mit ähnlicher Geräte-ID zugeordnet werden |
 | <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm konnte beim Beenden abstürzen, wenn gerade ein Laufwerk gelesen wurde |
-| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Hilfsprogramms wurde manchmal als Hänger gewertet, weil Windows Stats nicht auf seinen Exit-Code wartete |
-| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Beim Beenden konnte Windows Stats ohne Zeitlimit auf ein hängendes Sensor-Hilfsprogramm warten; jetzt höchstens 2 Sekunden |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Scheiterte beim Update das Ersetzen einer Datei, konnte die Programmdatei fehlen und Windows Stats nicht mehr starten; jetzt kommen die alten Dateien zurück |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Hilfsprogramms wurde manchmal als Hänger gewertet, weil Gimbo Stats nicht auf seinen Exit-Code wartete |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Beim Beenden konnte Gimbo Stats ohne Zeitlimit auf ein hängendes Sensor-Hilfsprogramm warten; jetzt höchstens 2 Sekunden |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Scheiterte beim Update das Ersetzen einer Datei, konnte die Programmdatei fehlen und Gimbo Stats nicht mehr starten; jetzt kommen die alten Dateien zurück |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine alte Konfiguration mit einem ungültigen Wert übersprang ihre Umstellung (der alte Ping auf 1.1.1.1 blieb) |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein Klick auf die Update-Meldung bei schon offenen Einstellungen ließ eine laufende Eingabe auf der vorigen Seite aktiv und zeigte die Updates-Seite verrutscht |
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Datenträger-Tabelle: bei zwei gleichen Laufwerken wechselte das ausgeblendete, sobald eines warm wurde, und ausgeblendete Zeilen zählten bei „weitere Laufwerke“ mit |
@@ -72,7 +78,7 @@
 
 ## 2.3.2
 
-- Das Sensor-Hilfsprogramm beendet sich nicht mehr unbemerkt: Treiber oder Bibliothek können seine Verbindung zu Windows Stats nicht mehr schließen, jeder unerwartete Abbruch steht mit Grund in `sensors.log`
+- Das Sensor-Hilfsprogramm beendet sich nicht mehr unbemerkt: Treiber oder Bibliothek können seine Verbindung zu Gimbo Stats nicht mehr schließen, jeder unerwartete Abbruch steht mit Grund in `sensors.log`
 - README mit neuem Titelbild: CPU- und Datenträger-Fenster über der Leiste
 
 <details>
@@ -83,7 +89,7 @@
 | Bereich | Was jetzt besser ist |
 |:--|:--|
 | <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Auf manchen PCs (etwa mit gesperrtem BitLocker-Laufwerk) endete das Sensor-Hilfsprogramm kurz nach dem Start mit Exit-Code 0 und startete immer wieder neu |
-| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein falsches Signal „Windows Stats beendet“ beendet das Sensor-Hilfsprogramm nicht mehr: es prüft zuerst, ob Windows Stats noch läuft |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein falsches Signal „Gimbo Stats beendet“ beendet das Sensor-Hilfsprogramm nicht mehr: es prüft zuerst, ob Gimbo Stats noch läuft |
 | <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Ein Lesefehler eines Geräts kostet nur noch diese eine Runde und steht einmal in `sensors.log` |
 
 </details>
@@ -173,7 +179,7 @@
 - CPU- und GPU-Takt sowie Speichertakt mit Durchschnitt und Höchstwert, auch unter Sensoren
 - Deutlich sparsamer: das Sensor-Hilfsprogramm liest nur, was gerade zu sehen ist (Mainboard, Speicher, Laufwerke und SMART nur bei offenem Fenster); Hauptprogramm unter 1 % eines Kerns
 - Fenstergröße und -position von Statistik und Einstellungen bleiben gespeichert
-- „Seit Windows Stats läuft“ heißt jetzt „Seit“ mit Datum und Uhrzeit des Starts
+- „Seit Gimbo Stats läuft“ heißt jetzt „Seit“ mit Datum und Uhrzeit des Starts
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -329,7 +335,7 @@
 
 | Bereich | Was jetzt besser ist |
 |:--|:--|
-| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm endet immer zusammen mit Windows Stats, auch nach einem Absturz |
+| <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Das Sensor-Hilfsprogramm endet immer zusammen mit Gimbo Stats, auch nach einem Absturz |
 | <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Ein hängendes Sensor-Hilfsprogramm wird erkannt und neu gestartet, statt alte Werte als aktuell zu zeigen |
 | <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Fällt ein einzelnes Gerät aus, liefern die übrigen Sensoren weiter |
 | <picture><img src="https://img.shields.io/badge/Sensoren-8B5CF6?style=flat-square" alt="Sensoren"></picture> | Ein neues Aktualisierungsintervall übernimmt das Sensor-Hilfsprogramm sofort |

@@ -37,7 +37,7 @@ pub enum Effect {
     /// look for a newer LibreHardwareMonitor / install it
     LhmCheck,
     LhmInstall,
-    /// look for a newer Windows Stats / install it
+    /// look for a newer Gimbo Stats / install it
     UpdateCheck,
     UpdateInstall,
     /// put the keyboard into a text field (handled by the window itself)
@@ -406,8 +406,8 @@ impl Settings {
             )
             .ok()?
         };
-        // tests open a given page: WINDOWS_STATS_SETTINGS_PAGE=<0..6>
-        let page = std::env::var("WINDOWS_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
+        // tests open a given page: GIMBO_STATS_SETTINGS_PAGE=<0..6>
+        let page = std::env::var("GIMBO_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
         Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None })
     }
 
@@ -442,8 +442,8 @@ impl Settings {
                 // a small screen (1366 x 768 at 125 %) gets a smaller window, never one whose
                 // title bar is off the screen
                 let w = ((W_DIP * s) as i32).min(work.right - work.left);
-                // screenshots of a whole page: WINDOWS_STATS_SETTINGS_H=<DIP> (with the debug dump)
-                let tall = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").and(std::env::var("WINDOWS_STATS_SETTINGS_H").ok()).and_then(|v| v.parse::<f32>().ok());
+                // screenshots of a whole page: GIMBO_STATS_SETTINGS_H=<DIP> (with the debug dump)
+                let tall = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").and(std::env::var("GIMBO_STATS_SETTINGS_H").ok()).and_then(|v| v.parse::<f32>().ok());
                 let h = match tall {
                     Some(dip) => (dip * s) as i32,
                     None => ((H_DIP * s) as i32).min(work.bottom - work.top),
@@ -884,27 +884,27 @@ impl Settings {
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool, present: bool) {
         crate::lhm::set_window(self.hwnd);
         crate::update::set_window(self.hwnd);
-        // screenshots of a field being edited: WINDOWS_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)
-        if self.edit.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
-            if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_EDIT") {
+        // screenshots of a field being edited: GIMBO_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)
+        if self.edit.is_none() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+            if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_EDIT") {
                 let field = if v == "gpu" { Field::GpuName } else { Field::CpuName };
                 let text: Vec<char> = if field == Field::GpuName { cfg.gpu_name.chars().collect() } else { cfg.cpu_name.chars().collect() };
                 let n = text.len();
                 self.edit = Some(Edit { field, text, caret: n, anchor: n, before: String::new(), blink_on: true, high: None });
-                std::env::remove_var("WINDOWS_STATS_SETTINGS_EDIT");
+                std::env::remove_var("GIMBO_STATS_SETTINGS_EDIT");
             }
         }
-        // screenshots of the end of a long page: WINDOWS_STATS_SETTINGS_SCROLL=<px> (with the dump),
+        // screenshots of the end of a long page: GIMBO_STATS_SETTINGS_SCROLL=<px> (with the dump),
         // once the page has been measured
-        if present && self.content_h > 0 && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
-            if let Some(px) = std::env::var("WINDOWS_STATS_SETTINGS_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
+        if present && self.content_h > 0 && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+            if let Some(px) = std::env::var("GIMBO_STATS_SETTINGS_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
                 self.scroll = px;
-                std::env::remove_var("WINDOWS_STATS_SETTINGS_SCROLL");
+                std::env::remove_var("GIMBO_STATS_SETTINGS_SCROLL");
             }
         }
-        // screenshots of the colour picker: WINDOWS_STATS_SETTINGS_PICKER=accent|cpu|text|rx
-        if self.picker.is_none() && std::env::var_os("WINDOWS_STATS_DEBUG_DUMP").is_some() {
-            if let Ok(v) = std::env::var("WINDOWS_STATS_SETTINGS_PICKER") {
+        // screenshots of the colour picker: GIMBO_STATS_SETTINGS_PICKER=accent|cpu|text|rx
+        if self.picker.is_none() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+            if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_PICKER") {
                 let target = match v.as_str() {
                     "cpu" => ColorTarget::Module("cpu"),
                     "text" => ColorTarget::Text,
@@ -913,7 +913,7 @@ impl Settings {
                 };
                 let c = target.current(cfg).unwrap_or(cfg.accent_color());
                 self.picker = Some(Picker::new(target, c));
-                std::env::remove_var("WINDOWS_STATS_SETTINGS_PICKER");
+                std::env::remove_var("GIMBO_STATS_SETTINGS_PICKER");
             }
         }
         let mut rc = RECT::default();
@@ -959,7 +959,7 @@ impl Settings {
         self.canvas.fill_rect(0, 0, nav, h, pal.nav);
         let nf = FontSpec { px: th.s(13.0), weight: FW_NORMAL };
         let tf = FontSpec { px: th.s(18.0), weight: FW_SEMIBOLD };
-        self.canvas.draw_text("Windows Stats", th.s(20.0), th.s(18.0), tf, th.text);
+        self.canvas.draw_text("Gimbo Stats", th.s(20.0), th.s(18.0), tf, th.text);
         let mut y = th.s(64.0);
         let item_h = th.s(36.0);
         for (i, key) in PAGES.iter().enumerate() {
@@ -1004,7 +1004,7 @@ impl Settings {
             self.hits.push(Hit { rect: r, effect: Effect::Open(url), keep_picker: false });
         }
 
-        if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("settings-{}.bmp", self.page)));
         }
         unsafe {
@@ -1688,7 +1688,7 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     ui.button(None, &t("settings.project_page"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
 }
 
-/// Updates of Windows Stats: the installed version, the check and the automatic install.
+/// Updates of Gimbo Stats: the installed version, the check and the automatic install.
 fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_updates"));
     app_update(ui);

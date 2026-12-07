@@ -9,6 +9,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 
 [[package]]
+name = "gimbo-stats"
+version = "3.0.0"
+dependencies = [
+ "serde",
+ "toml",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -200,16 +210,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d1043d8214f791817bab27572aaa8af63732e11bf84aa21a45a78d6c317ae0e"
 dependencies = [
  "windows-targets",
-]
-
-[[package]]
-name = "windows-stats"
-version = "2.3.5"
-dependencies = [
- "serde",
- "toml",
- "windows",
- "windows-core",
 ]
 
 [[package]]

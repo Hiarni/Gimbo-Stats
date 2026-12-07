@@ -63,7 +63,7 @@ const ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessM
 fn root() -> String {
     // development only: read a copy of the records (a test key) instead of the real ones
     #[cfg(debug_assertions)]
-    if let Ok(r) = std::env::var("WINDOWS_STATS_CONSENT_ROOT") {
+    if let Ok(r) = std::env::var("GIMBO_STATS_CONSENT_ROOT") {
         if !r.is_empty() {
             return r;
         }

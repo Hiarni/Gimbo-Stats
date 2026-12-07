@@ -1,4 +1,4 @@
-//! User configuration: %APPDATA%\WindowsStats\config.toml
+//! User configuration: %APPDATA%\GimboStats\config.toml
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -112,7 +112,7 @@ pub struct Config {
     /// Day of the month the data volume starts again (billing day), 1..28.
     pub traffic_cap_day: u32,
     /// Host the network popup pings for the latency and jitter rows. Empty (the default) keeps
-    /// the probe off: Windows Stats sends nothing to the network unless asked to.
+    /// the probe off: Gimbo Stats sends nothing to the network unless asked to.
     pub ping_host: String,
     /// How the strip is hosted: "auto" (embedded in the taskbar), "embedded" (child of the
     /// taskbar) or "floating" (always-on-top window over the taskbar).
@@ -363,7 +363,7 @@ impl Config {
     /// Clamp values a hand-edited file may have put out of range.
     pub fn sanitize(&mut self) {
         if self.config_version < CONFIG_VERSION {
-            // version 0 = winstats-era files: the ping went to 1.1.1.1 by default; Windows Stats
+            // version 0 = winstats-era files: the ping went to 1.1.1.1 by default; Gimbo Stats
             // only pings when the user sets a host
             if self.ping_host == "1.1.1.1" {
                 self.ping_host.clear();
@@ -451,7 +451,7 @@ impl Config {
     /// The config as stored on disk, with a short header.
     pub fn to_document(&self) -> Result<String, toml::ser::Error> {
         let body = toml::to_string_pretty(self)?;
-        let header = "# Windows Stats Konfiguration / configuration\n# widgets: cpu_bars, cpu_line, cpu_mini, cpu_ring, gpu, gpu_line, gpu_ring, mem, mem_line,\n#          mem_ring, mem_text, disk, disk_chart, net, net_chart, battery, temp\n\n";
+        let header = "# Gimbo Stats Konfiguration / configuration\n# widgets: cpu_bars, cpu_line, cpu_mini, cpu_ring, gpu, gpu_line, gpu_ring, mem, mem_line,\n#          mem_ring, mem_text, disk, disk_chart, net, net_chart, battery, temp\n\n";
         Ok(format!("{header}{body}"))
     }
 

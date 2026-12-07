@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  Compares the readings of Windows Stats with Windows' own performance counters.
+  Compares the readings of Gimbo Stats with Windows' own performance counters.
 
 .DESCRIPTION
-  While WindowsStats.exe --dump measures, Get-Counter samples the counters Task Manager uses over the
+  While GimboStats.exe --dump measures, Get-Counter samples the counters Task Manager uses over the
   same time and the averages are compared:
     CPU     : \Processor Information(_Total)\% Processor Utility (Task Manager > CPU)
     RAM     : total - \Memory\Available Bytes (Task Manager > Memory > In use)
@@ -45,15 +45,15 @@ function Local([string]$englishPath) {
     if ($toLocal.ContainsKey($ctr)) { $ctr = $toLocal[$ctr] }
     return "\$obj$inst\$ctr"
 }
-if (-not $Exe) { $Exe = Join-Path $root 'target\release\WindowsStats.exe' }
-if (-not (Test-Path $Exe)) { throw "WindowsStats.exe not found: $Exe" }
+if (-not $Exe) { $Exe = Join-Path $root 'target\release\GimboStats.exe' }
+if (-not (Test-Path $Exe)) { throw "GimboStats.exe not found: $Exe" }
 
 $tmp = Join-Path $root '.devtmp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $out = Join-Path $tmp 'dump.jsonl'
 $err = Join-Path $tmp 'dump.err'
 
-Write-Host "Measuring: $Seconds s (Windows Stats --dump and Get-Counter at the same time)..."
+Write-Host "Measuring: $Seconds s (Gimbo Stats --dump and Get-Counter at the same time)..."
 $proc = Start-Process -FilePath $Exe -ArgumentList @('--dump', "$Seconds", '1000') -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
 
 $english = @(
@@ -92,7 +92,7 @@ foreach ($l in $lines) {
     $o = $l | ConvertFrom-Json
     if ($o.info) { $info = $o.info } elseif ($o.summary) { $summary = $o.summary } else { $rows += $o }
 }
-if ($rows.Count -eq 0) { throw "Windows Stats produced no samples (see $err)" }
+if ($rows.Count -eq 0) { throw "Gimbo Stats produced no samples (see $err)" }
 
 function Avg($a) { if ($a.Count -eq 0) { return 0 } ($a | Measure-Object -Average).Average }
 $cpuS = Avg ($rows | ForEach-Object { 100.0 * $_.cpu })
@@ -104,7 +104,7 @@ $fail = 0
 function Line($name, $ours, $win, $unit, $tol) {
     $d = [math]::Abs($ours - $win)
     $ok = if ($tol -gt 0) { if ($d -le $tol) { 'PASS' } else { $script:fail++; 'FAIL' } } else { 'info' }
-    '{0,-22} Windows Stats {1,10:N1} {4}   Windows {2,10:N1} {4}   diff {3,7:N1}   {5}' -f $name, $ours, $win, $d, $unit, $ok
+    '{0,-22} Gimbo Stats {1,10:N1} {4}   Windows {2,10:N1} {4}   diff {3,7:N1}   {5}' -f $name, $ours, $win, $d, $unit, $ok
 }
 Write-Host ''
 Write-Host ("CPU: {0} · {1} logical cores · GPU: {2}" -f $info.cpu, $info.cores, $info.gpu)

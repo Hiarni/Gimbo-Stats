@@ -1,6 +1,6 @@
 //! All-time network traffic: the bytes every hardware adapter received and sent, counted while
-//! Windows Stats runs (the adapters' own counters start again at every boot), per day for good and
-//! per hour for the last weeks. Kept in %APPDATA%\WindowsStats\traffic.csv: plain text, nothing
+//! Gimbo Stats runs (the adapters' own counters start again at every boot), per day for good and
+//! per hour for the last weeks. Kept in %APPDATA%\GimboStats\traffic.csv: plain text, nothing
 //! leaves the machine. The collector thread adds every sample; the popup and the statistics window
 //! read the same store.
 
@@ -310,7 +310,7 @@ impl Store {
     }
 
     pub fn to_text(&self) -> String {
-        let mut s = String::from("# Windows Stats network traffic, bytes per adapter (d = day, h = hour)\nv,1\n");
+        let mut s = String::from("# Gimbo Stats network traffic, bytes per adapter (d = day, h = hour)\nv,1\n");
         if let Some(d) = self.since {
             s.push_str(&format!("since,{}\n", iso(d)));
         }

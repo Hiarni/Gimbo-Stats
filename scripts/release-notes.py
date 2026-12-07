@@ -17,12 +17,14 @@ ROOT = __file__.replace("\\", "/").rsplit("/", 2)[0]
 FLAG_DE = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'>"
 FLAG_GB = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'>"
 
-INSTALL_DE = ("ZIP entpacken und `Install.cmd` doppelklicken (installiert für dein Konto) oder `WindowsStats.exe` direkt "
+INSTALL_DE = ("ZIP entpacken und `Install.cmd` doppelklicken (installiert für dein Konto) oder `GimboStats.exe` direkt "
               "starten. Für CPU-Temperatur und alle Sensoren: Einstellungen > Allgemein > **Als Administrator starten**, "
-              "am besten mit einer Kopie in `C:\\Program Files\\WindowsStats` (siehe README).")
-INSTALL_EN = ("Unzip and double-click `Install.cmd` (installs for your account), or run `WindowsStats.exe` directly. "
+              "am besten mit einer Kopie in `C:\\Program Files\\Gimbo Stats` (siehe README). "
+              "Gimbo Stats hieß bis 2.3.5 Windows Stats: der erste Start übernimmt Einstellungen, Statistik und Autostart.")
+INSTALL_EN = ("Unzip and double-click `Install.cmd` (installs for your account), or run `GimboStats.exe` directly. "
               "For the CPU temperature and all sensors: Settings > General > **Run as administrator**, best with a "
-              "copy in `C:\\Program Files\\WindowsStats` (see the README).")
+              "copy in `C:\\Program Files\\Gimbo Stats` (see the README). "
+              "Gimbo Stats was called Windows Stats up to 2.3.5: its first start takes over the settings, statistics and autostart.")
 
 
 def section(path, version, badges):
@@ -40,7 +42,7 @@ def section(path, version, badges):
 
 def main():
     version, out = sys.argv[1], sys.argv[2]
-    repo = sys.argv[3] if len(sys.argv) > 3 else "https://github.com/Hiarni/Windows-Stats"
+    repo = sys.argv[3] if len(sys.argv) > 3 else "https://github.com/Hiarni/Gimbo-Stats"
     badges = f"{repo}/raw/main/docs/badges/"
     de, de_fix = section("CHANGELOG.md", version, badges)
     en, en_fix = section("CHANGELOG.en.md", version, badges)

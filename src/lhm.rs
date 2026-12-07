@@ -1,5 +1,5 @@
 //! Update of LibreHardwareMonitorLib, the library of the sensor helper, from nuget.org. Only a
-//! click in the settings starts it (Windows Stats makes no connection by itself). The helper does
+//! click in the settings starts it (Gimbo Stats makes no connection by itself). The helper does
 //! the work (`--lhm-check`, `--lhm-update`: download, SHA-512 check, swap, self-test, restore on
 //! failure); this module runs it on a thread, stops the running sensor helper while its files are
 //! replaced, and keeps the state the settings page shows.

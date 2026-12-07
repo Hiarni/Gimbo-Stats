@@ -7,9 +7,9 @@ $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path $Executable).Path
 New-Item -ItemType Directory -Force $WorkDirectory | Out-Null
 $work = (Resolve-Path $WorkDirectory).Path
-$previousHome = $env:WINDOWS_STATS_HOME
-$env:WINDOWS_STATS_HOME = Join-Path $work 'home'
-New-Item -ItemType Directory -Force $env:WINDOWS_STATS_HOME | Out-Null
+$previousHome = $env:GIMBO_STATS_HOME
+$env:GIMBO_STATS_HOME = Join-Path $work 'home'
+New-Item -ItemType Directory -Force $env:GIMBO_STATS_HOME | Out-Null
 
 function Invoke-CheckedCli([string[]]$CliArguments, [string]$Name) {
     $stdout = Join-Path $work "$Name.stdout.txt"
@@ -33,7 +33,7 @@ try {
         $ExpectedVersion = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
     }
     $version = (Invoke-CheckedCli -CliArguments @('--version') -Name 'version') -join "`n"
-    if ($version.Trim() -ne "Windows Stats $ExpectedVersion") { throw "Unexpected CLI version: $version" }
+    if ($version.Trim() -ne "Gimbo Stats $ExpectedVersion") { throw "Unexpected CLI version: $version" }
     $lines = @(Invoke-CheckedCli -CliArguments @('--dump', '2', '1000') -Name 'samples' | Where-Object { $_.Trim() })
     $records = @($lines | ForEach-Object { $_ | ConvertFrom-Json })
     $info = @($records | Where-Object { $_.PSObject.Properties.Name -contains 'info' })
@@ -57,5 +57,5 @@ try {
             Out-File $env:GITHUB_STEP_SUMMARY -Append
     }
 } finally {
-    $env:WINDOWS_STATS_HOME = $previousHome
+    $env:GIMBO_STATS_HOME = $previousHome
 }

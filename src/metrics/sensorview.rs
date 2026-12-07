@@ -1,6 +1,6 @@
 //! The sensors panel: the raw readings of the helper (LibreHardwareMonitor names such as
 //! "Core (Tctl/Tdie)" or "GPU Memory Junction") turned into a short list per hardware with
-//! translated labels, plus the running average and peak of every value since Windows Stats
+//! translated labels, plus the running average and peak of every value since Gimbo Stats
 //! started.
 //!
 //! Order of the groups: system power, each CPU, each GPU, the mainboard, the memory modules and

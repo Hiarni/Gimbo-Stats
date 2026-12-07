@@ -1,4 +1,4 @@
-//! Slim scroll bar in the Windows 11 manner for the windows Windows Stats draws itself (settings,
+//! Slim scroll bar in the Windows 11 manner for the windows Gimbo Stats draws itself (settings,
 //! data statistics, drives, popups): shown only when the page is taller than the window, a thin
 //! thumb that widens under the mouse; dragging the thumb scrolls, a click on the track pages.
 

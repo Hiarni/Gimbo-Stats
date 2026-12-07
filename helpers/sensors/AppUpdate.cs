@@ -1,6 +1,6 @@
-// Update of Windows Stats itself from its GitHub releases. Windows Stats starts it (by a click in
+// Update of Gimbo Stats itself from its GitHub releases. Gimbo Stats starts it (by a click in
 // the settings, or once a day when automatic updates are on); swapping the files and restarting
-// is done by Windows Stats, which has to stop this helper for it.
+// is done by Gimbo Stats, which has to stop this helper for it.
 //
 //   --app-check                       prints  L <version> <zip url> <sha256> <release page>
 //   --app-download <url> <sha256> <dir>  downloads the zip, checks its SHA-256 and unpacks it into
@@ -24,7 +24,7 @@ using System.Web.Script.Serialization;
 
 static class AppUpdate
 {
-    const string Latest = "https://api.github.com/repos/Hiarni/Windows-Stats/releases/latest";
+    const string Latest = "https://api.github.com/repos/Hiarni/Gimbo-Stats/releases/latest";
     const int MaxZip = 64 * 1024 * 1024;
 
     sealed class Fail : Exception
@@ -52,7 +52,7 @@ static class AppUpdate
                 var a = o as Dictionary<string, object>;
                 if (a == null) continue;
                 string name = a["name"] as string ?? "";
-                if (!name.StartsWith("WindowsStats-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith("-x64.zip", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!name.StartsWith("GimboStats-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith("-x64.zip", StringComparison.OrdinalIgnoreCase)) continue;
                 string url = a.ContainsKey("browser_download_url") ? a["browser_download_url"] as string ?? "" : "";
                 string digest = a.ContainsKey("digest") ? a["digest"] as string ?? "" : "";
                 string sha = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest.Substring(7) : "";
@@ -104,7 +104,7 @@ static class AppUpdate
                     entry.ExtractToFile(dest, true);
                 }
             }
-            if (!File.Exists(Path.Combine(full, "WindowsStats.exe"))) throw new Fail("other", "no WindowsStats.exe in the zip");
+            if (!File.Exists(Path.Combine(full, "GimboStats.exe"))) throw new Fail("other", "no GimboStats.exe in the zip");
             KeepNewerLibraries(full);
             Line("OK");
             return 0;
@@ -147,7 +147,7 @@ static class AppUpdate
         if (!url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
             throw new Fail("other", "unexpected address " + url);
         var req = (HttpWebRequest)WebRequest.Create(url);
-        req.UserAgent = "WindowsStats-Updater";
+        req.UserAgent = "GimboStats-Updater";
         req.Accept = url.StartsWith("https://api.github.com/") ? "application/vnd.github+json" : "application/octet-stream";
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         req.Timeout = 30000;

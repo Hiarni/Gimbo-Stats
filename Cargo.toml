@@ -1,17 +1,17 @@
 [package]
-name = "windows-stats"
-version = "2.3.5"
+name = "gimbo-stats"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.85"
-description = "Windows Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"
+description = "Gimbo Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"
 license = "MIT"
-# Windows Stats is a fork of winstats by Oleksandr Zhabotynskyi (https://github.com/mgvs/winstats, MIT)
-authors = ["Windows Stats contributors", "Oleksandr Zhabotynskyi <alexlp@mgvs.org>"]
+# Gimbo Stats is a fork of winstats by Oleksandr Zhabotynskyi (https://github.com/mgvs/winstats, MIT)
+authors = ["Gimbo Stats contributors", "Oleksandr Zhabotynskyi <alexlp@mgvs.org>"]
 build = "build.rs"
 publish = false
 
 [[bin]]
-name = "WindowsStats"
+name = "GimboStats"
 path = "src/main.rs"
 
 [dependencies]

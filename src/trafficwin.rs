@@ -538,7 +538,7 @@ impl TrafficWin {
         // paints again
         self.fit.apply(self.hwnd, end + pad, h);
         if present {
-            if let Some(dir) = std::env::var_os("WINDOWS_STATS_DEBUG_DUMP") {
+            if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
                 let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
             }
             unsafe {
