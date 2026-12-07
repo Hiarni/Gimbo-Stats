@@ -282,6 +282,7 @@ fn main() {
     // Windows Stats, the name until 2.3.5: its settings, autostart and files taken over (first,
     // before anything is logged into a new settings folder)
     migrate::at_start();
+    install::refresh_entry();
     util::rotate_log();
     // what an update left behind: the old program files, the unpacked download
     update::cleanup();

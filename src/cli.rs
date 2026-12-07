@@ -68,7 +68,9 @@ pub fn run(args: &[String]) -> bool {
         }
         "--install" => {
             crate::i18n::set_language(&crate::config::Config::load_readonly().language);
-            crate::install::install(args.iter().any(|a| a == "--quiet"));
+            if !crate::install::install(args.iter().any(|a| a == "--quiet")) {
+                std::process::exit(1);
+            }
             true
         }
         "--uninstall" => {

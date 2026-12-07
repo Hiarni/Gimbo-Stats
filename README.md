@@ -156,6 +156,11 @@ Wie die Bilder entstehen, steht in der [Anleitung für Screenshots](docs/screens
 3. **Deinstallieren:** Einstellungen > Apps > Gimbo Stats > Deinstallieren. Die Taskleiste bleibt,
    wie sie war; gefragt wird, ob auch die Einstellungen gelöscht werden sollen.
 
+**Mit winget:** `winget install Hiarni.GimboStats` installiert genauso, nur ohne Rückfragen (mit Windows starten
+lässt es sich danach unter Einstellungen > Allgemein). Updates mit `winget upgrade Hiarni.GimboStats` oder wie
+gewohnt aus der App; deinstallieren mit `winget uninstall Hiarni.GimboStats` oder unter Einstellungen > Apps. Das
+Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+
 `GimboStats.exe` lässt sich auch ohne Installation direkt aus dem entpackten Ordner starten.
 
 **Umstieg von Windows Stats:** Gimbo Stats hieß bis Version 2.3.5 *Windows Stats* und gehört seit 3.0.0
@@ -307,7 +312,7 @@ beiden Changelogs ein Abschnitt dazu, legt er das Release an (Tag `v<version>`, 
 ```
 GimboStats.exe                   starten
 GimboStats.exe --settings        Einstellungen öffnen
-GimboStats.exe --install         für dieses Konto installieren (--quiet: ohne Rückfragen)
+GimboStats.exe --install         für dieses Konto installieren (--quiet: ohne Rückfragen, so installiert winget)
 GimboStats.exe --uninstall       deinstallieren (--quiet: ohne Rückfragen, Einstellungen bleiben)
 GimboStats.exe --quit            laufende Instanz sauber beenden
 GimboStats.exe --dump 10 1000    10 Messwerte als JSON-Zeilen ausgeben

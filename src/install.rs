@@ -3,6 +3,9 @@
 //! * `--install`: copies the program (with the sensor helper and the licences) to
 //!   %LOCALAPPDATA%\Programs\Gimbo Stats, adds a Start menu shortcut and an entry in
 //!   Settings > Apps (HKCU), optionally starts it with Windows, and launches it;
+//!   `--install --quiet` is what winget runs (package `Hiarni.GimboStats`: the release ZIP with
+//!   this program as its installer); it finds the installation again by the Apps entry (key
+//!   `GimboStats`, `DisplayVersion`), which `refresh_entry` keeps current after an in-app update;
 //! * `--uninstall` (what Settings > Apps runs): closes the running app, removes the autostart
 //!   value, the shortcut, the Apps entry and the program folder; the settings folder only when
 //!   the user says so. Nothing outside the user's profile is touched.
@@ -17,6 +20,8 @@ use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GimboStats";
+/// Publisher in Settings > Apps (also in the winget manifest's `AppsAndFeaturesEntries`).
+const PUBLISHER: &str = "Hiarni";
 
 pub fn install_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
@@ -67,6 +72,10 @@ fn set_dword(name: &str, value: u32) {
 }
 
 fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
+    // a fresh profile (or the test sandbox winget uses) may not have the Start menu folder yet
+    if let Some(parent) = lnk.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -151,15 +160,17 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     Ok(size)
 }
 
-pub fn install(quiet: bool) {
-    let Ok(exe) = std::env::current_exe() else { return };
+/// Install for this user; false when the files could not be copied (the exit code of
+/// `--install` then says so: winget reports the failure instead of a success).
+pub fn install(quiet: bool) -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let dir = install_dir();
     if src == dir {
         if !quiet {
             message(&t("install.already"), MB_OK | MB_ICONINFORMATION);
         }
-        return;
+        return true;
     }
     // Windows Stats, the name until 2.3.5: closed, its settings taken over
     crate::migrate::before_install();
@@ -174,7 +185,7 @@ pub fn install(quiet: bool) {
                 // bring back whatever is installed rather than leave the user without it
                 let _ = std::process::Command::new(dir.join("GimboStats.exe")).current_dir(&dir).spawn();
             }
-            return;
+            return false;
         }
     };
     let installed = register(&dir, size);
@@ -189,7 +200,7 @@ pub fn install(quiet: bool) {
         if was_running {
             let _ = std::process::Command::new(&installed).current_dir(&dir).spawn();
         }
-        return;
+        return true;
     }
     if message(&t("install.autostart"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         // with the administrator option through the logon task (Windows asks once)
@@ -200,6 +211,32 @@ pub fn install(quiet: bool) {
     // started in its own folder: it must not keep the unpacked download folder in use
     let _ = std::process::Command::new(&installed).current_dir(&dir).spawn();
     message(&tf("install.done", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
+    true
+}
+
+/// At every start of the installed copy: the version in Settings > Apps follows the program
+/// after an in-app update (winget compares it with its own list, `winget list` shows it).
+pub fn refresh_entry() {
+    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
+    if dir != install_dir() {
+        return;
+    }
+    let k = wide(UNINSTALL_KEY);
+    let n = wide("DisplayVersion");
+    let mut buf = [0u16; 64];
+    let mut size = (buf.len() * 2) as u32;
+    let found = unsafe {
+        windows::Win32::System::Registry::RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), windows::Win32::System::Registry::RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
+    } == windows::Win32::Foundation::ERROR_SUCCESS;
+    if !found {
+        return;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    if String::from_utf16_lossy(&buf[..len]) != crate::util::VERSION {
+        set_sz("DisplayVersion", crate::util::VERSION);
+        set_sz("Publisher", PUBLISHER);
+        crate::log!("Apps entry: version {}", crate::util::VERSION);
+    }
 }
 
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.
@@ -211,7 +248,7 @@ fn register(dir: &Path, size: u64) -> PathBuf {
     let quoted = format!("\"{}\"", installed.display());
     set_sz("DisplayName", "Gimbo Stats");
     set_sz("DisplayVersion", crate::util::VERSION);
-    set_sz("Publisher", "Gimbo Stats");
+    set_sz("Publisher", PUBLISHER);
     set_sz("DisplayIcon", &installed.display().to_string());
     set_sz("InstallLocation", &dir.display().to_string());
     set_sz("UninstallString", &format!("{quoted} --uninstall"));

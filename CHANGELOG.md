@@ -12,6 +12,23 @@
 
 </div>
 
+## 3.0.1
+
+- Gimbo Stats lässt sich mit **winget** installieren: `winget install Hiarni.GimboStats` installiert für dein Konto wie `Install.cmd`, nur ohne Rückfragen; Updates kommen über `winget upgrade` oder wie bisher aus der App (das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist)
+- Unter Einstellungen > Apps steht nach einem Update aus der App die neue Version, damit winget und die Apps-Liste den richtigen Stand zeigen; als Herausgeber steht dort jetzt Hiarni
+
+<details>
+<summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Schlug die Installation mit `--install --quiet` fehl, endete sie trotzdem mit Exit-Code 0; jetzt mit 1, damit Skripte und winget den Fehler sehen |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Fehlte der Startmenü-Ordner (neues Benutzerprofil), entstand bei der Installation keine Verknüpfung; jetzt wird der Ordner angelegt |
+
+</details>
+
 ## 3.0.0
 
 - Windows Stats heißt jetzt **Gimbo Stats** und gehört zur Gimbo-Familie: neues Icon, neuer Name im Programm, in den Fenstern, bei der Installation und auf GitHub (`Hiarni/Gimbo-Stats`)
