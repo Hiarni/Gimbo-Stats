@@ -25,13 +25,25 @@ const AUMID_KEY: &str = r"Software\Classes\AppUserModelId\Hiarni.GimboStats";
 /// posted to the hidden window when a notification was clicked; wparam is its id
 pub const WM_APP_NOTIFY_CLICK: u32 = WM_APP + 10;
 
+/// The app icon for the notifications, written once into the settings folder. Raise the number
+/// with every new icon (docs/icon.png) and add the old name below.
+const NOTIFY_ICON: &str = "notify-icon-v2.png";
+/// earlier notification icons: notify-icon.png up to 3.0.6 (the blue Gimbo icon)
+const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png"];
+
 /// Registers the app id (display name and icon); cheap, done before every notification so a
 /// moved settings folder or a renamed app heals itself.
 fn register() {
-    let icon = crate::util::config_dir().join("notify-icon.png");
+    let dir = crate::util::config_dir();
+    let icon = dir.join(NOTIFY_ICON);
     if !icon.exists() {
-        let _ = std::fs::create_dir_all(crate::util::config_dir());
+        let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(&icon, include_bytes!("../docs/icon.png"));
+    }
+    // Windows keeps showing the picture it once read from a path: a new icon gets a new file
+    // name, and the files of the older icons go
+    for old in OLD_NOTIFY_ICONS {
+        let _ = std::fs::remove_file(dir.join(old));
     }
     set_sz("DisplayName", "Gimbo Stats");
     set_sz("IconUri", &icon.display().to_string());

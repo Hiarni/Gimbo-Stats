@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.7
+
+- **New icon everywhere**: Windows notifications still showed the old blue icon after the update to 3.0.6, because Windows remembers the picture by its file name; now the new green icon appears, and the Start menu and pinned taskbar buttons load it right after an update instead of at the next sign-in
+
 ## 3.0.6
 
 - **New app icon**: its own colour and a large motif, easy to tell apart in the taskbar and the notification area. Gimbo Stats is now green with three rising bars, the small G at the top left marks the Gimbo family; in the taskbar and the notification area the bars fill the whole icon

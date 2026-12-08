@@ -1,6 +1,6 @@
 [package]
 name = "gimbo-stats"
-version = "3.0.6"
+version = "3.0.7"
 edition = "2021"
 rust-version = "1.85"
 description = "Gimbo Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"

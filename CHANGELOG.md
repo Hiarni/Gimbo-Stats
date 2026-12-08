@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.7
+
+- **Neues Icon überall**: Windows-Benachrichtigungen zeigten nach dem Update auf 3.0.6 noch das alte blaue Symbol, weil Windows sich das Bild unter seinem Dateinamen merkt; jetzt kommt das neue grüne Icon, und Startmenü und angeheftete Taskleisten-Symbole laden es nach einem Update sofort statt erst nach der nächsten Anmeldung
+
 ## 3.0.6
 
 - **Neues App-Icon**: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden. Gimbo Stats ist jetzt grün mit drei steigenden Balken, das kleine G oben links zeigt die Gimbo-Familie; in Taskleiste und Infobereich füllen die Balken das ganze Symbol
