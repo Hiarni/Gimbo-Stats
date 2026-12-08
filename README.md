@@ -183,8 +183,8 @@ und die Statistik ziehen von `%APPDATA%\WindowsStats` nach `%APPDATA%\GimboStats
 Aufgabe der Option „Als Administrator starten“) zeigt danach auf Gimbo Stats. Wurde das ZIP über einen alten Ordner
 entpackt, entfernt Gimbo Stats dort `WindowsStats.exe` und das alte Sensor-Hilfsprogramm; `Install.cmd` ersetzt
 auch eine alte Installation samt Startmenü-Eintrag. Ein selbst angelegter Ordner wie `C:\Program Files\Windows Stats`
-behält seinen Namen. Seit 3.0.2 kommt auch das Update aus einem installierten Windows Stats 2.x (Einstellungen >
-Updates) bei Gimbo Stats an: Es legt Gimbo Stats in denselben Ordner, danach zieht der erste Start wie beschrieben um.
+behält seinen Namen. Von einem installierten Windows Stats 2.x aus einfach den Installer von Gimbo Stats starten:
+Er ersetzt die alte Installation, danach zieht der erste Start wie beschrieben um.
 
 **Mit Administratorrechten (alle Sensoren):** CPU-Temperatur, Leistung, Lüfter und
 Mainboard-Spannungen brauchen den Treiber [PawnIO](https://pawnio.eu) und ein mit

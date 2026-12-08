@@ -177,8 +177,8 @@ and statistics move from `%APPDATA%\WindowsStats` to `%APPDATA%\GimboStats`, and
 task of the "Run as administrator" option) then points to Gimbo Stats. If the ZIP was unzipped over an old folder,
 Gimbo Stats removes `WindowsStats.exe` and the old sensor helper there; `Install.cmd` also replaces an old
 installation and its Start menu entry. A folder you created yourself, such as `C:\Program Files\Windows Stats`,
-keeps its name. Since 3.0.2 the update from an installed Windows Stats 2.x (Settings > Updates) also reaches
-Gimbo Stats: it puts Gimbo Stats into the same folder, and its first start then moves everything over as described.
+keeps its name. From an installed Windows Stats 2.x, just run the Gimbo Stats installer: it replaces the old
+installation, and the first start then moves everything over as described.
 
 **With administrator rights (all sensors):** CPU temperature, power, fans and motherboard voltages
 need the [PawnIO](https://pawnio.eu) driver and Gimbo Stats running with administrator rights. For

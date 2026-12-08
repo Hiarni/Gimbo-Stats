@@ -94,16 +94,6 @@ if (-not $NoPackage) {
     } else {
         Write-Warning 'dotnet not found: no installer built'
     }
-    # bridge for Windows Stats 2.x: its in-app update looks for WindowsStats-<v>-x64.zip and swaps
-    # in and restarts WindowsStats.exe; that copy of GimboStats.exe hands over to GimboStats.exe
-    # (src/migrate.rs). Not for downloading by hand.
-    $bridgeDir = Join-Path $root "dist\bridge-$version"
-    if (Test-Path $bridgeDir) { Remove-Item -Recurse -Force $bridgeDir }
-    Copy-Item -Recurse $dist $bridgeDir
-    Copy-Item (Join-Path $bridgeDir 'GimboStats.exe') (Join-Path $bridgeDir 'WindowsStats.exe')
-    $bridge = Join-Path $root "dist\WindowsStats-$version-x64.zip"
-    if (Test-Path $bridge) { Remove-Item -Force $bridge }
-    Compress-Archive -Path (Join-Path $bridgeDir '*') -DestinationPath $bridge
-    Remove-Item -Recurse -Force $bridgeDir
-    Write-Host "Bridge package (Windows Stats 2.x update): $bridge"
+    # no bridge package for Windows Stats 2.x any more (WindowsStats-<v>-x64.zip, 3.0.2 to 3.0.5):
+    # a 2.x moves over with the installer, which replaces the old installation (src/migrate.rs)
 }

@@ -13,8 +13,9 @@
 //!   `%LOCALAPPDATA%\Programs\Windows Stats`, the Start menu shortcut and the Apps entry.
 //!
 //! The in-app update of Windows Stats 2.x looks for `WindowsStats-<v>-x64.zip` in the newest
-//! release (GitHub forwards the old repository name). Every release therefore also carries that
-//! "bridge" package: the Gimbo Stats files plus a copy of `GimboStats.exe` named
+//! release (GitHub forwards the old repository name). The releases 3.0.2 to 3.0.5 therefore also
+//! carried that "bridge" package (no longer built: a 2.x now moves over with the installer, whose
+//! `--install` replaces the old installation as above): the Gimbo Stats files plus a copy of `GimboStats.exe` named
 //! `WindowsStats.exe`, which is what the old version swaps in and restarts. Started under the old
 //! name, the program hands over to `GimboStats.exe` next to it (`bridge`), which waits for it to
 //! end and then takes everything over as above, deleting `WindowsStats.exe`.
