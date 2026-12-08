@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.0.6
+
+- **Neues App-Icon**: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden. Gimbo Stats ist jetzt grün mit drei steigenden Balken, das kleine G oben links zeigt die Gimbo-Familie; in Taskleiste und Infobereich füllen die Balken das ganze Symbol
+- **Umstieg von Windows Stats 2.x über den Installer**: Die Releases enthalten kein `WindowsStats-…-x64.zip` mehr. Wer noch Windows Stats 2.x nutzt, startet einmal den Installer von Gimbo Stats: Er ersetzt die alte Installation, Einstellungen, Statistik und Autostart werden übernommen
+
 ## 3.0.5
 
 - **Installer**: `GimboStats-Setup-3.0.5-x64.exe` ist jetzt der Hauptdownload: herunterladen, starten, fertig (für dein Konto, ohne Administratorrechte, mit Startmenü- und Apps-Eintrag). Die portable ZIP gibt es weiter daneben, und winget installiert künftig über denselben Installer
