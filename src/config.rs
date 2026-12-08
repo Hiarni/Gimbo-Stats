@@ -320,6 +320,22 @@ pub fn read_failed() -> bool {
     before
 }
 
+/// The file could not be read at start (or since): the settings in use are the defaults.
+pub fn unread() -> bool {
+    UNREAD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The text of config.toml. A file saved again by an editor in the ANSI code page ("für" in
+/// Windows-1252) is no reason to lose it: only those characters turn into replacement marks,
+/// every setting is kept.
+pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    Ok(String::from_utf8(bytes).unwrap_or_else(|e| {
+        crate::log!("config: {} is not UTF-8, read with replacement characters", path.display());
+        String::from_utf8_lossy(e.as_bytes()).into_owned()
+    }))
+}
+
 /// The file was read (and taken over or found faulty): saving may write it again.
 pub fn read_ok() {
     UNREAD.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -360,12 +376,25 @@ impl Config {
 
     fn load_file(path: &std::path::Path) -> Config {
         let path = path.to_path_buf();
-        match std::fs::read_to_string(&path) {
+        // a backup or sync tool may hold the file for a moment just as Windows starts us
+        let mut read = read_text(&path);
+        for _ in 0..3 {
+            match &read {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    read = read_text(&path);
+                }
+                _ => break,
+            }
+        }
+        match read {
             Ok(s) => match Self::parse(&s) {
                 Ok(c) => c,
                 Err(e) => {
                     crate::log!("config parse error: {e}; keeping the file as config.toml.bad, using defaults");
-                    if std::fs::rename(&path, path.with_extension("toml.bad")).is_ok() {
+                    // a copy of the text already read: works even when the file cannot be
+                    // renamed (opened elsewhere without delete sharing)
+                    if std::fs::write(path.with_extension("toml.bad"), &s).is_ok() {
                         Config::default().save();
                     }
                     Config::default()
@@ -377,14 +406,9 @@ impl Config {
                 c
             }
             Err(e) => {
+                // locked: read again on the next tick, never saved over meanwhile
                 crate::log!("config read error: {e}; using defaults, the file is left as it is");
-                if e.kind() == std::io::ErrorKind::InvalidData {
-                    let _ = std::fs::copy(&path, path.with_extension("toml.bad"));
-                } else {
-                    // locked for a moment: read again on the next tick, never saved over meanwhile
-                    let _ = read_failed();
-                    return Config::default();
-                }
+                let _ = read_failed();
                 Config::default()
             }
         }
@@ -392,7 +416,7 @@ impl Config {
 
     /// The stored config, or the defaults; never writes anything (command-line modes).
     pub fn load_readonly() -> Config {
-        std::fs::read_to_string(Self::path()).ok().and_then(|s| Self::parse(&s).ok()).unwrap_or_default()
+        read_text(&Self::path()).ok().and_then(|s| Self::parse(&s).ok()).unwrap_or_default()
     }
 
     /// Parse a config document and bring the values into range. Only a syntax error fails: a
@@ -492,14 +516,24 @@ impl Config {
         if !matches!(self.mode.as_str(), "auto" | "embedded" | "floating") {
             self.mode = "auto".into();
         }
+        // a value that is not one of the choices falls back to the default (a typo must not
+        // move the strip to the other side)
+        let d = Config::default();
         if !matches!(self.position.as_str(), "right" | "left") {
-            self.position = "right".into();
+            self.position = d.position.clone();
         }
         if !matches!(self.bar_width.as_str(), "small" | "medium" | "large") {
-            self.bar_width = "small".into();
+            self.bar_width = d.bar_width.clone();
         }
         if !matches!(self.popup_opacity.as_str(), "more" | "system" | "less" | "solid") {
-            self.popup_opacity = "system".into();
+            self.popup_opacity = d.popup_opacity.clone();
+        }
+        // a language no longer offered (an old "de-CH" or "tr"): the one it falls back to, so
+        // the settings name it and the menu ticks it
+        if self.language.trim().is_empty() {
+            self.language = "auto".into();
+        } else if self.language != "auto" && !crate::i18n::LOCALES.iter().any(|l| l.0 == self.language) {
+            self.language = if self.language.to_ascii_lowercase().starts_with("de") { "de" } else { "en" }.into();
         }
         self.traffic_cap_day = self.traffic_cap_day.clamp(1, 28);
         if !self.net_chart_rx && !self.net_chart_tx {
@@ -586,6 +620,33 @@ mod tests {
         let doc = c.to_document().unwrap();
         let back = Config::parse(&doc).unwrap();
         assert_eq!(c, back);
+    }
+
+    #[test]
+    fn unknown_choices_fall_back_to_the_defaults() {
+        let d = Config::default();
+        let c = Config::parse("position = \"links\"\npopup_opacity = \"glass\"\nbar_width = \"huge\"\nlanguage = \"de-CH\"\n").unwrap();
+        assert_eq!(c.position, d.position);
+        assert_eq!(c.popup_opacity, d.popup_opacity);
+        assert_eq!(c.bar_width, d.bar_width);
+        assert_eq!(c.language, "de");
+        assert_eq!(Config::parse("language = \"tr\"\n").unwrap().language, "en");
+        assert_eq!(Config::parse("language = \"\"\n").unwrap().language, "auto");
+        assert_eq!(Config::parse("language = \"en\"\n").unwrap().language, "en");
+    }
+
+    #[test]
+    fn a_file_in_the_ansi_code_page_keeps_its_settings() {
+        let dir = std::env::temp_dir().join(format!("gimbo-config-ansi-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join("config.toml");
+        // "für" in Windows-1252
+        std::fs::write(&p, b"cpu_name = \"Prozessor f\xfcr Spiele\"\nposition = \"right\"\n").unwrap();
+        let text = read_text(&p).unwrap();
+        let c = Config::parse(&text).unwrap();
+        assert_eq!(c.position, "right");
+        assert!(c.cpu_name.starts_with("Prozessor f") && c.cpu_name.ends_with("r Spiele"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -38,6 +38,7 @@
 // null or 0 for them, which would be fake values, so they are left out.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -163,12 +164,11 @@ static class Program
             WaitHandle parentWait = null;
             try { if (parentProc != null) parentWait = new ManualResetEvent(false) { SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(parentProc.Handle, false) }; } catch { parentWait = null; }
             var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
-            int tick = 0;
             while (true)
             {
                 string needs = Needs;
                 updater.Needs = needs;
-                updater.Tick = tick++;
+                updater.BeginRound();
                 // a failure while reading costs this round, never the helper
                 try { computer.Accept(updater); } catch (Exception e) { Log.Once("update", $"reading the sensors failed: {e}"); }
                 // the drives read themselves; a busy one keeps its last values
@@ -397,18 +397,34 @@ static class Program
 sealed class UpdateVisitor : IVisitor
 {
     public string Needs = "cg";
-    public int Tick;
+    // the slow reads by the clock, not by rounds: at a 10 s interval "every 30th round" would
+    // read the drives for an alert every 5 minutes instead of about once a minute
+    readonly Dictionary<char, int> slowAt = new Dictionary<char, int>();
+    readonly Dictionary<char, bool> decided = new Dictionary<char, bool>();
+    int now;
+
+    /// A new round: each slow read is decided once for all of it.
+    public void BeginRound()
+    {
+        now = Environment.TickCount;
+        decided.Clear();
+    }
 
     public void VisitComputer(IComputer computer) => computer.Traverse(this);
 
-    /// Read now: asked for; slowly asked for only every so many rounds: drives for an alert about
-    /// once a minute (every read opens each drive and can keep it awake), the GPU every 5th.
+    /// Read now: asked for; slowly asked for only now and then: drives for an alert about once a
+    /// minute (every read opens each drive and can keep it awake), the GPU every 10 seconds.
     public bool Due(HardwareType t)
     {
         char l = Program.Letter(t);
         if (Needs.IndexOf(l) >= 0) return true;
         if (Needs.IndexOf(Program.Slow(l)) < 0) return false;
-        return Tick % (l == 's' ? 30 : 5) == 0;
+        if (decided.TryGetValue(l, out bool due)) return due;
+        int every = l == 's' ? 60000 : 10000;
+        due = !slowAt.TryGetValue(l, out int at) || unchecked(now - at) >= every;
+        if (due) slowAt[l] = now;
+        decided[l] = due;
+        return due;
     }
 
     public void VisitHardware(IHardware hardware)

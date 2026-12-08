@@ -206,6 +206,35 @@ pub fn task_exists(name: &str) -> bool {
     run_schtasks(&["/Query", "/TN", name])
 }
 
+/// The program the logon task starts, from its definition; None without a task (or rights).
+fn task_command() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new(schtasks())
+        .args(["/Query", "/TN", &task_name(), "/XML"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let xml = String::from_utf8_lossy(&out.stdout);
+    let cmd = xml.split("<Command>").nth(1)?.split("</Command>").next()?;
+    Some(cmd.trim().trim_matches('"').replace("&amp;", "&").replace("&quot;", "\""))
+}
+
+/// The logon task starts a program that is gone (the old folder removed when a new version
+/// was installed next to it): it starts this copy instead. Administrator rights needed.
+pub fn repair_task() {
+    let Some(cmd) = task_command() else { return };
+    // the console code page may garble other characters: only a path read for sure is judged
+    if !cmd.is_ascii() || cmd.is_empty() || Path::new(&cmd).exists() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let ok = create_task(&exe);
+    crate::log!("autostart task: started {cmd}, which is gone; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
+}
+
 /// The logon task for `exe` (administrator rights needed).
 pub fn create_task_for(exe: &Path) -> bool {
     create_task(exe)

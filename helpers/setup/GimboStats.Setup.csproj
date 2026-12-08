@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The installer of Gimbo Stats (GimboStats-Setup-<version>-x64.exe): carries the portable
+       package (GimboStats-<version>-x64.zip) inside, unpacks it to a temporary folder and runs
+       its GimboStats.exe with the install switch, which copies the program for this account, adds the
+       Start menu entry and the entry under Settings > Apps. No administrator rights. Targets .NET
+       Framework 4.8 like the sensor helper (Windows 10 1903+ and Windows 11 have it). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>GimboStats.Setup</AssemblyName>
+    <RootNamespace>GimboStats.Setup</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\GimboStats.ico</ApplicationIcon>
+    <BaseOutputPath>..\..\target\setup\bin\</BaseOutputPath>
+    <!-- scripts/build.ps1 passes the release version (-p:Version) and the package (-p:Payload) -->
+    <Version>3.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Company>Gimbo Stats</Company>
+    <Product>Gimbo Stats</Product>
+    <Description>Gimbo Stats Setup</Description>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Payload)' != ''">
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+</Project>

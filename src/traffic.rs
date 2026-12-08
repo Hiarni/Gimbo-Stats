@@ -290,6 +290,10 @@ impl Store {
                 *self = Store { adapters, ..Store::default() };
             }
             Some((from, to)) => {
+                // a data-cap warning of a period that starts in the range can come again
+                if self.warned.0 >= from && self.warned.0 <= to {
+                    self.warned = (0, 0);
+                }
                 self.days.retain(|d, _| *d < from || *d > to);
                 self.hours.retain(|k, _| (k.div_euclid(24) as Day) < from || (k.div_euclid(24) as Day) > to);
                 self.since = self.days.keys().next().copied();
@@ -299,6 +303,39 @@ impl Store {
                     }
                 }
             }
+        }
+        self.recount();
+    }
+
+    /// Add what `other` counted (adapters by name): the count of a session whose start could not
+    /// read the file, put together with the file once it can be read.
+    pub fn merge(&mut self, other: &Store) {
+        let name = |c: &Cell| other.adapters.get(c.adapter as usize);
+        for (d, cells) in &other.days {
+            for c in cells {
+                let Some(n) = name(c) else { continue };
+                let id = self.adapter_id(n);
+                add_cell(self.days.entry(*d).or_default(), id, c.rx, c.tx);
+            }
+        }
+        for (h, cells) in &other.hours {
+            for c in cells {
+                let Some(n) = name(c) else { continue };
+                let id = self.adapter_id(n);
+                add_cell(self.hours.entry(*h).or_default(), id, c.rx, c.tx);
+            }
+        }
+        self.since = match (self.since, other.since) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        for (mine, theirs) in [(&mut self.peak_rx, other.peak_rx), (&mut self.peak_tx, other.peak_tx)] {
+            if theirs.bps > mine.bps {
+                *mine = theirs;
+            }
+        }
+        if other.warned > self.warned {
+            self.warned = other.warned;
         }
         self.recount();
     }
@@ -406,6 +443,12 @@ struct Shared {
     store: Store,
     dirty: bool,
     saved: Instant,
+    /// write at the next chance instead of a minute after the last write (a reset, a warning)
+    due: bool,
+    /// traffic.csv is there but could not be read (locked by a backup or a virus scanner): it is
+    /// read again before the first write and what was counted meanwhile is added to it, so a
+    /// moment's lock at start never costs the history
+    unread: bool,
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -414,12 +457,51 @@ fn path() -> std::path::PathBuf {
     crate::util::config_dir().join("traffic.csv")
 }
 
+/// The store in a file; Ok(None) when there is no file. Text that is not UTF-8 (saved again by
+/// an editor in the ANSI code page) costs only the odd character, not the file.
+fn read_store(p: &std::path::Path) -> std::io::Result<Option<(Store, bool)>> {
+    match std::fs::read(p) {
+        Ok(b) => {
+            let text = String::from_utf8_lossy(&b);
+            // every write starts with the version line: a file without it was cut short (power
+            // failure, disk full) or is not ours
+            let whole = text.lines().any(|l| l.trim() == "v,1");
+            Ok(Some((Store::parse(&text), whole)))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The store at start: traffic.csv, or the copy of the write before (traffic.csv.bak) when the
+/// file is missing or damaged; (store, unread).
+fn load() -> (Store, bool) {
+    let p = path();
+    match read_store(&p) {
+        Ok(Some((st, true))) => (st, false),
+        Ok(found) => {
+            if let Ok(Some((bak, true))) = read_store(&p.with_extension("csv.bak")) {
+                crate::log!("traffic: traffic.csv {}, taken from traffic.csv.bak", if found.is_some() { "is damaged" } else { "is missing" });
+                if found.is_some() {
+                    let _ = std::fs::copy(&p, p.with_extension("csv.bad"));
+                }
+                return (bak, false);
+            }
+            (found.map(|f| f.0).unwrap_or_default(), false)
+        }
+        Err(e) => {
+            crate::log!("traffic: traffic.csv cannot be read yet ({e}), counting on and adding to it later");
+            (Store::default(), true)
+        }
+    }
+}
+
 /// Run `f` on the store, loading it from the file on first use.
 pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     let sh = g.get_or_insert_with(|| {
-        let store = if cfg!(test) { Store::default() } else { std::fs::read_to_string(path()).map(|t| Store::parse(&t)).unwrap_or_default() };
-        Shared { store, dirty: false, saved: Instant::now() }
+        let (store, unread) = if cfg!(test) { (Store::default(), false) } else { load() };
+        Shared { store, dirty: false, saved: Instant::now(), due: false, unread }
     });
     f(&mut sh.store)
 }
@@ -429,7 +511,7 @@ pub fn changed() {
     if let Ok(mut g) = SHARED.lock() {
         if let Some(sh) = g.as_mut() {
             sh.dirty = true;
-            sh.saved = Instant::now() - std::time::Duration::from_secs(SAVE_EVERY_SECS);
+            sh.due = true;
         }
     }
     save_if_due();
@@ -474,22 +556,54 @@ fn save_inner(force: bool) {
     if cfg!(test) {
         return;
     }
+    let p = path();
+    let due = |sh: &Shared| sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= SAVE_EVERY_SECS);
+    // the file could not be read at start: read it now (outside the lock) and add the count so
+    // far to it; still locked, nothing is written
+    let unread = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| sh.unread && due(sh))).unwrap_or(false);
+    let earlier = if unread {
+        match read_store(&p) {
+            Ok(st) => Some(st.map(|s| s.0).unwrap_or_default()),
+            Err(_) => return,
+        }
+    } else {
+        None
+    };
     let text = {
         let Ok(mut g) = SHARED.lock() else { return };
         let Some(sh) = g.as_mut() else { return };
-        if !sh.dirty || (!force && sh.saved.elapsed().as_secs() < SAVE_EVERY_SECS) {
+        if let Some(mut st) = earlier.filter(|_| sh.unread) {
+            st.merge(&sh.store);
+            sh.store = st;
+            sh.unread = false;
+            crate::log!("traffic: traffic.csv read, the count since the start added to it");
+        }
+        if sh.unread || !due(sh) {
             return;
         }
         sh.store.prune(now_local().0);
         sh.dirty = false;
+        sh.due = false;
         sh.saved = Instant::now();
         sh.store.to_text()
     };
-    let p = path();
     let tmp = p.with_extension("csv.tmp");
     let _ = std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")));
-    if std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).is_err() {
-        crate::log!("traffic: could not write {}", p.display());
+    // on the disk before it takes the place of the file (a power failure right after a rename
+    // can leave a file of zeros otherwise); the write before stays as traffic.csv.bak
+    let written = std::fs::File::create(&tmp).and_then(|mut f| {
+        use std::io::Write;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    });
+    let ok = written.and_then(|_| {
+        if p.exists() {
+            let _ = std::fs::rename(&p, p.with_extension("csv.bak"));
+        }
+        std::fs::rename(&tmp, &p)
+    });
+    if let Err(e) = ok {
+        crate::log!("traffic: could not write {}: {e}", p.display());
     }
 }
 
@@ -592,6 +706,37 @@ mod tests {
         s.reset(None);
         assert_eq!(s.total(), (0, 0));
         assert!(s.days.is_empty() && s.since.is_none());
+    }
+
+    #[test]
+    fn resetting_the_warned_period_allows_the_warning_again() {
+        let mut s = sample();
+        let d = day_of(2026, 11, 30);
+        s.reset(Some((d + 1, d + 5)));
+        assert_eq!(s.warned, (d, 80));
+        s.reset(Some((d, d)));
+        assert_eq!(s.warned, (0, 0));
+    }
+
+    #[test]
+    fn a_count_made_while_the_file_was_locked_adds_to_the_file() {
+        let file = sample();
+        let d = day_of(2026, 11, 30);
+        let mut meanwhile = Store::default();
+        meanwhile.add(d + 2, 23, "Intel(R) Wi-Fi 6, AX201", 10, 1);
+        meanwhile.add(d + 3, 0, "USB Ethernet", 5, 5);
+        meanwhile.rates(d + 3, 1, 2e6, 1.0);
+        let mut st = file.clone();
+        st.merge(&meanwhile);
+        assert_eq!(st.total(), (1822, 186));
+        assert_eq!(st.since, Some(d));
+        assert_eq!(st.peak_rx.bps, 2e6);
+        assert_eq!(st.peak_tx, file.peak_tx);
+        assert_eq!(st.warned, file.warned);
+        assert_eq!(st.per_hour(d + 2, &|_| true)[23], (23, 17, 1));
+        assert_eq!(st.adapters.len(), 3);
+        // round trip of the result
+        assert_eq!(Store::parse(&st.to_text()), st);
     }
 
     #[test]

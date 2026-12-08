@@ -245,22 +245,35 @@ pub fn start_new_version() -> bool {
     }
 }
 
-/// Leftovers of an update: the old program files and the unpacked download.
+/// Leftovers of an update: the old program files and the unpacked download. Only what an
+/// update leaves: "x.old" next to the "x" that replaced it, in the program folder and its
+/// direct subfolders (sensors, licenses). A portable copy may sit in Downloads or on the
+/// desktop: other files there, and folders behind links, are never touched.
 pub fn cleanup() {
     let Some(dir) = install_dir() else { return };
     let _ = std::fs::remove_dir_all(dir.join("update"));
-    fn walk(d: &Path) {
+    fn sweep(d: &Path, depth: u32) {
         let Ok(entries) = std::fs::read_dir(d) else { return };
         for e in entries.flatten() {
+            let Ok(t) = e.file_type() else { continue };
             let p = e.path();
-            if p.is_dir() {
-                walk(&p);
-            } else if p.extension().is_some_and(|x| x == "old") {
+            if t.is_dir() {
+                if depth > 0 {
+                    sweep(&p, depth - 1);
+                }
+            } else if t.is_file() && p.extension().is_some_and(|x| x == "old") && p.with_extension("").is_file() {
                 let _ = std::fs::remove_file(&p);
             }
         }
     }
-    walk(&dir);
+    sweep(&dir, 1);
+}
+
+/// The new version could not be started after an update was put in place: the sensors run on
+/// and the settings say so, instead of "restarting" for good.
+pub fn restart_failed() {
+    crate::sensorhost::PAUSED.store(false, Ordering::SeqCst);
+    set(State::Failed("other".into()));
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {

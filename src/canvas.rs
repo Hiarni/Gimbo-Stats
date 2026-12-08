@@ -322,8 +322,8 @@ impl Canvas {
             }
         }
         // a soft glow under the line, then the line
-        self.polyline(&pts, line.alpha(0.22), line_w * 3.2, y, y + h);
-        self.polyline(&pts, line, line_w, y, y + h);
+        self.polyline(&pts, line.alpha(0.22), line_w * 3.2, x, x + w, y, y + h);
+        self.polyline(&pts, line, line_w, x, x + w, y, y + h);
     }
 
     /// Antialiased arc of a ring: centre (cx, cy), radius `r` to the middle of the stroke,
@@ -379,17 +379,24 @@ impl Canvas {
         self.area_chart(x, y + h - mid, w, mid, &norm(down), cd, cd.alpha(0.45), line_w, true);
     }
 
-    /// Antialiased polyline through `pts` (pixel-centre x, y), clipped to rows `y0..y1`: each
+    /// Antialiased polyline through `pts` (pixel-centre x, y), clipped to columns `x0..x1` and
+    /// rows `y0..y1` (the chart's own area: the glow under the line stays off its frame): each
     /// pixel takes its distance to the nearest segment, so joints are not drawn twice.
-    fn polyline(&mut self, pts: &[(f32, f32)], c: Color, width: f32, y0: i32, y1: i32) {
+    #[allow(clippy::too_many_arguments)]
+    fn polyline(&mut self, pts: &[(f32, f32)], c: Color, width: f32, x0: i32, x1: i32, y0: i32, y1: i32) {
         let hw = width / 2.0;
-        if pts.len() == 1 {
-            let (px, py) = pts[0];
-            self.draw_line(px - 0.5, py, px + 0.5, py, width, c);
-            return;
-        }
-        let x_min = (pts[0].0 - hw - 1.0).floor() as i32;
-        let x_max = (pts[pts.len() - 1].0 + hw + 1.0).ceil() as i32;
+        let one;
+        let pts = match pts {
+            [] => return,
+            // a single sample: a dot one pixel wide, clipped like the rest
+            [(px, py)] => {
+                one = [(px - 0.5, *py), (px + 0.5, *py)];
+                &one[..]
+            }
+            _ => pts,
+        };
+        let x_min = ((pts[0].0 - hw - 1.0).floor() as i32).max(x0);
+        let x_max = ((pts[pts.len() - 1].0 + hw + 1.0).ceil() as i32).min(x1 - 1);
         let mut seg = 0usize;
         for xx in x_min..=x_max {
             let cx = xx as f32 + 0.5;

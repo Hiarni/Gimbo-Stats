@@ -12,6 +12,40 @@
 
 </div>
 
+## 3.0.5
+
+- **Installer**: `GimboStats-Setup-3.0.5-x64.exe` ist jetzt der Hauptdownload: herunterladen, starten, fertig (für dein Konto, ohne Administratorrechte, mit Startmenü- und Apps-Eintrag). Die portable ZIP gibt es weiter daneben, und winget installiert künftig über denselben Installer
+- **Gründliche Fehlersuche**: 19 Fehlerbehebungen, darunter eine Datenverkehr-Statistik, die eine kurz gesperrte oder beschädigte Datei nicht mehr verliert, Warnungen, die nicht mehr verschluckt werden, und ein Autostart, der nach einer Neuinstallation nicht mehr ins Leere zeigt
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-19.svg" alt="19 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | War `traffic.csv` beim Start kurz gesperrt (Sicherung, Virenscanner) oder nach einem Stromausfall beschädigt, überschrieb die nächste Speicherung den ganzen Verlauf; jetzt wird nachgelesen und zusammengeführt, sicher auf die Platte geschrieben und die vorige Fassung als `traffic.csv.bak` behalten |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Erreichte der Verbrauch die Volumengrenze in der ersten Minute nach dem Rechnerstart, stürzte das Programm ab |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die Volumenwarnung ging während eines Spiels im Vollbild oder bei „Nicht stören“ verloren und kam nach „Zeitraum zurücksetzen“ nicht wieder; jetzt wartet sie, bis sie zu sehen ist |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Das Diagramm beschriftet seine Linien mit runden Werten (statt „3 MB“ für 2,5 MB), englische Tage ohne deutschen Punkt; die CSV nimmt das Trennzeichen der Windows-Region, und ein fehlgeschlagener Export sagt es |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Lösten zwei Regeln gleichzeitig aus (Mikrofon und Kamera in einem Anruf), erschien nur eine Karte; jetzt kommen beide nacheinander |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Jeder Klick auf Plus oder Minus einer Regel brachte die Karten aller noch überschrittenen Regeln erneut; jetzt beginnt nur die geänderte Regel von vorn |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | „Akku geladen“ und „Akkustand unter“ meldeten sich nach kurzem Abstecken bzw. Laden nicht mehr; während des Ladens gibt es keine Warnung „Akku fast leer“ |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Ein Klick auf eine Karte öffnete manchmal das Ziel einer früheren Karte; Öffnen eines Fensters oder Ändern der Einstellungen ließ die Wartezeit einer Regel schneller ablaufen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine in Notepad als ANSI gespeicherte `config.toml` verlor alle Einstellungen, eine beim Start gesperrte startete mit Administratorrechten trotz abgeschalteter Option; ein Tippfehler bei Position oder Deckkraft fällt auf den Standard zurück statt auf die andere Seite |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Fenstertitel folgen sofort der Sprache, ein alter Sprachcode zeigt den Namen der Sprache; Ziehen an Farbe oder Regler schreibt die Datei einmal statt dutzendfach pro Sekunde; Plus/Minus ziehen einen von Hand gesetzten Wert nicht mehr in die falsche Richtung; der Farbwähler für Empfangen/Gesendet beginnt bei der angezeigten Farbe |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Der Beenden-Knopf einer angehefteten Zeile konnte nach dem Ende des Programms ein anderes beenden, das dieselbe Prozess-ID bekommen hatte; jetzt wird die Startzeit geprüft |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Im gescrollten Fenster waren unsichtbare Zeilen im Rand klickbar; Tooltips gehören nach einem neuen Messwert zur Zeile unter der Maus; ausgeblendete Kern-, Takt- und Ping-Teile bleiben bei Sprach- oder Hostwechsel ausgeblendet; Dezimalkomma bei Prozess-CPU, Link und Ping |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Zwei gleiche RAM-Riegel zeigten beide Temperatur und Timings des ersten |
+| <picture><img src="https://img.shields.io/badge/Sensoren-F59E0B?style=flat-square" alt="Sensoren"></picture> | Nach einem LibreHardwareMonitor-Update und einem späteren App-Update startete der Sensor-Helfer nicht mehr; ein erfolgreiches Update wurde rückgängig gemacht, wenn ein Virenscanner die Sicherung kurz sperrte; Laufwerke für die Temperaturwarnung werden nach Zeit statt nach Runden gelesen |
+| <picture><img src="https://img.shields.io/badge/Datentr%C3%A4ger-10B981?style=flat-square" alt="Datenträger"></picture> | Nach dem Start angesteckte Laufwerke fehlten in Fenster, Liste und Summe; eine schlafende Festplatte und ein nicht mehr gezeigter Wert hielten eine alte Temperatur stundenlang fest und verfälschten den Durchschnitt |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Wurde eine übernommene Windows-Stats-Kopie neu installiert, zeigten Autostart und Anmeldeaufgabe auf den gelöschten alten Ordner |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Das Aufräumen nach einem Update löschte `.old`-Dateien im ganzen Ordner einer portablen Kopie, ein zweiter Start löschte den Download eines laufenden Updates, und ein fehlgeschlagener Neustart ließ Sensoren und Updates stehen |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Laufwerk- und Netz-Widget wechseln bei vierstelligen Werten rechtzeitig die Einheit (keine springende Breite); kurze Netz-Ausreißer je Adapter, Prozess-CPU auf Rechnern mit über 64 Threads und ein Messpunkt beim Laufwerkswechsel sind behoben |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Der Schein der Diagrammlinie läuft nicht mehr über den Rahmen; Protokollzeilen mehrerer Threads vermischen sich nicht mehr |
+
+</details>
+
 ## 3.0.4
 
 - **Einstellungen gehen nicht mehr verloren**: Weder ein zweiter Start, ein Tippfehler in `config.toml` noch eine kurz gesperrte Datei setzen sie auf Werkseinstellungen zurück oder überschreiben deine Änderungen

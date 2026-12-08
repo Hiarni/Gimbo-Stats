@@ -194,8 +194,13 @@ pub fn log(msg: &str) {
     }
     let dir = config_dir();
     let _ = std::fs::create_dir_all(&dir);
+    // one write per line, one thread at a time: lines of the collector, the helper's reader and
+    // the UI thread ran into each other ("...Net@63[2026-...] sensor helper started")
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let line = format!("[{}] {msg}\n", local_timestamp());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path()) {
-        let _ = writeln!(f, "[{}] {msg}", local_timestamp());
+        let _ = f.write_all(line.as_bytes());
     }
 }
 
@@ -231,11 +236,13 @@ pub fn format_bytes_rate(bps: f64) -> String {
     let b = bps.max(0.0);
     let ps = crate::i18n::t("units.per_second");
     const K: f64 = 1024.0;
-    if b < K {
+    // the next unit from 1000 on (as Task Manager does): never four digits before the separator,
+    // so "999,9 MB/s" is the widest common value (the strip widget keeps room for it)
+    if b < 999.5 {
         format!("{} B{ps}", format_decimal(b, 0))
-    } else if b < K * K {
+    } else if b < 999.5 * K {
         format!("{} KB{ps}", format_decimal(b / K, 0))
-    } else if b < K * K * K {
+    } else if b < 999.95 * K * K {
         format!("{} MB{ps}", format_decimal(b / K / K, 1))
     } else {
         format!("{} GB{ps}", format_decimal(b / K / K / K, 2))
@@ -449,6 +456,11 @@ const RUN_VALUE: &str = "GimboStats";
 
 /// True when the HKCU Run entry for Gimbo Stats exists (whichever copy it starts).
 pub fn run_entry_exists() -> bool {
+    run_entry_target().is_some()
+}
+
+/// The program the HKCU Run entry starts (without its quotes).
+pub fn run_entry_target() -> Option<String> {
     let k = wide(RUN_KEY);
     let v = wide(RUN_VALUE);
     let mut buf = [0u16; 1024];
@@ -456,7 +468,12 @@ pub fn run_entry_exists() -> bool {
     let r = unsafe {
         RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
     };
-    r == ERROR_SUCCESS
+    if r != ERROR_SUCCESS {
+        return None;
+    }
+    let n = (size as usize / 2).min(buf.len());
+    let s = String::from_utf16_lossy(&buf[..n]);
+    Some(s.trim_end_matches('\0').trim().trim_matches('"').to_string())
 }
 
 /// Start `exe` (None: this copy) with the user's Windows sign-in (HKCU Run), or stop doing so.
@@ -574,5 +591,10 @@ mod tests {
         crate::i18n::set_language("en");
         assert_eq!(format_bytes_rate(1536.0 * 1024.0), "1.5 MB/s");
         assert_eq!(format_duration(45 * 60), "45 min");
+        // never four digits before the separator: 1000 MB/s and more are GB/s
+        assert_eq!(format_bytes_rate(999.9 * 1024.0 * 1024.0), "999.9 MB/s");
+        assert_eq!(format_bytes_rate(1010.0 * 1024.0 * 1024.0), "0.99 GB/s");
+        assert_eq!(format_bytes_rate(1010.0 * 1024.0), "1.0 MB/s");
+        assert_eq!(format_bytes_rate(1010.0), "1 KB/s");
     }
 }

@@ -81,6 +81,19 @@ if (-not $NoPackage) {
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"
+    # the installer, the main download (and what winget installs): the same package inside one
+    # exe that installs it for this account (helpers\setup)
+    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+        $setupOut = Join-Path $root 'target\setup\bin\Release'
+        if (Test-Path $setupOut) { Remove-Item -Recurse -Force $setupOut }
+        & dotnet build (Join-Path $root 'helpers\setup\GimboStats.Setup.csproj') -c Release --nologo -v quiet "-p:Version=$version" "-p:Payload=$zip"
+        if ($LASTEXITCODE -ne 0) { throw "setup build failed ($LASTEXITCODE)" }
+        $setup = Join-Path $root "dist\GimboStats-Setup-$version-x64.exe"
+        Copy-Item (Join-Path $setupOut 'net48\GimboStats.Setup.exe') $setup -Force
+        Write-Host "Installer: $setup"
+    } else {
+        Write-Warning 'dotnet not found: no installer built'
+    }
     # bridge for Windows Stats 2.x: its in-app update looks for WindowsStats-<v>-x64.zip and swaps
     # in and restarts WindowsStats.exe; that copy of GimboStats.exe hands over to GimboStats.exe
     # (src/migrate.rs). Not for downloading by hand.

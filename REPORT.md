@@ -4,7 +4,7 @@ The current state first; below it, unchanged, the development report of the upst
 (windows-stats 0.1.0) that Gimbo Stats grew out of. Its limitations and privacy statements describe
 0.1.0, not today's version.
 
-## Current state (3.0.4)
+## Current state (3.0.5)
 
 Development machine: Windows 11 (Insider), AMD Ryzen 7 5700X (16 logical cores), NVIDIA GeForce RTX 4070
 SUPER, 64 GB RAM, two SATA SSDs and one NVMe SSD, three monitors (2560×1440 main), no battery.
@@ -16,17 +16,18 @@ A second PC with an HDD and a BitLocker drive was used for the sensor helper's d
 | Administrator rights | Optional: **Run as administrator**, starting with Windows through the logon task `GimboStats` (no prompt at sign-in) |
 | Sensor helper | On by default; reads only what an open window shows (about 0.4% of one core, 55 MB) |
 | Network | Daily update check on GitHub, external IP from Cloudflare (both can be switched off), latency only to a host you enter; no telemetry, no open ports (see the README) |
-| Installation | Per user with `Install.cmd` or winget (`Hiarni.GimboStats`); portable start possible |
+| Installation | Per user with the installer `GimboStats-Setup-<version>-x64.exe` (since 3.0.5 the main download, also what winget installs), or portable from the ZIP (`Install.cmd` installs from there too) |
 | Several monitors | Since 3.0.2 a strip on every taskbar (Settings > Taskbar), when Windows shows the taskbar on all displays |
 | Notifications | Own card above the taskbar, or since 3.0.2 Windows notifications (they stay in the notification centre; installed copy only, because Windows shows banners only for an app id its Start menu shortcut carries) |
 | Settings | Nine pages with grouped rows as in the other Gimbo apps; the right-click menu holds actions only. config.toml can be backed up, restored and reset in the app, and changes made by hand are taken over on save (a file that does not parse is left alone) |
-| Tests | 100+ unit tests (`cargo test`), `scripts\ci-smoke.ps1` in every build, `scripts\compare-taskmgr.ps1` against Task Manager |
+| Tests | 110+ unit tests (`cargo test`), `scripts\ci-smoke.ps1` in every build, `scripts\compare-taskmgr.ps1` against Task Manager |
 
 Known limitations today:
 
 - **Windows 10** and a **vertical taskbar** are supported by the code but not tested on real machines.
 - **Unsigned executable:** SmartScreen and virus scanners may warn about new versions (see `CODE_SIGNING.md`).
 - **Fans and mainboard voltages** depend on the board: without a readable Super I/O chip they stay empty.
+- **Windows 10, resolution change:** with the strip on the left, the task list keeps the width it had at start until Explorer restarts.
 - **Strips on other taskbars:** dragging widgets works on the main taskbar only; on Windows 10 the task list of another display's taskbar is not narrowed, so many task buttons can run under the strip there.
 
 ## History: upstream report (windows-stats 0.1.0)

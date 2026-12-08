@@ -48,7 +48,8 @@ pub enum Action {
     /// pin a process row (its icon becomes a kill button); the index is the row in the list
     LockProc(usize, crate::metrics::processes::ProcInfo),
     /// terminate the process
-    KillProc(u32),
+    /// pid and start time of the process
+    KillProc(u32, i64),
     /// show / hide the download (true) or upload series in the network chart
     ToggleNetSeries(bool),
     /// put the text on the clipboard (IP, MAC)
@@ -166,6 +167,9 @@ pub struct Popup {
     scroll: i32,
     content_h: i32,
     max_scroll: i32,
+    /// height of the visible part of the page (content coordinates 0..view_h): rows scrolled
+    /// out above or below it lie under the padding and must not answer the mouse
+    view_h: i32,
     bar: crate::scrollbar::ScrollBar,
     /// slide-in under way: when it began, where the window ends up (top-left, shadow margin
     /// included), the offset it starts from, and the halo of the shadow window to move along
@@ -265,6 +269,7 @@ impl Popup {
             mouse: None,
             tip: None,
             pad: 0,
+            view_h: 0,
             visible: false,
             hidden_at: None,
             anchor: RECT::default(),
@@ -367,7 +372,25 @@ impl Popup {
 
     fn hit_at(&self, x: i32, y: i32) -> Option<&Hit> {
         let (cx, cy) = (x - self.pad, y - self.pad);
+        if !self.in_view(cy) {
+            return None;
+        }
         self.hits.iter().find(|h| cx >= h.x && cx < h.x + h.w && cy >= h.y && cy < h.y + h.h)
+    }
+
+    /// Content row `cy` is in the visible part of the page (not scrolled away under the padding).
+    fn in_view(&self, cy: i32) -> bool {
+        cy >= 0 && cy < self.view_h
+    }
+
+    /// The tooltip and the clickable thing under the content point (cx, cy).
+    fn under(&self, cx: i32, cy: i32) -> (Option<usize>, Option<usize>) {
+        if !self.in_view(cy) {
+            return (None, None);
+        }
+        let tip = self.tips.iter().position(|t| cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h);
+        let hit = self.hits.iter().position(|h| cx >= h.x && cx < h.x + h.w && cy >= h.y && cy < h.y + h.h);
+        (tip, hit)
     }
 
     /// Something clickable under (x, y) in window coords.
@@ -428,6 +451,11 @@ impl Popup {
             self.visible = false;
             self.editing = false;
             self.hidden_at = Some(Instant::now());
+            // the "copied" tick ends with the window, and its timer with it
+            self.copied = None;
+            unsafe {
+                let _ = KillTimer(self.hwnd, COPY_TIMER);
+            }
         }
     }
 
@@ -469,7 +497,7 @@ impl Popup {
         }
         let bar_before = self.mouse.is_some_and(|(mx, my)| self.bar.over(mx + self.pad, my + self.pad));
         let (cx, cy) = (x - self.pad, y - self.pad);
-        let tip = self.tips.iter().position(|t| cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h);
+        let (tip, over) = self.under(cx, cy);
         // entering shows the "Customise" button; the scroll bar widens under the mouse
         let mut changed = self.mouse.is_none() || bar_before != self.bar.over(x, y);
         if tip != self.tip {
@@ -477,7 +505,6 @@ impl Popup {
             changed = true;
         }
         self.mouse = Some((cx, cy));
-        let over = self.hits.iter().position(|h| cx >= h.x && cx < h.x + h.w && cy >= h.y && cy < h.y + h.h);
         if over != self.hit_hover {
             self.hit_hover = over;
             changed = true;
@@ -696,16 +723,20 @@ impl Popup {
         break (end_y, groups);
         };
         self.pad = sh + pad;
-        if self.tip.is_some_and(|i| i >= self.tips.len()) {
-            self.tip = None;
-        }
-        self.draw_tooltip(t, light, w - pad * 2);
         // the height follows the content (no reserved rows): the card grows and shrinks with it,
         // anchored at the taskbar side
         let content_h = (end_y + self.scroll).max(t.s(40.0));
         self.content_h = content_h;
         let h = (content_h + pad * 2).min(max_h);
         self.max_scroll = (content_h + pad * 2 - h).max(0);
+        self.view_h = h - pad * 2;
+        // new values moved the rows and labels: the tooltip belongs to what is under the
+        // mouse now, not to whatever took the old index
+        (self.tip, self.hit_hover) = match self.mouse {
+            Some((cx, cy)) => self.under(cx, cy),
+            None => (None, None),
+        };
+        self.draw_tooltip(t, light, w - pad * 2);
 
         // pass 2: background + content
         self.canvas.resize(w + sh * 2, h + sh * 2);
@@ -1697,14 +1728,14 @@ impl Ui<'_> {
                     self.c.draw_line(cx - r, cy + r, cx + r, cy - r, lw, col);
                     let f = self.font(9.5, FW_NORMAL);
                     self.tips.push(Tip { x: x0, y: iy, w: box_w, h: icon, font: f, text: t("popup.kill_process") });
-                    self.hits.push(Hit { x: x0, y: iy, w: box_w, h: icon, action: Action::KillProc(p.pid) });
+                    self.hits.push(Hit { x: x0, y: iy, w: box_w, h: icon, action: Action::KillProc(p.pid, p.created) });
                 } else if let Some(img) = self.icons.get(p.pid, icon) {
                     self.c.draw_image(&img.px, img.w, img.h, x0 + inset, iy, icon, icon);
                 }
                 self.indent = box_w + self.t.s(4.0);
             }
             let value = match mode {
-                ProcMode::Cpu => format!("{:.1}%", p.cpu * 100.0),
+                ProcMode::Cpu => format!("{}%", crate::util::format_decimal(p.cpu as f64 * 100.0, 1)),
                 ProcMode::Mem => format_bytes(p.mem),
                 ProcMode::Io => format_bytes_rate(p.io),
             };
@@ -1747,7 +1778,7 @@ fn link_speed(bps: u64) -> String {
         if (g - g.round()).abs() < 0.05 {
             format!("{} Gbit/s", g.round())
         } else {
-            format!("{g:.1} Gbit/s")
+            format!("{} Gbit/s", crate::util::format_decimal(g, 1))
         }
     } else if bps >= 1_000_000 {
         format!("{} Mbit/s", bps / 1_000_000)
@@ -2074,12 +2105,17 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
         let (pn, en, pl, el) = m.cpu_pe();
         let top = m.cpu_classes.iter().cloned().max().unwrap_or(0);
         let low = m.cpu_classes.iter().cloned().min().unwrap_or(0);
+        // names of their own for "Customise": the labels carry numbers and the language
+        ui.name_next("popup.p_cores");
         ui.row_colored(&tf("popup.p_cores", &[("n", &pn.to_string())]), &with_clock(pct(pl), m.cpu_clock(Some(top))), minor);
+        ui.name_next("popup.e_cores");
         ui.row_colored(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock(Some(low))), minor);
         if let Some(mhz) = m.cpu_clock(Some(top)) {
+            ui.name_next("popup.clock_p");
             stat_row(ui, &tf("popup.clock_of", &[("what", "P")]), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK_P), ghz_short));
         }
         if let Some(mhz) = m.cpu_clock(Some(low)) {
+            ui.name_next("popup.clock_e");
             stat_row(ui, &tf("popup.clock_of", &[("what", "E")]), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK_E), ghz_short));
         }
         tf("popup.cores_pe", &[("p", &pn.to_string()), ("e", &en.to_string()), ("sockets", &sockets)])
@@ -2103,7 +2139,7 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
     }
     ui.group(&t("popup.usage_temp"));
     usage_table(ui, m, &rows);
-    ui.section(&cores_title);
+    ui.section_k(&cores_title, "popup.cores");
     let breaks = m.cpu_breaks();
     ui.cores(&m.cpu_cores, &m.cpu_classes, &breaks, &m.cpu_smt, &m.cpu_ids);
     ui.group(&t("popup.top_processes"));
@@ -2280,8 +2316,9 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     }
     if !m.net_ping_host.is_empty() {
         // ICMP probe to the configured host while the popup is open
-        let ms = |v: Option<f32>| v.map(|v| format!("{v:.1} ms")).unwrap_or_else(|| t("popup.na"));
-        ui.group(&tf("popup.ping", &[("host", &m.net_ping_host)]));
+        let ms = |v: Option<f32>| v.map(|v| format!("{} ms", crate::util::format_decimal(v as f64, 1))).unwrap_or_else(|| t("popup.na"));
+        // a name of its own: hidden stays hidden whatever host is measured
+        ui.group_k(&tf("popup.ping", &[("host", &m.net_ping_host)]), "popup.ping");
         ui.row_colored(&t("popup.latency"), &ms(m.net_latency), ui.t.minor);
         ui.row_colored(&t("popup.jitter"), &ms(m.net_jitter), ui.t.minor);
     }

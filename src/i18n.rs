@@ -65,6 +65,10 @@ pub fn set_language(code: &str) {
     } else {
         "en"
     };
+    // every settings change passes here: the table is parsed only when the language changes
+    if CURRENT.with(|c| *c.borrow() == code) && TABLE.with(|t| !t.borrow().is_empty()) {
+        return;
+    }
     FALLBACK.with(|f| {
         if f.borrow().is_empty() {
             *f.borrow_mut() = parse("en");

@@ -167,6 +167,10 @@ impl Net {
     pub fn update(&mut self) {
         let Some(cur) = Self::sample() else { return };
         let now = Instant::now();
+        // an extra pass right after a sample (interfaces changed, often several notices in a
+        // row): its bytes count, but a rate over a few milliseconds would be a wild spike (64 KB
+        // in 2 ms reads 32 MB/s), so the rates of the last sample stay
+        let short = self.prev.as_ref().is_some_and(|(_, t)| now.duration_since(*t).as_secs_f64() < 0.2);
         // per-interface rates, keeping ip/ssid from the previous details pass
         let mut rates: HashMap<u64, (f64, f64, u64, u64)> = HashMap::new();
         if let Some((prev, t)) = &self.prev {
@@ -182,8 +186,11 @@ impl Net {
         let mut list: Vec<NetIface> = cur
             .iter()
             .map(|(luid, s)| {
-                let (rx_bps, tx_bps, _, _) = rates.get(luid).cloned().unwrap_or_default();
                 let o = old.get(luid);
+                let (rx_bps, tx_bps) = match o {
+                    Some(o) if short => (o.rx_bps, o.tx_bps),
+                    _ => rates.get(luid).map(|r| (r.0, r.1)).unwrap_or_default(),
+                };
                 NetIface {
                     luid: *luid,
                     guid: s.guid,
@@ -238,8 +245,10 @@ impl Net {
         if self.prev.is_some() {
             let dt = now.duration_since(self.prev.as_ref().unwrap().1).as_secs_f64().max(0.001);
             self.dt = dt;
-            self.rx_bps = drx as f64 / dt;
-            self.tx_bps = dtx as f64 / dt;
+            if !short {
+                self.rx_bps = drx as f64 / dt;
+                self.tx_bps = dtx as f64 / dt;
+            }
             self.total_rx += drx;
             self.total_tx += dtx;
         }

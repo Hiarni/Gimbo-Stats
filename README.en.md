@@ -153,20 +153,23 @@ The [capture guide](docs/screenshots.md) shows how these images are made.
 
 ## Install
 
-**For your user account (no administrator rights):**
+**With the installer (recommended, no administrator rights):**
 
-1. Download `GimboStats-<version>-x64.zip` from [Releases](../../releases) and unzip it.
-2. Double-click `Install.cmd`. The program is copied to `%LOCALAPPDATA%\Programs\Gimbo Stats`, added
-   to the Start menu and, if you like, started with Windows.
+1. Download `GimboStats-Setup-<version>-x64.exe` from [Releases](../../releases/latest) and run it.
+2. The program is installed for your user account to `%LOCALAPPDATA%\Programs\Gimbo Stats`, added to the
+   Start menu and to Settings > Apps and, if you like, started with Windows.
+   `GimboStats-Setup-<version>-x64.exe --quiet` installs without questions (for scripts).
 3. **Uninstall:** Settings > Apps > Gimbo Stats > Uninstall. The taskbar is left as it was; you are
    asked whether to delete your settings as well.
 
 **With winget:** `winget install Hiarni.GimboStats` installs the same way, just without questions (starting with
 Windows can be switched on afterwards under Settings > General). Update with `winget upgrade Hiarni.GimboStats` or
 from the app as usual; uninstall with `winget uninstall Hiarni.GimboStats` or under Settings > Apps. The package is
-being submitted to Microsoft and is available once it is approved.
+being submitted to Microsoft and is available once it is approved. winget uses the same installer.
 
-You can also just run `GimboStats.exe` from the unzipped folder.
+**Portable (no installation):** download `GimboStats-<version>-x64.zip`, unzip it and run `GimboStats.exe`
+straight from the folder, for example from a USB stick. In the unzipped folder, `Install.cmd` installs just like
+the installer.
 
 **Coming from Windows Stats:** Gimbo Stats was called *Windows Stats* up to version 2.3.5 and has been part of
 the Gimbo family since 3.0.0. Its first start takes everything over: a running old version is closed, the settings
@@ -304,7 +307,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 ```
 
 Output: `target\release\GimboStats.exe` and `dist\GimboStats-<version>-x64.zip` (app, sensor
-helper, licences, `Install.cmd`). Icon, version information and manifest are embedded by `build.rs`.
+helper, licences, `Install.cmd`), plus the installer `dist\GimboStats-Setup-<version>-x64.exe` (`helpers\setup`:
+carries the ZIP and installs it with `GimboStats.exe --install`). Icon, version information and manifest are
+embedded by `build.rs`.
 
 On GitHub, `.github/workflows/build.yml` builds and tests every push to `main`. With a new version in `Cargo.toml` and a
 section for it in both changelogs it creates the release (tag `v<version>`, package, text from the changelogs through

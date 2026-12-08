@@ -114,6 +114,9 @@ pub struct ProcInfo {
     pub mem: u64,
     /// read + write transfer, bytes/s (all I/O the process does: files, pipes, sockets)
     pub io: f64,
+    /// when the process started (100 ns since 1601): with the pid it names this process, not a
+    /// later one that was given the same pid
+    pub created: i64,
 }
 
 pub struct Processes {
@@ -139,6 +142,10 @@ const IO_HOLD: std::time::Duration = std::time::Duration::from_secs(6);
 
 impl Processes {
     pub fn new(cores: usize, top_n: usize) -> Self {
+        // the process times count every processor group, the core list only the first (at most
+        // 64): over 64 threads a process share needs all of them as its whole
+        let all = unsafe { windows::Win32::System::Threading::GetActiveProcessorCount(windows::Win32::System::Threading::ALL_PROCESSOR_GROUPS) } as usize;
+        let cores = cores.max(all);
         Self {
             prev: HashMap::new(),
             prev_at: None,
@@ -207,7 +214,7 @@ impl Processes {
             };
             cur.insert(key, (t, xfer));
             if pid != 0 {
-                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io });
+                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, created: p.create_time });
             }
             if p.next_entry_offset == 0 {
                 break;
@@ -221,7 +228,7 @@ impl Processes {
         // merge same-name processes (browser tabs etc.) into one row per app
         let mut merged: HashMap<String, ProcInfo> = HashMap::new();
         for p in all {
-            let e = merged.entry(p.name.clone()).or_insert(ProcInfo { pid: p.pid, name: p.name.clone(), cpu: 0.0, mem: 0, io: 0.0 });
+            let e = merged.entry(p.name.clone()).or_insert(ProcInfo { pid: p.pid, name: p.name.clone(), cpu: 0.0, mem: 0, io: 0.0, created: p.created });
             e.cpu += p.cpu;
             e.mem += p.mem;
             e.io += p.io;
@@ -254,14 +261,18 @@ fn top_io(v: &mut [ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant,
     out
 }
 
-/// Terminate `pid` (the kill button in the popup). False when Windows refuses: system processes
-/// and processes of other users need elevation.
-pub fn kill(pid: u32) -> bool {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+/// Terminate `pid` started at `created` (the kill button in the popup). False when Windows
+/// refuses (system processes and processes of other users need elevation) or when that process
+/// has ended: a row pinned in the popup may outlive it, and its pid may belong to another
+/// program by now, which must not be the one that ends.
+pub fn kill(pid: u32, created: i64) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
     unsafe {
-        let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) else { return false };
-        let ok = TerminateProcess(h, 1).is_ok();
+        let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let (mut start, mut exit, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let same = GetProcessTimes(h, &mut start, &mut exit, &mut kernel, &mut user).is_ok() && ((start.dwHighDateTime as i64) << 32 | start.dwLowDateTime as i64) == created;
+        let ok = same && TerminateProcess(h, 1).is_ok();
         let _ = CloseHandle(h);
         ok
     }
@@ -273,7 +284,7 @@ mod tests {
     use std::time::Duration;
 
     fn p(name: &str, io: f64) -> ProcInfo {
-        ProcInfo { pid: name.len() as u32, name: name.to_string(), cpu: 0.0, mem: 0, io }
+        ProcInfo { pid: name.len() as u32, name: name.to_string(), cpu: 0.0, mem: 0, io, created: 0 }
     }
 
     #[test]

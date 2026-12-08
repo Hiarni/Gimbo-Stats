@@ -52,6 +52,9 @@ pub enum Effect {
     /// open the colour picker for a target (closes it when open for that one); with a colour to
     /// set at once ("Own" chosen for something that had none)
     OpenPicker(ColorTarget, Option<Color>),
+    /// open the picker on the colour shown next to the button when no own colour is set (the
+    /// automatic one), without setting it
+    OpenPickerShown(ColorTarget, Color),
     ClosePicker,
     /// press on the saturation/brightness field or the hue bar of the picker (drags on)
     PickSv,
@@ -859,13 +862,18 @@ impl Settings {
                 self.open_page(p);
                 None
             }
-            Effect::OpenPicker(target, start) => {
+            e @ (Effect::OpenPicker(..) | Effect::OpenPickerShown(..)) => {
+                let (target, start, shown) = match e {
+                    Effect::OpenPicker(t, s) => (t, s, None),
+                    Effect::OpenPickerShown(t, c) => (t, None, Some(c)),
+                    _ => unreachable!(),
+                };
                 self.end_edit();
                 if self.picker.as_ref().is_some_and(|p| p.target == target) {
                     self.close_picker();
                     return None;
                 }
-                let c = start.or_else(|| target.current(cfg)).unwrap_or(cfg.accent_color());
+                let c = start.or_else(|| target.current(cfg)).or(shown).unwrap_or(cfg.accent_color());
                 self.picker = Some(Picker::new(target, c));
                 self.invalidate();
                 // "Own" chosen: that colour at once
@@ -1202,7 +1210,8 @@ impl Ui<'_> {
         let rwf = rw as f32;
         self.c.fill_with(rx, by, rw, bh, |fx, fy| {
             let (px, py) = (fx * (rwf - 1.0), fy * (bh as f32 - 1.0));
-            let cx = px.clamp(br, rwf - 1.0 - br);
+            // (a bar narrower than its height: no panic of clamp with min above max)
+            let cx = px.clamp(br, (rwf - 1.0 - br).max(br));
             if (px - cx).powi(2) + (py - br + 0.5).powi(2) > br * br {
                 return None;
             }
@@ -2206,7 +2215,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         let sy = y + (hh - s) / 2;
         ui.c.fill_round_rect(sx, sy, s, s, ui.t.s(4.0) as f32, col);
         ui.c.draw_text(&label, sx + s + ui.t.s(8.0), y + (hh - th) / 2, f, ui.t.text);
-        ui.hit_keep(rr, Effect::OpenPicker(target, None));
+        ui.hit_keep(rr, Effect::OpenPickerShown(target, col));
         x -= ui.t.s(8.0);
     }
     if vertical {
@@ -2265,8 +2274,8 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             r,
             0,
             &rule.metric.format(rule.threshold),
-            cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.threshold = (x.threshold - if disk && x.threshold <= 10.0 { 1.0 } else { step }).max(lo) }),
-            cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.threshold = (x.threshold + if disk && x.threshold < 10.0 { 1.0 } else { step }).min(hi) }),
+            cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.threshold = step_down(x.threshold, if disk && x.threshold <= 10.0 { 1.0 } else { step }, lo) }),
+            cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.threshold = step_up(x.threshold, if disk && x.threshold < 10.0 { 1.0 } else { step }, hi) }),
         );
         if rule.above && !rule.metric.own_duration() {
             // the duration block sits left of the limit label, however long the label is in this
@@ -2280,10 +2289,21 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 off2,
                 &format!("{} {}", rule.seconds, t("settings.seconds_short")),
                 cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = x.seconds.saturating_sub(10) }),
-                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = (x.seconds + 10).min(600) }),
+                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = step_up(x.seconds as f32, 10.0, 600.0) as u32 }),
             );
         }
     }
+}
+
+/// "+" of a stepper: up to `hi`; a value set above it by hand (in the file) stays as it is
+/// instead of being pulled down.
+fn step_up(v: f32, step: f32, hi: f32) -> f32 {
+    if v >= hi { v } else { (v + step).min(hi) }
+}
+
+/// "-" of a stepper: down to `lo`; a value set below it by hand stays as it is.
+fn step_down(v: f32, step: f32, lo: f32) -> f32 {
+    if v <= lo { v } else { (v - step).max(lo) }
 }
 
 /// Version of LibreHardwareMonitor and its update (only on a click).
@@ -2385,6 +2405,20 @@ fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steppers_never_pull_a_value_the_wrong_way() {
+        // in range: one step, up to the end
+        assert_eq!(step_up(80.0, 5.0, 100.0), 85.0);
+        assert_eq!(step_up(98.0, 5.0, 100.0), 100.0);
+        assert_eq!(step_down(32.0, 5.0, 30.0), 30.0);
+        // set by hand beyond the range: "+" does not lower it, "-" does not raise it
+        assert_eq!(step_up(500.0, 10.0, 200.0), 500.0);
+        assert_eq!(step_down(500.0, 10.0, 5.0), 490.0);
+        assert_eq!(step_down(25.0, 5.0, 30.0), 25.0);
+        assert_eq!(step_up(25.0, 5.0, 100.0), 30.0);
+        assert_eq!(step_up(900.0, 10.0, 600.0), 900.0);
+    }
 
     #[test]
     fn hsv_round_trips() {

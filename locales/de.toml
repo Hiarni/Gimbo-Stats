@@ -555,6 +555,8 @@ csv_date = "Datum"
 csv_adapter = "Adapter"
 csv_rx = "Empfangen (Bytes)"
 csv_tx = "Gesendet (Bytes)"
+day_label = "{d}."
+export_failed = "Die Datei konnte nicht gespeichert werden: {err}"
 csv_file = "CSV-Datei"
 
 [smart]

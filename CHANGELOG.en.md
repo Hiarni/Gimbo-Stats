@@ -12,6 +12,40 @@
 
 </div>
 
+## 3.0.5
+
+- **Installer**: `GimboStats-Setup-3.0.5-x64.exe` is now the main download: download, run, done (for your account, no administrator rights, with Start menu and Apps entries). The portable ZIP stays available next to it, and winget will install through the same installer
+- **Thorough bug hunt**: 19 fixes, among them traffic statistics that no longer lose a file that was locked for a moment or damaged, alerts that are no longer swallowed, and a start with Windows that no longer points nowhere after a new installation
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-19.svg" alt="19 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Data_traffic-8B5CF6?style=flat-square" alt="Data traffic"></picture> | When `traffic.csv` was locked for a moment at start (backup, virus scanner) or damaged by a power failure, the next save overwrote the whole history; it is now read again and merged, written safely to the disk, and the previous version is kept as `traffic.csv.bak` |
+| <picture><img src="https://img.shields.io/badge/Data_traffic-8B5CF6?style=flat-square" alt="Data traffic"></picture> | When the usage reached the data cap in the first minute after the computer started, the app crashed |
+| <picture><img src="https://img.shields.io/badge/Data_traffic-8B5CF6?style=flat-square" alt="Data traffic"></picture> | The data cap warning got lost during a full-screen game or Do not disturb and did not come again after resetting the period; it now waits until it can be seen |
+| <picture><img src="https://img.shields.io/badge/Data_traffic-8B5CF6?style=flat-square" alt="Data traffic"></picture> | The chart labels its lines with round values (not “3 MB” for 2.5 MB), English days without a German full stop; the CSV uses the list separator of the Windows region, and a failed export says so |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | When two rules fired together (microphone and camera in a call), only one card appeared; now both come, one after the other |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Every click on plus or minus of a rule brought back the cards of all rules still past their limit; now only the changed rule starts over |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | “Battery charged” and “Battery below” stayed silent after a short unplugging or charging; no “battery low” warning comes while charging |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A click on a card sometimes opened the target of an earlier card; opening a window or changing settings made the waiting time of a rule run out faster |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A `config.toml` saved as ANSI in Notepad lost all settings, one locked at start restarted with administrator rights although the option was off; a typo in position or opacity falls back to the default instead of the other side |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Window titles follow the language at once, an old language code shows the language's name; dragging a colour or slider writes the file once instead of dozens of times a second; plus/minus no longer pull a value set by hand the wrong way; the colour picker for received/sent starts at the colour shown |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | The end button of a pinned row could, after the program had ended, end another one that got the same process ID; the start time is now checked |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | In a scrolled window, hidden rows were clickable in the margin; tooltips belong to the row under the mouse after a new reading; hidden core, clock and ping parts stay hidden when the language or host changes; decimal comma for process CPU, link and ping in German |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | Two identical RAM modules both showed the temperature and timings of the first |
+| <picture><img src="https://img.shields.io/badge/Sensors-F59E0B?style=flat-square" alt="Sensors"></picture> | After a LibreHardwareMonitor update and a later app update the sensor helper no longer started; a successful update was undone when a virus scanner locked the backup for a moment; drives for the temperature alert are read by time instead of by rounds |
+| <picture><img src="https://img.shields.io/badge/Drives-10B981?style=flat-square" alt="Drives"></picture> | Drives plugged in after the start were missing from the window, list and sum; a sleeping hard disk and a value no longer shown kept an old temperature for hours and skewed the average |
+| <picture><img src="https://img.shields.io/badge/Install-0EA5E9?style=flat-square" alt="Install"></picture> | When an adopted Windows Stats copy was installed again, starting with Windows and the logon task pointed to the deleted old folder |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The clean-up after an update deleted `.old` files anywhere in the folder of a portable copy, a second start deleted the download of an update in progress, and a failed restart left sensors and updates stuck |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Drive and network widgets switch the unit in time at four-digit values (no jumping width); short network spikes per adapter, process CPU on machines with over 64 threads and an extra sample when changing the drive are fixed |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | The glow of the chart line no longer runs over its frame; log lines of several threads no longer get mixed |
+
+</details>
+
 ## 3.0.4
 
 - **Settings are no longer lost**: neither a second start, a typo in `config.toml` nor a file locked for a moment resets them to the factory settings or overwrites your changes

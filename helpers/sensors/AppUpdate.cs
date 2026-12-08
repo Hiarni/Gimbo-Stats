@@ -117,17 +117,27 @@ static class AppUpdate
     }
 
     /// A library in the sensors folder that its own update made newer than the one in the zip
-    /// stays: the staged copy is dropped.
+    /// stays: the staged copy is dropped. The zip's helper config knows only the zip's versions:
+    /// it is written anew for the libraries that will be there, or a library asking for the
+    /// older version would no longer load and the helper would fail at every start.
     static void KeepNewerLibraries(string staging)
     {
         string staged = Path.Combine(staging, "sensors");
         if (!Directory.Exists(staged)) return;
+        var kept = new List<string>();
         foreach (string file in Directory.GetFiles(staged, "*.dll"))
         {
             string current = Path.Combine(Dir, Path.GetFileName(file));
             if (!File.Exists(current)) continue;
-            if (FileVersion(current) > FileVersion(file)) File.Delete(file);
+            if (FileVersion(current) > FileVersion(file))
+            {
+                File.Delete(file);
+                kept.Add(current);
+            }
         }
+        string config = Path.Combine(staged, "GimboStats.Sensors.exe.config");
+        if (kept.Count > 0 && File.Exists(config))
+            LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);
     }
 
     static Version FileVersion(string path)

@@ -159,20 +159,23 @@ Wie die Bilder entstehen, steht in der [Anleitung für Screenshots](docs/screens
 
 ## Installation
 
-**Für dein Benutzerkonto (ohne Administratorrechte):**
+**Mit dem Installer (empfohlen, ohne Administratorrechte):**
 
-1. `GimboStats-<version>-x64.zip` unter [Releases](../../releases) herunterladen und entpacken.
-2. `Install.cmd` doppelklicken. Das Programm wird nach `%LOCALAPPDATA%\Programs\Gimbo Stats` kopiert,
-   ins Startmenü eingetragen und auf Wunsch mit Windows gestartet.
+1. `GimboStats-Setup-<version>-x64.exe` unter [Releases](../../releases/latest) herunterladen und starten.
+2. Das Programm wird für dein Benutzerkonto nach `%LOCALAPPDATA%\Programs\Gimbo Stats` installiert,
+   ins Startmenü und unter Einstellungen > Apps eingetragen und auf Wunsch mit Windows gestartet.
+   `GimboStats-Setup-<version>-x64.exe --quiet` installiert ohne Rückfragen (für Skripte).
 3. **Deinstallieren:** Einstellungen > Apps > Gimbo Stats > Deinstallieren. Die Taskleiste bleibt,
    wie sie war; gefragt wird, ob auch die Einstellungen gelöscht werden sollen.
 
 **Mit winget:** `winget install Hiarni.GimboStats` installiert genauso, nur ohne Rückfragen (mit Windows starten
 lässt es sich danach unter Einstellungen > Allgemein). Updates mit `winget upgrade Hiarni.GimboStats` oder wie
 gewohnt aus der App; deinstallieren mit `winget uninstall Hiarni.GimboStats` oder unter Einstellungen > Apps. Das
-Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist. winget nutzt denselben Installer.
 
-`GimboStats.exe` lässt sich auch ohne Installation direkt aus dem entpackten Ordner starten.
+**Portable (ohne Installation):** `GimboStats-<version>-x64.zip` herunterladen, entpacken und `GimboStats.exe`
+direkt aus dem Ordner starten, etwa von einem USB-Stick. Aus dem entpackten Ordner installiert `Install.cmd`
+genauso wie der Installer.
 
 **Umstieg von Windows Stats:** Gimbo Stats hieß bis Version 2.3.5 *Windows Stats* und gehört seit 3.0.0
 zur Gimbo-Familie. Der erste Start übernimmt alles: Eine laufende alte Version wird beendet, die Einstellungen
@@ -315,7 +318,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 ```
 
 Ergebnis: `target\release\GimboStats.exe` und `dist\GimboStats-<version>-x64.zip` (Programm,
-Sensor-Hilfsprogramm, Lizenzen, `Install.cmd`). Icon, Versionsinfo und Manifest bettet `build.rs` ein.
+Sensor-Hilfsprogramm, Lizenzen, `Install.cmd`), dazu der Installer `dist\GimboStats-Setup-<version>-x64.exe`
+(`helpers\setup`: trägt das ZIP in sich und installiert es mit `GimboStats.exe --install`). Icon, Versionsinfo
+und Manifest bettet `build.rs` ein.
 
 Auf GitHub baut und testet `.github/workflows/build.yml` jeden Push auf `main`. Steht in `Cargo.toml` eine neue Version und in
 beiden Changelogs ein Abschnitt dazu, legt er das Release an (Tag `v<version>`, Paket, Text aus den Changelogs über

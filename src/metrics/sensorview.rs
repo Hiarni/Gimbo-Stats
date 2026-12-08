@@ -344,19 +344,21 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
     let temp = |rs: &[&Reading]| rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)).map(|r| r.value);
 
     let mut rows = Vec::new();
+    // every chip belongs to one module: two identical modules (the same part number, as in
+    // most kits) have chips named alike ("… (#0)", "… (#1)") and must not both get the first
+    let mut used = vec![false; spd.len()];
     for i in 0..n {
         let md = modules.get(i);
-        // the SPD chip of this module: by part number, else by position
-        let chip = md
-            .and_then(|md| {
-                let part = md.part.trim();
-                if part.is_empty() {
-                    None
-                } else {
-                    spd.iter().find(|(name, _)| name.contains(part))
-                }
-            })
-            .or_else(|| spd.get(i));
+        // the SPD chip of this module: by part number, else by position, else the next free one
+        let part = md.map(|md| md.part.trim()).filter(|p| !p.is_empty());
+        let k = part
+            .and_then(|p| (0..spd.len()).find(|&k| !used[k] && spd[k].0.contains(p)))
+            .or_else(|| (i < spd.len() && !used[i]).then_some(i))
+            .or_else(|| (0..spd.len()).find(|&k| !used[k]));
+        if let Some(k) = k {
+            used[k] = true;
+        }
+        let chip = k.map(|k| &spd[k]);
         let key = format!("memory|{i}");
         let (head, desc, maker) = match md {
             Some(md) => {
@@ -671,6 +673,25 @@ mod tests {
         assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 0", "P0 CHANNEL B")]), vec![format!("{a} \u{00B7} 32 GB"), format!("{b} \u{00B7} 32 GB")]);
         // slots with names of their own keep them
         assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), vec![format!("DIMM 0 \u{00B7} {a} \u{00B7} 32 GB"), format!("DIMM 1 \u{00B7} {a} \u{00B7} 32 GB")]);
+    }
+
+    #[test]
+    fn identical_modules_each_get_their_own_chip() {
+        use crate::metrics::smbios::MemModule;
+        let module = |slot: &str| MemModule { slot: slot.into(), bank: String::new(), mem_type: "DDR5", speed: 6000, configured_speed: 6000, manufacturer: "G.Skill".into(), part: "F5-6000J3038F16G".into(), size: 16 << 30 };
+        let mut m = data(vec![
+            r("Memory", "G.Skill - F5-6000J3038F16G (#0)", "Temperature", "Temperature", 41.0),
+            r("Memory", "G.Skill - F5-6000J3038F16G (#1)", "Temperature", "Temperature", 47.0),
+        ]);
+        m.mem_modules = vec![module("DIMM A2"), module("DIMM B2")];
+        let temps: Vec<f32> = memory_rows(&m)
+            .into_iter()
+            .filter_map(|r| match r.value {
+                Value::Temp(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(temps, vec![41.0, 47.0]);
     }
 
     #[test]

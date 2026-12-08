@@ -190,6 +190,14 @@ pub fn before_install() {
 /// installed copy `exe` (not to the unpacked download the installer runs from).
 pub fn installed(dir: &Path, exe: &Path) {
     if real_home() {
+        // a copy adopted in the old folder starts with Windows from there: from the new one now,
+        // before that folder goes
+        if let (Some(old_dir), Some(target)) = (dir.parent().map(|b| b.join("Windows Stats")), crate::util::run_entry_target()) {
+            if old_dir != dir && Path::new(&target).starts_with(&old_dir) {
+                crate::util::set_run_entry(Some(exe), true);
+                crate::log!("moving over: start with Windows from {}", exe.display());
+            }
+        }
         remove_old_install(dir);
         move_run_value(Some(exe));
     }

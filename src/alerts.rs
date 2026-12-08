@@ -190,7 +190,9 @@ pub struct Alerts {
 }
 
 impl Alerts {
-    /// Advance every rule by `dt` seconds with the new sample; returns the rules that fire now.
+    /// Advance every rule by `dt` seconds with the new sample; returns the rule that fires now.
+    /// At most one fires per sample: two rules passing their limit together (microphone and
+    /// camera in a call) give two cards one sample apart instead of one hiding the other.
     pub fn evaluate(&mut self, rules: &[Rule], m: &MetricsData, dt: f32) -> Vec<Fired> {
         self.states.resize(rules.len(), State::default());
         let mut out = Vec::new();
@@ -202,10 +204,21 @@ impl Alerts {
             let Some(v) = rule.metric.value(m) else {
                 // not measured right now (the sensor helper restarting, a GPU asleep): no alert,
                 // the time held starts over, but a rule that fired stays fired, so the same
-                // card does not come again as soon as the value is back
+                // card does not come again as soon as the value is back; "charged to 80 %" is
+                // measured only while plugged in: unplugging is the answer to its card, the next
+                // charge may warn again
                 st.held = 0.0;
+                if rule.metric == Metric::BatteryCharged {
+                    st.fired = false;
+                }
                 continue;
             };
+            if rule.metric == Metric::BatteryLevel && !rule.above && m.battery.is_some_and(|b| b.on_ac || b.charging) {
+                // "battery below 15 %" while it charges: nothing to warn about, and the next
+                // time on battery starts afresh (unplugged at 18 % and down to 14 % warns again)
+                *st = State::default();
+                continue;
+            }
             // "charged to 80 %" fires on reaching the limit, the others on passing it
             let bad = if rule.metric == Metric::BatteryCharged {
                 v >= rule.threshold
@@ -216,7 +229,7 @@ impl Alerts {
             };
             if bad {
                 st.held += dt.max(0.0);
-                if !st.fired && st.held >= rule.seconds as f32 {
+                if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() {
                     st.fired = true;
                     out.push(Fired { rule: rule.clone(), value: v });
                 }
@@ -231,9 +244,21 @@ impl Alerts {
         out
     }
 
-    /// Forget all timers (rules edited, system resumed from sleep).
+    /// Forget all timers (system resumed from sleep).
     pub fn reset(&mut self) {
         self.states.clear();
+    }
+
+    /// Rules edited: only the ones that changed start over. Resetting all would bring back the
+    /// card of every rule still past its limit (a microphone in use for an hour) with each
+    /// click on another rule's buttons.
+    pub fn reset_changed(&mut self, before: &[Rule], after: &[Rule]) {
+        self.states.resize(after.len(), State::default());
+        for (i, st) in self.states.iter_mut().enumerate() {
+            if before.get(i) != after.get(i) {
+                *st = State::default();
+            }
+        }
     }
 
     /// A CPU or memory rule is counting towards firing: the per-process list should be sampled
@@ -265,7 +290,7 @@ mod tests {
     use super::*;
 
     fn proc_info(name: &str, cpu: f32, mem: u64) -> crate::metrics::processes::ProcInfo {
-        crate::metrics::processes::ProcInfo { pid: 1, name: name.into(), cpu, mem, io: 0.0 }
+        crate::metrics::processes::ProcInfo { pid: 1, name: name.into(), cpu, mem, io: 0.0, created: 0 }
     }
 
     #[test]
@@ -503,6 +528,79 @@ mod tests {
         assert!(a.evaluate(&rules, &bat(0.6, false), 1.0).is_empty());
         assert!(a.evaluate(&rules, &bat(0.6, true), 1.0).is_empty());
         assert_eq!(a.evaluate(&rules, &bat(0.8, true), 1.0).len(), 1);
+    }
+
+    #[test]
+    fn charged_warns_again_after_unplugging_above_the_rearm_level() {
+        let mut a = Alerts::default();
+        let bat = |level: f32, on_ac: bool| MetricsData {
+            battery: Some(crate::metrics::battery::Battery { level, charging: on_ac, on_ac, remaining_secs: None, saver: false }),
+            ..Default::default()
+        };
+        let rules = [Rule { enabled: true, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 }];
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
+        // unplugged at 80 %, used a little, plugged in at 77 %: charging past 80 % warns again
+        assert!(a.evaluate(&rules, &bat(0.79, false), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.77, true), 1.0).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
+    }
+
+    #[test]
+    fn low_battery_warns_again_after_a_short_charge() {
+        let mut a = Alerts::default();
+        let bat = |level: f32, on_ac: bool| MetricsData {
+            battery: Some(crate::metrics::battery::Battery { level, charging: on_ac, on_ac, remaining_secs: None, saver: false }),
+            ..Default::default()
+        };
+        let rules = [Rule { enabled: true, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 0 }];
+        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0).len(), 1);
+        // plugged in at 14 %: no card while charging
+        assert!(a.evaluate(&rules, &bat(0.14, true), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.18, true), 1.0).is_empty());
+        // unplugged at 18 %, down to 14 % again
+        assert!(a.evaluate(&rules, &bat(0.18, false), 1.0).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0).len(), 1);
+    }
+
+    #[test]
+    fn rules_firing_together_come_one_sample_apart() {
+        let mut a = Alerts::default();
+        let mut r = rule();
+        r.seconds = 0;
+        let mut g = r.clone();
+        g.metric = Metric::GpuTemp;
+        let rules = [r, g];
+        let mut m = data(Some(95.0));
+        m.gpu_temp = Some(95.0);
+        let first = a.evaluate(&rules, &m, 1.0);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].rule.metric, Metric::CpuTemp);
+        let second = a.evaluate(&rules, &m, 1.0);
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].rule.metric, Metric::GpuTemp);
+        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+    }
+
+    #[test]
+    fn editing_one_rule_leaves_the_others_fired() {
+        let mut a = Alerts::default();
+        let mut r = rule();
+        r.seconds = 0;
+        let mut g = r.clone();
+        g.metric = Metric::GpuTemp;
+        let rules = vec![r, g];
+        let mut m = data(Some(95.0));
+        m.gpu_temp = Some(95.0);
+        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        let mut edited = rules.clone();
+        edited[1].threshold += 1.0;
+        a.reset_changed(&rules, &edited);
+        // only the edited GPU rule starts over (and fires again, still past its new limit)
+        let again = a.evaluate(&edited, &m, 1.0);
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].rule.metric, Metric::GpuTemp);
+        assert!(a.evaluate(&edited, &m, 1.0).is_empty());
     }
 
     #[test]

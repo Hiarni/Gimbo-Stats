@@ -163,18 +163,18 @@ struct App {
     embed_probe_at: std::time::Instant,
     /// threshold notifications: rule timers and the card that shows them
     alerts: alerts::Alerts,
+    /// when the rules last advanced (the time a sample covers)
+    alerts_at: std::time::Instant,
+    /// a drag in the settings changed the config without writing it yet (see `apply_settings`)
+    unsaved_drag: bool,
     toast: toast::Toast,
-    /// the detail panel a click on an alert card opens (CPU, memory); Task Manager when that
-    /// widget is not on the strip
-    toast_panel: Option<Kind>,
-    /// a click on the card opens the general settings (an update is available)
-    toast_settings: bool,
+    /// what a click on the own card now showing does (given with every notification, so a
+    /// card never inherits the target of an earlier one)
+    toast_click: ClickAction,
     /// the version this one replaced, for a card after the first start
     updated_from: Option<String>,
     /// what the collector was last told about sampling processes for an alert
     watching_processes: bool,
-    /// the Windows privacy page a click on a microphone / camera card opens
-    toast_uri: Option<&'static str>,
     /// notifications shown by Windows (Settings > Notifications): what a click on each does,
     /// by id; the notification objects stay alive so a click from the notification centre arrives
     notified: Vec<(u32, ClickAction, windows::UI::Notifications::ToastNotification)>,
@@ -386,8 +386,6 @@ fn main() {
     migrate::at_start();
     install::refresh_entry();
     util::rotate_log();
-    // what an update left behind: the old program files, the unpacked download
-    update::cleanup();
     // a crash leaves its reason in the log (release builds abort right after this hook)
     std::panic::set_hook(Box::new(|info| {
         log!("PANIC: {info}");
@@ -403,7 +401,8 @@ fn main() {
     let floating = cfg.mode == "floating";
     // option "Run as administrator": a normal start asks Windows for the rights and hands over
     // to the elevated copy (not when one is running already: that one stays)
-    if cfg.run_as_admin && !admin::is_elevated() && cli::running_pid().is_none() {
+    // (not on the defaults of a file that could not be read: the option may well be off)
+    if cfg.run_as_admin && !config::unread() && !admin::is_elevated() && cli::running_pid().is_none() {
         let settings = OPEN_SETTINGS_AT_START.load(std::sync::atomic::Ordering::Relaxed);
         match admin::restart_elevated(if settings { &["--settings"] } else { &[] }, HWND::default()) {
             Ok(()) => {
@@ -433,6 +432,9 @@ fn main() {
             return;
         }
     }
+    // what an update left behind: the old program files, the unpacked download (only the one
+    // instance: a second start must not take the download of an update in progress)
+    update::cleanup();
 
     let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).expect("module handle").into() };
 
@@ -550,12 +552,12 @@ fn main() {
             attach_failures: 0,
             embed_probe_at: std::time::Instant::now(),
             alerts: alerts::Alerts::default(),
+            alerts_at: std::time::Instant::now(),
+            unsaved_drag: false,
             toast,
-            toast_panel: None,
-            toast_settings: false,
+            toast_click: ClickAction::None,
             updated_from,
             watching_processes: false,
-            toast_uri: None,
             notified: Vec::new(),
             notify_seq: 0,
             settings,
@@ -590,6 +592,9 @@ fn main() {
         let move_run_entry = cfg.run_as_admin && admin::is_elevated();
         let _ = std::thread::Builder::new().name("autostart".into()).spawn(move || {
             admin::refresh_task();
+            if move_run_entry && admin::task_present() {
+                admin::repair_task();
+            }
             if move_run_entry && util::run_entry_exists() && !admin::set_autostart(true, true, None, HWND::default()) {
                 log!("autostart: moving to the logon task failed");
             }
@@ -867,6 +872,8 @@ impl App {
             }
         }
         self.bar = HWND::default();
+        // the new window starts visible; the full-screen check hides it again if need be
+        self.fullscreen_hidden = false;
         if let Some(tb) = &self.taskbar {
             tb.restore();
         }
@@ -880,6 +887,23 @@ impl App {
         self.embed_probe_at = std::time::Instant::now();
     }
 
+    /// The strip mode changed from `before`: float or embed as the settings now say.
+    fn follow_mode(&mut self, before: &str, why: &str) {
+        if self.cfg.mode == before {
+            return;
+        }
+        if self.cfg.mode == "floating" {
+            // floating by choice now, also when it already floated because the taskbar refused
+            // the strip: no more tries to embed it
+            self.auto_floating = false;
+            if !self.floating {
+                self.go_floating(why);
+            }
+        } else if self.floating {
+            self.go_embedded();
+        }
+    }
+
     /// The taskbar takes child windows again: back inside it.
     fn go_embedded(&mut self) {
         log!("strip: the taskbar hosts the strip again, embedding");
@@ -889,6 +913,9 @@ impl App {
             }
         }
         self.bar = HWND::default();
+        // embedded strips are never hidden for a full-screen program (the check only runs
+        // while floating): nothing may stay hidden from the floating time
+        self.fullscreen_hidden = false;
         self.floating = false;
         self.auto_floating = false;
         self.attach_failures = 0;
@@ -1008,19 +1035,6 @@ impl App {
         theme
     }
 
-    /// What a click on the notification about to be shown does (and the card forgets it).
-    fn take_click_action(&mut self) -> ClickAction {
-        if let Some(kind) = self.toast_panel.take() {
-            ClickAction::Panel(kind)
-        } else if std::mem::take(&mut self.toast_settings) {
-            ClickAction::Updates
-        } else if let Some(uri) = self.toast_uri.take() {
-            ClickAction::Uri(uri)
-        } else {
-            ClickAction::None
-        }
-    }
-
     /// A click on a notification (card or Windows): opens the panel or the updates page; a
     /// Windows settings page is returned and opened by the caller, outside the app borrow.
     fn run_click(&mut self, action: ClickAction) -> Option<&'static str> {
@@ -1037,16 +1051,14 @@ impl App {
     }
 
     /// Shows a notification: by Windows when Settings > Notifications says so (and Windows
-    /// accepts it), otherwise as the own card. `toast_panel` / `toast_settings` / `toast_uri`
-    /// say what a click does.
-    fn notify(&mut self, title: &str, body: &str) {
+    /// accepts it), otherwise as the own card; `click` is what a click on it does.
+    fn notify(&mut self, title: &str, body: &str, click: ClickAction) {
         // only the installed copy: without its Start menu shortcut Windows shows no banner
         if self.cfg.windows_notifications && install::has_shortcut() {
             self.notify_seq += 1;
             let id = self.notify_seq;
             if let Some(n) = winnotify::show(self.hidden, id, title, body) {
-                let action = self.take_click_action();
-                self.notified.push((id, action, n));
+                self.notified.push((id, click, n));
                 // older ones are long gone from the notification centre
                 if self.notified.len() > 20 {
                     self.notified.remove(0);
@@ -1056,6 +1068,7 @@ impl App {
         }
         let theme = self.toast_theme();
         let light = self.is_light();
+        self.toast_click = click;
         self.toast.show(&theme, light, title, body);
     }
 
@@ -1155,10 +1168,7 @@ impl App {
                     let mut body = i18n::tf("alerts.fired_charged", &[("value", "80 %"), ("limit", "80 %")]);
                     body.push('\n');
                     body.push_str(&t("alerts.click_battery"));
-                    self.toast_panel = Some(Kind::Battery);
-                    self.toast_uri = None;
-                    self.toast_settings = false;
-                    self.notify(&t("alerts.title"), &body);
+                    self.notify(&t("alerts.title"), &body, ClickAction::Panel(Kind::Battery));
                     None
                 }
                 _ => None,
@@ -1188,6 +1198,11 @@ impl App {
         if level == 0 || level <= done {
             return;
         }
+        // once per period: during a game, a presentation or Focus the card waits until it can
+        // be seen instead of being counted as given
+        if self.fullscreen_hidden || notifications_quiet() {
+            return;
+        }
         traffic::with(|st| st.warned = (start, level));
         traffic::changed();
         let body = i18n::tf(
@@ -1195,13 +1210,7 @@ impl App {
             &[("used", &util::format_bytes(used)), ("cap", &self.cfg.traffic_cap_gb.to_string()), ("date", &traffic::date_text(start))],
         );
         log!("traffic: {}", body.replace('\n', " "));
-        if self.fullscreen_hidden || notifications_quiet() {
-            return;
-        }
-        self.toast_panel = Some(Kind::Net);
-        self.toast_uri = None;
-        self.toast_settings = false;
-        self.notify(&t("traffic.cap_title_toast"), &body);
+        self.notify(&t("traffic.cap_title_toast"), &body, ClickAction::Panel(Kind::Net));
     }
 
     /// Open the drives window, on drive `select` (PhysicalDrive number).
@@ -1222,16 +1231,21 @@ impl App {
 
     /// Advance the threshold rules by one sample; a rule that fires shows the card.
     fn check_alerts(&mut self) {
-        let dt = self.cfg.update_ms as f32 / 1000.0;
+        // the time since the last sample, not the interval: a snapshot published in between
+        // (popup opened, settings changed, network changed) must not count as a whole one
+        let now = std::time::Instant::now();
+        let most = (self.cfg.update_ms.max(250) as f32 * 2.0) / 1000.0;
+        let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
+        self.alerts_at = now;
         let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt);
-        if let Some(f) = fired.last() {
+        // one rule fires per sample (the others follow with the next ones): every card is seen
+        if let Some(f) = fired.first() {
             let metric = t(f.rule.metric.key());
             let (value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
             let secs = f.rule.seconds.to_string();
             let key = if f.rule.above { "alerts.fired_above" } else { "alerts.fired_below" };
             let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("seconds", &secs)]);
-            self.toast_panel = None;
-            self.toast_uri = f.rule.metric.settings_uri();
+            let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
             if f.rule.metric.is_capture() {
                 // "The microphone has been in use for 34 min" / "In use by: Zoom"
                 let names = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
@@ -1254,7 +1268,7 @@ impl App {
                 body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
                 body.push('\n');
                 body.push_str(&t("alerts.click_battery"));
-                self.toast_panel = Some(Kind::Battery);
+                click = ClickAction::Panel(Kind::Battery);
             } else if f.rule.metric == alerts::Metric::MemGrowth {
                 // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
                 if let Some(g) = self.metrics.mem_growth.clone() {
@@ -1267,7 +1281,7 @@ impl App {
                 }
                 body.push('\n');
                 body.push_str(&t("alerts.click_details"));
-                self.toast_panel = Some(Kind::Mem);
+                click = ClickAction::Panel(Kind::Mem);
             } else if f.rule.metric.names_culprit() {
                 if let Some((name, amount)) = alerts::culprit(f.rule.metric, &self.metrics) {
                     body.push('\n');
@@ -1275,18 +1289,15 @@ impl App {
                 }
                 body.push('\n');
                 body.push_str(&t("alerts.click_details"));
-                self.toast_panel = Some(if f.rule.metric == alerts::Metric::CpuLoad { Kind::Cpu } else { Kind::Mem });
+                click = ClickAction::Panel(if f.rule.metric == alerts::Metric::CpuLoad { Kind::Cpu } else { Kind::Mem });
             }
             log!("alert: {}", body.replace('\n', " "));
             if self.fullscreen_hidden || notifications_quiet() {
                 // a topmost card over a full-screen game or a presentation would disturb it
                 // (and may cost the game its fast presentation path); Windows keeps quiet too
                 log!("alert not shown: full screen, presentation or Focus");
-                self.toast_panel = None;
-                self.toast_uri = None;
             } else {
-                self.toast_settings = false;
-                self.notify(&t("alerts.title"), &body);
+                self.notify(&t("alerts.title"), &body, click);
             }
         }
         // sample the process lists only while a CPU / memory rule is counting towards firing
@@ -1311,11 +1322,8 @@ impl App {
     fn tick_update(&mut self) {
         if self.ticks == 3 {
             if let Some(old) = self.updated_from.take() {
-                self.toast_panel = None;
-                self.toast_uri = None;
-                self.toast_settings = false;
                 let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
-                self.notify(&t("update.done_title"), &body);
+                self.notify(&t("update.done_title"), &body, ClickAction::None);
             }
         }
         if self.cfg.update_check && self.ticks > 120 {
@@ -1341,11 +1349,8 @@ impl App {
                 }
             } else {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
-                self.toast_panel = None;
-                self.toast_uri = None;
-                self.toast_settings = true;
                 let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
-                self.notify(&t("update.available_title"), &body);
+                self.notify(&t("update.available_title"), &body, ClickAction::Updates);
             }
         }
     }
@@ -1697,7 +1702,7 @@ impl App {
             Effect::UpdateInstall => update::install(),
             Effect::LhmInstall => lhm::install(),
             // handled by the settings window itself
-            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) => {}
+            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::OpenPickerShown(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) => {}
             Effect::Cfg(f) => {
                 let before = self.cfg.clone();
                 f(&mut self.cfg);
@@ -1705,16 +1710,17 @@ impl App {
                     extip::clear();
                 }
                 if self.cfg.alerts != before.alerts {
-                    self.alerts.reset();
+                    self.alerts.reset_changed(&before.alerts, &self.cfg.alerts);
                 }
-                if self.cfg.mode != before.mode {
-                    if self.cfg.mode == "floating" && !self.floating {
-                        self.go_floating("chosen in the settings");
-                    } else if self.cfg.mode != "floating" && self.floating {
-                        self.go_embedded();
-                    }
+                self.follow_mode(&before.mode, "chosen in the settings");
+                if self.settings.dragging() {
+                    // a colour or a slider being dragged: shown at once, written to the file
+                    // once when the mouse lets go (not dozens of times a second)
+                    self.apply_cfg(false);
+                    self.unsaved_drag = true;
+                } else {
+                    self.after_config_change();
                 }
-                self.after_config_change();
             }
         }
         self.settings.invalidate();
@@ -1758,7 +1764,19 @@ impl App {
     /// Everything that follows the config, after a change; `save` writes it as well.
     fn apply_cfg(&mut self, save: bool) {
         self.cfg.sanitize();
+        let lang_before = i18n::current();
         i18n::set_language(&self.cfg.language);
+        if i18n::current() != lang_before {
+            // the content follows by itself, the title bars of the open windows not
+            for (hwnd, key) in [(self.settings.hwnd, "settings.title"), (self.traffic.hwnd, "traffic.title"), (self.drives.hwnd, "drives.title")] {
+                if unsafe { IsWindow(hwnd).as_bool() } {
+                    let title = wide(&t(key));
+                    unsafe {
+                        let _ = SetWindowTextW(hwnd, pcwstr(&title));
+                    }
+                }
+            }
+        }
         canvas::set_font_family(&self.cfg.font_family);
         self.popup.opacity = backdrop::Opacity::from_config(&self.cfg.popup_opacity);
         if save {
@@ -2020,7 +2038,7 @@ impl App {
     /// config.toml was changed by hand (or by a sync tool): take it over. A file with a mistake
     /// is left as it is and the settings stay as they were; a notification says where it is.
     fn reload_changed_file(&mut self) {
-        let text = match std::fs::read_to_string(Config::path()) {
+        let text = match config::read_text(&Config::path()) {
             Ok(text) => text,
             Err(e) => {
                 // locked by a backup, sync or virus scanner: tried again on the next tick
@@ -2048,7 +2066,7 @@ impl App {
                 // the next save writes the settings in use over the file: the edited version
                 // stays as config.toml.bad so nothing typed is lost
                 let _ = std::fs::write(Config::path().with_extension("toml.bad"), &text);
-                self.notify(&t("settings.config_error_title"), &i18n::tf("settings.config_error_body", &[("err", &detail)]));
+                self.notify(&t("settings.config_error_title"), &i18n::tf("settings.config_error_body", &[("err", &detail)]), ClickAction::None);
             }
         }
     }
@@ -2062,15 +2080,9 @@ impl App {
             extip::clear();
         }
         if self.cfg.alerts != before.alerts {
-            self.alerts.reset();
+            self.alerts.reset_changed(&before.alerts, &self.cfg.alerts);
         }
-        if self.cfg.mode != before.mode {
-            if self.cfg.mode == "floating" && !self.floating {
-                self.go_floating("chosen in the settings file");
-            } else if self.cfg.mode != "floating" && self.floating {
-                self.go_embedded();
-            }
-        }
+        self.follow_mode(&before.mode, "chosen in the settings file");
         self.apply_cfg(save);
         self.settings.invalidate();
     }
@@ -2183,6 +2195,8 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             // the new version is in place: it starts once this one has ended
             if update::start_new_version() {
                 PostQuitMessage(0);
+            } else {
+                update::restart_failed();
             }
             LRESULT(0)
         }
@@ -2407,7 +2421,7 @@ unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         WM_LBUTTONUP => {
             let uri = with_app(|app| {
                 app.toast.hide();
-                let action = app.take_click_action();
+                let action = std::mem::replace(&mut app.toast_click, ClickAction::None);
                 app.run_click(action)
             })
             .flatten();
@@ -2798,7 +2812,12 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             LRESULT(0)
         }
         WM_LBUTTONUP | WM_CAPTURECHANGED => {
-            with_app(|app| app.settings.drag_end());
+            with_app(|app| {
+                app.settings.drag_end();
+                if std::mem::take(&mut app.unsaved_drag) {
+                    app.cfg.save();
+                }
+            });
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
@@ -3058,6 +3077,7 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                         bytes.extend_from_slice(text.as_bytes());
                         if let Err(e) = std::fs::write(&path, bytes) {
                             log!("traffic: export to {} failed: {e}", path.display());
+                            settings_message(hwnd, &i18n::tf("traffic.export_failed", &[("err", &e.to_string())]), MB_OK | MB_ICONWARNING);
                         }
                     }
                 }
@@ -3352,9 +3372,9 @@ impl App {
                 self.render_popup(false);
                 return;
             }
-            popup::Action::KillProc(pid) => {
-                if !metrics::processes::kill(*pid) {
-                    util::log(&format!("kill {pid}: refused"));
+            popup::Action::KillProc(pid, created) => {
+                if !metrics::processes::kill(*pid, *created) {
+                    util::log(&format!("kill {pid}: refused or no longer running"));
                 }
                 self.popup.unlock(*pid);
                 self.render_popup(false);

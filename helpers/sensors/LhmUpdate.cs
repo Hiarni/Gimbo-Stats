@@ -72,6 +72,9 @@ static class LhmUpdate
             string target = string.IsNullOrEmpty(wanted) ? LatestStable() : Normalize(wanted);
             if (Compare(target, installed) <= 0)
             {
+                // nothing newer; the binding redirects are written anew all the same, so asking
+                // again repairs a config that an app update replaced
+                try { WriteConfig(); } catch { }
                 Line("OK", installed);
                 return 0;
             }
@@ -133,7 +136,9 @@ static class LhmUpdate
             Line("P", "test");
             if (!SelfTest()) throw new Fail("test", "the sensor helper does not work with " + target);
 
-            Directory.Delete(backup, true);
+            // done: a backup folder a virus scanner holds for a moment must not undo the update
+            swapped = false;
+            try { Directory.Delete(backup, true); } catch { }
             Line("OK", target);
             return 0;
         }
@@ -354,9 +359,16 @@ static class LhmUpdate
     /// so libraries built against older versions of them load the ones that are here.
     static void WriteConfig()
     {
+        WriteConfig(Directory.GetFiles(Dir, "*.dll"), Assembly.GetEntryAssembly().Location + ".config");
+    }
+
+    /// The helper's config with a binding redirect to each strong-named library of `dlls` (the
+    /// versions that will be in the folder) at `path`.
+    internal static void WriteConfig(IEnumerable<string> dlls, string path)
+    {
         XNamespace asm = "urn:schemas-microsoft-com:asm.v1";
         var binding = new XElement(asm + "assemblyBinding");
-        foreach (var f in Directory.GetFiles(Dir, "*.dll").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        foreach (var f in dlls.OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase))
         {
             AssemblyName n;
             try { n = AssemblyName.GetAssemblyName(f); } catch { continue; }
@@ -370,7 +382,6 @@ static class LhmUpdate
             new XElement("configuration",
                 new XElement("startup", new XElement("supportedRuntime", new XAttribute("version", "v4.0"), new XAttribute("sku", ".NETFramework,Version=v4.8"))),
                 new XElement("runtime", binding)));
-        string path = Assembly.GetEntryAssembly().Location + ".config";
         doc.Save(path);
     }
 

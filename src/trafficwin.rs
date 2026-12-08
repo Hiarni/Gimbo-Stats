@@ -168,18 +168,35 @@ pub(crate) fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
 
-/// A rounded-up axis maximum in the units `format_bytes` uses (1024 steps): 1, 2, 4, 10, 20, 40,
-/// 100, 200, 400 of a unit, so the quarter lines read as round numbers too.
+/// The list separator of the Windows region (Excel splits CSV columns by it): ";" where the
+/// comma is the decimal sign (German format), "," elsewhere; the language of this program's
+/// own texts has nothing to do with it.
+fn list_separator() -> char {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SLIST};
+    let mut buf = [0u16; 8];
+    let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_SLIST, Some(&mut buf)) };
+    match String::from_utf16_lossy(&buf[..(n.max(1) as usize - 1).min(buf.len())]).as_str() {
+        ";" => ';',
+        "\t" => '\t',
+        _ => ',',
+    }
+}
+
+/// A rounded-up axis maximum in the units `format_bytes` uses (1024 steps): 1, 4, 8, 20, 40,
+/// 100, 200, 400 of a unit, so the quarter lines read as round numbers too in the precision it
+/// shows ("2 MB" for a quarter of 8 MB, not "3 MB" for 2.5 of 10); at least 4 KB, as smaller
+/// amounts would all read "0 KB".
 fn nice_max(v: u64) -> u64 {
     if v == 0 {
         return 1024 * 1024;
     }
+    let v = v.max(4096);
     let mut unit: u64 = 1;
     while v / unit >= 1000 {
         unit *= 1024;
     }
     let n = v.div_ceil(unit);
-    let m = [1u64, 2, 4, 10, 20, 40, 100, 200, 400, 1000].into_iter().find(|m| *m >= n).unwrap_or(1000);
+    let m = [1u64, 4, 8, 20, 40, 100, 200, 400, 1000].into_iter().find(|m| *m >= n).unwrap_or(1000);
     m * unit
 }
 
@@ -474,7 +491,7 @@ impl TrafficWin {
                 .into_iter()
                 .map(|(d, rx, tx)| {
                     let (_, _, dd) = traffic::date_of(d);
-                    Bucket { label: format!("{dd}."), tip: format!("{}, {}", weekday_name(d), traffic::date_text(d)), rx, tx, from: d }
+                    Bucket { label: tf("traffic.day_label", &[("d", &dd.to_string())]), tip: format!("{}, {}", weekday_name(d), traffic::date_text(d)), rx, tx, from: d }
                 })
                 .collect();
         }
@@ -657,8 +674,7 @@ impl TrafficWin {
     /// The CSV of the period and adapter shown, and a file name for it.
     pub fn export_csv(&self) -> (String, String) {
         let today = traffic::now_local().0;
-        let comma = crate::i18n::decimal_comma();
-        let sep = if comma { ';' } else { ',' };
+        let sep = list_separator();
         let header = [t("traffic.csv_date"), t("traffic.csv_adapter"), t("traffic.csv_rx"), t("traffic.csv_tx")];
         let header = [header[0].as_str(), header[1].as_str(), header[2].as_str(), header[3].as_str()];
         traffic::with(|st| {
@@ -1389,8 +1405,15 @@ mod tests {
     fn axis_maximum_is_round() {
         const G: u64 = 1024 * 1024 * 1024;
         assert_eq!(nice_max(0), 1024 * 1024);
-        assert_eq!(nice_max(7), 10);
-        assert_eq!(nice_max(G + G / 3), 2 * G);
+        assert_eq!(nice_max(7), 4096);
+        assert_eq!(nice_max(G + G / 3), 4 * G);
+        assert_eq!(nice_max(9 * 1024 * 1024), 20 * 1024 * 1024);
+        // every quarter line of every step reads exactly in the precision shown
+        for unit in [1024u64, 1024 * 1024] {
+            for m in [4u64, 8, 20, 40, 100, 200, 400] {
+                assert_eq!((m * unit / 4) % unit, 0, "{m}");
+            }
+        }
         assert_eq!(nice_max(20 * G), 20 * G);
         assert_eq!(nice_max(23 * G), 40 * G);
     }

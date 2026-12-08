@@ -1,7 +1,7 @@
 name: Build
 
 # Every push builds and tests the package. On main, a version from Cargo.toml without a tag yet
-# becomes a release: tag v<version>, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
+# becomes a release: tag v<version>, the installer, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
 # (scripts/release-notes.py). Always a full release marked "Latest", also for "-beta" versions.
 on:
   push:
@@ -75,6 +75,13 @@ jobs:
           $out = & $exe --dump 2 500 | Out-String
           if ($out -notmatch '"cpu":' -or $out -notmatch '"summary"') { throw "no samples: $out" }
           Write-Host "Package $env:VERSION ok ($([math]::Round((Get-Item $zip).Length / 1KB)) KB)"
+          # the installer: present, the release version, the package inside
+          $setup = "dist\GimboStats-Setup-$env:VERSION-x64.exe"
+          if (-not (Test-Path $setup)) { throw "no installer: $setup" }
+          $sv = (Get-Item $setup).VersionInfo.ProductVersion
+          if ($sv -notlike "$env:VERSION*") { throw "installer reports $sv, Cargo.toml $env:VERSION" }
+          if ((Get-Item $setup).Length -lt (Get-Item $zip).Length) { throw "installer smaller than the package" }
+          Write-Host "Installer $env:VERSION ok ($([math]::Round((Get-Item $setup).Length / 1KB)) KB)"
 
       - name: Release
         if: github.ref_name == github.event.repository.default_branch
@@ -84,16 +91,18 @@ jobs:
         run: |
           tag="v$VERSION"
           zip="dist/GimboStats-$VERSION-x64.zip"
+          # the installer: the main download, what winget installs
+          setup="dist/GimboStats-Setup-$VERSION-x64.exe"
           # bridge package: what the in-app update of Windows Stats 2.x looks for (src/migrate.rs)
           bridge="dist/WindowsStats-$VERSION-x64.zip"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)
             # the upload of a first run failed: hand the packages in now
-            for f in "$zip" "$bridge"; do
+            for f in "$setup" "$zip" "$bridge"; do
               if [ -n "$assets" ] && ! echo "$assets" | grep -qx "$(basename "$f")"; then gh release upload "$tag" "$f"; fi
             done
             echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
             exit 0
           fi
           python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh release create "$tag" "$zip" "$bridge" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          gh release create "$tag" "$setup" "$zip" "$bridge" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

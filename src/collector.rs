@@ -186,10 +186,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
         match rx.recv_timeout(wait) {
             Ok(Cmd::Configure(s)) => {
                 if s.disk != settings.disk {
-                    // the free-space readout follows another drive; histories, totals and
-                    // the process watch stay
+                    // the free-space readout follows another drive at once; histories, totals,
+                    // the process watch and the sensor readings stay (no extra sample in between)
                     metrics.set_disk(&s.disk);
-                    metrics.update(details);
+                    metrics.refresh_disk_space();
                     publish(&metrics);
                 }
                 {
