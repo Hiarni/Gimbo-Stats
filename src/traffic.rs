@@ -539,7 +539,6 @@ pub fn record(deltas: &[(String, u64, u64)], secs: f64) {
             sh.dirty |= deltas.iter().any(|d| d.1 + d.2 > 0);
         }
     }
-    save_if_due();
 }
 
 /// Write the file when something changed and the last write is a minute ago.
@@ -556,6 +555,9 @@ fn save_inner(force: bool) {
     if cfg!(test) {
         return;
     }
+    // one writer at a time, in order (the chores thread, and exit or suspend on the UI thread)
+    static WRITE: Mutex<()> = Mutex::new(());
+    let _writing = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let p = path();
     let due = |sh: &Shared| sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= SAVE_EVERY_SECS);
     // the file could not be read at start: read it now (outside the lock) and add the count so

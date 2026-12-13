@@ -419,7 +419,12 @@ impl Metrics {
     /// the drives window and the sum when some disks are off), one unplugged goes. What is known
     /// of a disk that stays (its temperature, SSD or not) stays with it.
     fn rescan_disks(&mut self) {
-        let mut fresh = disks::with_disabled(disks::enumerate(), &self.disks_disabled);
+        self.set_disks(disks::enumerate());
+    }
+
+    /// The physical disks found now (a drive plugged in or out since), their readings kept.
+    pub fn set_disks(&mut self, found: Vec<disks::PhysicalDisk>) {
+        let mut fresh = disks::with_disabled(found, &self.disks_disabled);
         for n in fresh.iter_mut() {
             if let Some(o) = self.data.disks.iter().find(|o| o.index == n.index && o.model == n.model) {
                 n.temp_c = o.temp_c;
@@ -506,10 +511,6 @@ impl Metrics {
     }
 
     pub fn update(&mut self, details: bool) {
-        // now and then the disk list again (a drive plugged in or out since)
-        if self.ticks % 60 == 59 {
-            self.rescan_disks();
-        }
         let d = &mut self.data;
         self.cpu.update();
         // one PDH collection per tick feeds CPU utility, clocks, disk and GPU
@@ -647,8 +648,6 @@ impl Metrics {
         }
         self.ticks += 1;
 
-        // the network trace runs only while a window shows its list
-        netproc::set_active(details);
         if details || self.watching {
             self.procs.update();
             d.top_cpu = self.procs.top_cpu.clone();

@@ -171,8 +171,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     let mut capture_at = Instant::now();
     let mut mic = crate::metrics::capture::MicWatch::default();
     let started = Instant::now();
-    // free space of the local drives: once a minute (a handful of cheap calls)
-    let mut drive_at = Instant::now();
+    // the slow once-a-minute jobs run beside the samples
+    let chores = spawn_chores();
     // memory growth: a process sample every 10 minutes while the rule is on
     let mut growth = crate::metrics::growth::Growth::default();
     let mut growth_at = Instant::now();
@@ -250,6 +250,14 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
             Err(RecvTimeoutError::Timeout) => {
                 if !suspended {
                     let t0 = Instant::now();
+                    while let Ok(c) = chores.try_recv() {
+                        match c {
+                            Chore::Disks(found) => metrics.set_disks(found),
+                            Chore::LowDrive(d) => metrics.data.low_drive = d,
+                        }
+                    }
+                    // the network trace runs only while the network window shows its list
+                    crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
                     metrics.update(details);
                     helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
                     match helper.host() {
@@ -300,10 +308,6 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         metrics.data.mic_use.clear();
                         metrics.data.camera_use.clear();
                     }
-                    if Instant::now() >= drive_at {
-                        drive_at = Instant::now() + Duration::from_secs(60);
-                        metrics.data.low_drive = crate::metrics::drives::lowest_fixed();
-                    }
                     if settings.growth {
                         if Instant::now() >= growth_at {
                             growth_at = Instant::now() + Duration::from_secs(crate::metrics::growth::step_secs());
@@ -334,4 +338,34 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
         }
     }
     crate::log!("collector: stopped");
+}
+
+/// Results of the jobs done beside the samples: on a busy or sleeping disk they can take seconds
+/// (finding the disks, the free space of every drive, writing traffic.csv safely), and the
+/// taskbar must not stand still meanwhile.
+enum Chore {
+    Disks(Vec<crate::metrics::disks::PhysicalDisk>),
+    LowDrive(Option<crate::metrics::drives::Drive>),
+}
+
+/// A thread for the slow jobs: the traffic file every 15 s if due, the drives once a minute.
+/// It ends when the collector is gone.
+fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().name("chores".into()).spawn(move || {
+        for n in 0u64.. {
+            crate::traffic::save_if_due();
+            if n % 4 == 0 {
+                if tx.send(Chore::LowDrive(crate::metrics::drives::lowest_fixed())).is_err() {
+                    return;
+                }
+                // the disks were found at the start
+                if n > 0 && tx.send(Chore::Disks(crate::metrics::disks::enumerate())).is_err() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(15));
+        }
+    });
+    rx
 }
