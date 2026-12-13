@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.0.9
+
+- **Keine Hänger der Taskleiste mehr**: War eine Festplatte ausgelastet oder im Ruhezustand, blieb die Anzeige manchmal mehrere Sekunden stehen, meist im Minutentakt. Die Suche nach Laufwerken, der freie Speicherplatz und das Speichern der Datenverkehr-Statistik laufen jetzt nebenher und halten die Messung nicht mehr auf
+- **Sparsamer**: Die Mitschrift des Netzwerkverkehrs je Programm läuft nur noch, solange das Netzwerk-Fenster offen ist, nicht bei jedem Detailfenster
+
 ## 3.0.8
 
 - **Detailfenster nach Wunsch ordnen**: Unter „Anpassen“ hat jeder Teil neben seinem Häkchen Pfeile nach oben und unten, und jeder Teil lässt sich mit der Maus an eine andere Stelle ziehen, vom ganzen Abschnitt bis zur einzelnen Zeile. „Ursprüngliche Reihenfolge“ stellt ein Fenster wieder her

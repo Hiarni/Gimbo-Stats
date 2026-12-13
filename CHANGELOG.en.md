@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.0.9
+
+- **No more taskbar stalls**: with a hard disk busy or asleep, the readout sometimes stood still for several seconds, mostly once a minute. Finding the drives, their free space and saving the traffic statistics now run alongside and no longer hold up the measuring
+- **Leaner**: the per-program network trace only runs while the network window is open, not with every detail window
+
 ## 3.0.8
 
 - **Arrange the detail windows your way**: under “Customise” every part has up and down arrows next to its tick, and every part can be dragged to another place with the mouse, from a whole section to a single row. “Original order” puts a window back as it was
