@@ -2656,6 +2656,8 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     ui.group(&t("popup.top_processes"));
     match &m.top_net {
         Some(list) => ui.processes(list, ProcMode::Net, m.top_n, true),
+        // with admin rights the trace is only just starting
+        None if crate::admin::is_elevated() => ui.note(&t("popup.collecting")),
         None => ui.note(&t("popup.net_needs_admin")),
     }
     ui.group_end();

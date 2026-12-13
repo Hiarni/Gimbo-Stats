@@ -467,6 +467,9 @@ impl Metrics {
         self.rescan_disks();
         self.procs.reset();
         self.procs.update();
+        // memory needs no second sample: shown at once (CPU, disk and network follow shortly)
+        self.data.top_mem = self.procs.top_mem.clone();
+        self.data.mem_processes = self.procs.mem_total;
         self.update_details();
     }
 
@@ -761,3 +764,4 @@ mod tests {
         assert_eq!(m.strip_temps(), vec![("CPU", 48.0)]);
     }
 }
+

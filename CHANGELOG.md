@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.10
+
+- **Prozesslisten schneller da**: Beim Öffnen eines Detailfensters steht die RAM-Liste sofort, CPU und Datenträger folgen nach einer halben Sekunde statt erst mit dem nächsten Messtakt. Die Netzwerk-Liste kommt nach etwa einer halben Sekunde statt nach zwei bis drei, und mit Adminrechten steht dort bis dahin nicht mehr kurz der Hinweis, es fehlten Adminrechte
+
 ## 3.0.9
 
 - **Keine Hänger der Taskleiste mehr**: War eine Festplatte ausgelastet oder im Ruhezustand, blieb die Anzeige manchmal mehrere Sekunden stehen, meist im Minutentakt. Die Suche nach Laufwerken, der freie Speicherplatz und das Speichern der Datenverkehr-Statistik laufen jetzt nebenher und halten die Messung nicht mehr auf

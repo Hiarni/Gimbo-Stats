@@ -220,11 +220,18 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
             Ok(Cmd::Details(on)) => details = on,
             Ok(Cmd::Popup(k)) => {
                 popup = k;
+                crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
+                if popup.is_some() {
+                    // the lists need a second sample: soon, not a whole interval later
+                    next = next.min(Instant::now() + Duration::from_millis(500));
+                }
                 helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
             }
             Ok(Cmd::WatchProcesses(on)) => metrics.watch_processes(on, details),
             Ok(Cmd::BeginDetails) => {
                 details = true;
+                crate::metrics::netproc::set_active(popup == Some(crate::widgets::Kind::Net));
+                next = next.min(Instant::now() + Duration::from_millis(500));
                 metrics.begin_details();
                 publish(&metrics);
             }

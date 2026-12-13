@@ -32,6 +32,9 @@ fn session_name() -> Vec<u16> {
 }
 
 /// EVENT_TRACE_PROPERTIES with room for the session name after it, as the API wants it.
+/// evntrace.h: FlushTimer counts milliseconds (Windows 8 and later); not in the windows crate.
+const EVENT_TRACE_USE_MS_FLUSH_TIMER: u32 = 0x10;
+
 fn properties(name: &[u16]) -> Vec<u64> {
     let size = std::mem::size_of::<EVENT_TRACE_PROPERTIES>() + name.len() * 2;
     let mut buf = vec![0u64; size.div_ceil(8)];
@@ -40,8 +43,9 @@ fn properties(name: &[u16]) -> Vec<u64> {
         (*p).Wnode.BufferSize = size as u32;
         (*p).Wnode.Flags = WNODE_FLAG_TRACED_GUID;
         (*p).Wnode.ClientContext = 1; // QueryPerformanceCounter time stamps
-        (*p).LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
-        (*p).FlushTimer = 1;
+        // events reach the reader every 250 ms, not once a second: the list fills soon after opening
+        (*p).LogFileMode = EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_USE_MS_FLUSH_TIMER;
+        (*p).FlushTimer = 250;
         (*p).LoggerNameOffset = std::mem::size_of::<EVENT_TRACE_PROPERTIES>() as u32;
     }
     buf
@@ -164,13 +168,14 @@ mod tests {
     fn live_trace_counts_own_traffic() {
         assert!(crate::admin::is_elevated(), "run elevated");
         super::set_active(true);
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+        std::thread::sleep(std::time::Duration::from_millis(300));
         // 192.0.2.1 is a documentation address: the packets leave through the gateway and vanish
         let sock = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
         for _ in 0..20 {
             let _ = sock.send_to(&[0u8; 1000], "192.0.2.1:9");
         }
-        std::thread::sleep(std::time::Duration::from_millis(3000));
+        // shortly after: the session hands events over every 250 ms
+        std::thread::sleep(std::time::Duration::from_millis(600));
         let t = super::totals().expect("session runs");
         super::stop();
         let own = t.get(&std::process::id()).copied().unwrap_or_default();

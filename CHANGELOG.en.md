@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.10
+
+- **Process lists appear sooner**: opening a detail window shows the memory list at once, CPU and disk follow after half a second instead of the next sample. The network list comes after about half a second instead of two to three, and with admin rights it no longer briefly says that admin rights are missing
+
 ## 3.0.9
 
 - **No more taskbar stalls**: with a hard disk busy or asleep, the readout sometimes stood still for several seconds, mostly once a minute. Finding the drives, their free space and saving the traffic statistics now run alongside and no longer hold up the measuring
