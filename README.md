@@ -24,7 +24,7 @@
   Ladezyklen, dazu Hersteller, Herstellungsdatum und Temperatur, soweit der Akku sie meldet.
 - **Netzwerk**: interne IP und Gateway, die externe IP auf Wunsch (siehe
   [Datenschutz](#datenschutz-und-sicherheit)), Datenverkehr seit dem Start, heute, diesen Monat und
-  insgesamt.
+  insgesamt, dazu die Programme, die gerade am meisten empfangen und senden (mit Administratorrechten).
 - **Statistik zum Datenverkehr** („Statistik öffnen“ im Netzwerk-Fenster): Tag, Woche, Monat, Jahr
   oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken,
   Linie oder Tabelle, Monatsübersicht, Rekorde (Höchstraten auch in Mbit/s), Verteilung nach Adapter und CSV-Export. Optional
@@ -55,7 +55,8 @@
   Durchschnitt, Min. und Max. sowie Empfangen und Gesendet. Abstände in der Taskleiste zwischen den Anzeigen und am Rand per Schieberegler.
 - **Detailfenster anpassen**: oben rechts auf „Anpassen“ klicken (erscheint, wenn die Maus über dem
   Fenster ist) und jeden Teil per Häkchen aus- oder wieder einblenden, vom ganzen Abschnitt bis zur
-  einzelnen Zeile.
+  einzelnen Zeile. Mit den Pfeilen daneben oder durch Ziehen mit der Maus ordnest du alles um,
+  „Ursprüngliche Reihenfolge“ macht das wieder rückgängig.
 - **Einstellungen** (Rechtsklick > Einstellungen…) auf neun Seiten mit Gruppen wie in den anderen
   Gimbo-Apps: Allgemein (Start, Sprache, Messung), Taskleiste (Platzierung, Widgets in der Leiste,
   Abstände), Widgets (Auswahl, Reihenfolge, Farben), Detailfenster, Darstellung (Design, Schrift,

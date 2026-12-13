@@ -7,6 +7,7 @@ pub mod drives;
 pub mod gpu;
 pub mod mem;
 pub mod net;
+pub mod netproc;
 pub mod ping;
 pub mod pdh;
 pub mod processes;
@@ -95,6 +96,8 @@ pub struct MetricsData {
     pub top_cpu: Vec<processes::ProcInfo>,
     pub top_mem: Vec<processes::ProcInfo>,
     pub top_io: Vec<processes::ProcInfo>,
+    /// busiest apps on the network; None without the trace session (no administrator rights)
+    pub top_net: Option<Vec<processes::ProcInfo>>,
     pub top_n: usize,
     /// memory breakdown for the popup (details only)
     pub mem_processes: u64,
@@ -644,11 +647,14 @@ impl Metrics {
         }
         self.ticks += 1;
 
+        // the network trace runs only while a window shows its list
+        netproc::set_active(details);
         if details || self.watching {
             self.procs.update();
             d.top_cpu = self.procs.top_cpu.clone();
             d.top_mem = self.procs.top_mem.clone();
             d.top_io = self.procs.top_io.clone();
+            d.top_net = self.procs.top_net.clone();
             d.mem_processes = self.procs.mem_total;
         }
         if details {

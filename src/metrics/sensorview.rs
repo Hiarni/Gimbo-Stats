@@ -173,9 +173,10 @@ fn fan_label(name: &str) -> String {
     }
 }
 
-/// Spinning fans of one hardware, each with the duty cycle of the control of the same name.
-fn fans(rows: &mut Vec<Row>, rs: &[&Reading], key: &str) {
-    for f in rs.iter().filter(|r| r.kind == "Fan" && r.value > 0.0) {
+/// Fans of one hardware, each with the duty cycle of the control of the same name. `stopped`:
+/// also fans at 0 RPM (graphics cards stop theirs when idle; on a board 0 RPM means no fan).
+fn fans(rows: &mut Vec<Row>, rs: &[&Reading], key: &str, stopped: bool) {
+    for f in rs.iter().filter(|r| r.kind == "Fan" && r.value.is_finite() && (r.value > 0.0 || (stopped && r.value == 0.0))) {
         let control = rs.iter().find(|r| r.kind == "Control" && r.name == f.name && r.value.is_finite()).map(|r| r.value.clamp(0.0, 100.0));
         rows.push(Row::new(format!("{key}|fan|{}", f.name), fan_label(&f.name), Value::Fan { rpm: f.value, control }, Track::None));
     }
@@ -281,7 +282,7 @@ fn gpu_group(name: &str, rs: &[&Reading]) -> Group {
             rows.push(Row::new(format!("{key}|vram"), "VRAM".into(), Value::Vram { used_mb, total_mb }, Track::None));
         }
     }
-    fans(&mut rows, rs, &key);
+    fans(&mut rows, rs, &key, true);
     Group { title: if name.is_empty() { t("popup.gpu") } else { name.to_string() }, rows }
 }
 
@@ -483,7 +484,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         if let Some(v) = m.gpu_temp.filter(|v| temp_ok(*v)) {
             rows.push(Row::new("gpu|builtin|temp".into(), t("popup.temperature"), Value::Temp(v), Track::AvgPeak));
         }
-        if let Some(rpm) = m.gpu_fan_rpm.filter(|r| *r > 0) {
+        if let Some(rpm) = m.gpu_fan_rpm {
             rows.push(Row::new("gpu|builtin|fan".into(), t("popup.fan"), Value::Fan { rpm: rpm as f32, control: None }, Track::None));
         }
         if !rows.is_empty() {
@@ -501,7 +502,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         }
         board.push(Row::new(format!("board|{}", r.name), r.name.clone(), Value::Temp(r.value), Track::AvgPeak));
     }
-    fans(&mut board, &boards, "board");
+    fans(&mut board, &boards, "board", false);
     if !board.is_empty() {
         groups.push(Group { title: t("popup.mainboard"), rows: board });
     }
@@ -586,9 +587,10 @@ mod tests {
         let cpu: Vec<&str> = g[1].rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(cpu, vec![t("popup.temperature").as_str(), "CCD1", t("popup.voltage").as_str(), t("popup.power").as_str(), t("popup.clock_avg").as_str()]);
         assert_eq!(g[1].rows[4].value, Value::ClockGhz(2050.0));
-        // the stopped GPU fan and the GPU voltage are left out
-        assert_eq!(g[2].rows.len(), 7);
+        // the GPU voltage is left out; the fan stopped at idle stays (0 RPM)
+        assert_eq!(g[2].rows.len(), 8);
         assert_eq!(g[2].rows[6].value, Value::Vram { used_mb: 1638.0, total_mb: 12282.0 });
+        assert_eq!(g[2].rows[7].value, Value::Fan { rpm: 0.0, control: None });
         // the board: no TjMax distance, no unconnected probe; fans with their duty cycle
         assert_eq!(g[3].rows.len(), 3);
         assert_eq!(g[3].rows[1].value, Value::Fan { rpm: 1461.0, control: Some(71.0) });

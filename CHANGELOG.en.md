@@ -12,6 +12,12 @@
 
 </div>
 
+## 3.0.8
+
+- **Arrange the detail windows your way**: under “Customise” every part has up and down arrows next to its tick, and every part can be dragged to another place with the mouse, from a whole section to a single row. “Original order” puts a window back as it was
+- **Network per program**: the network window lists under “Top processes” which programs are receiving and sending how much right now, like the CPU and memory lists. Windows only hands these figures out with administrator rights; without them a hint shows there
+- **All graphics card fans**: the GPU window shows every fan of the card, also while it stands still when idle (0 RPM), instead of only the first spinning one
+
 ## 3.0.7
 
 - **New icon everywhere**: Windows notifications still showed the old blue icon after the update to 3.0.6, because Windows remembers the picture by its file name; now the new green icon appears, and the Start menu and pinned taskbar buttons load it right after an update instead of at the next sign-in

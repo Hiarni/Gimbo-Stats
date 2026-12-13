@@ -1,6 +1,6 @@
 [package]
 name = "gimbo-stats"
-version = "3.0.7"
+version = "3.0.8"
 edition = "2021"
 rust-version = "1.85"
 description = "Gimbo Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"
@@ -73,6 +73,9 @@ features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
+    # network bytes per process (src/metrics/netproc.rs)
+    "Win32_System_Diagnostics_Etw",
+    "Win32_System_Time",
 ]
 
 

@@ -104,7 +104,7 @@ pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
     out
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ProcInfo {
     pub pid: u32,
     pub name: String,
@@ -114,14 +114,17 @@ pub struct ProcInfo {
     pub mem: u64,
     /// read + write transfer, bytes/s (all I/O the process does: files, pipes, sockets)
     pub io: f64,
+    /// network bytes/s received and sent (only while the trace session runs, see netproc)
+    pub rx: f64,
+    pub tx: f64,
     /// when the process started (100 ns since 1601): with the pid it names this process, not a
     /// later one that was given the same pid
     pub created: i64,
 }
 
 pub struct Processes {
-    /// (pid, create time) -> (cpu time, read+write transfer bytes)
-    prev: HashMap<(u32, i64), (i64, i64)>,
+    /// (pid, create time) -> (cpu time, read+write transfer bytes, network bytes received, sent)
+    prev: HashMap<(u32, i64), (i64, i64, u64, u64)>,
     prev_at: Option<Instant>,
     buf: Vec<u8>,
     cores: usize,
@@ -130,8 +133,12 @@ pub struct Processes {
     pub top_cpu: Vec<ProcInfo>,
     pub top_mem: Vec<ProcInfo>,
     pub top_io: Vec<ProcInfo>,
+    /// None while there are no network figures per process (no administrator rights)
+    pub top_net: Option<Vec<ProcInfo>>,
     /// app name -> when it last read or wrote: it stays in the disk list a little longer
     io_seen: HashMap<String, Instant>,
+    /// the same for the network list
+    net_seen: HashMap<String, Instant>,
     /// sum of every process's private working set, bytes
     pub mem_total: u64,
 }
@@ -155,7 +162,9 @@ impl Processes {
             top_cpu: Vec::new(),
             top_mem: Vec::new(),
             top_io: Vec::new(),
+            top_net: None,
             io_seen: HashMap::new(),
+            net_seen: HashMap::new(),
             mem_total: 0,
         }
     }
@@ -187,7 +196,8 @@ impl Processes {
         }
         let now = Instant::now();
         let dt = self.prev_at.map(|t| now.duration_since(t).as_secs_f64()).unwrap_or(0.0);
-        let mut cur: HashMap<(u32, i64), (i64, i64)> = HashMap::new();
+        let net = super::netproc::totals();
+        let mut cur: HashMap<(u32, i64), (i64, i64, u64, u64)> = HashMap::new();
         let mut all: Vec<ProcInfo> = Vec::new();
         let mut off = 0usize;
         loop {
@@ -205,21 +215,27 @@ impl Processes {
             let t = p.kernel_time + p.user_time;
             let xfer = p.read_transfer_count.saturating_add(p.write_transfer_count);
             let key = (pid, p.create_time);
-            let (cpu, io) = match (self.prev.get(&key), dt > 0.0) {
-                (Some((pt, px)), true) => (
+            let (nrx, ntx) = net.as_ref().and_then(|n| n.get(&pid)).copied().unwrap_or((0, 0));
+            let (cpu, io, rx, tx) = match (self.prev.get(&key), dt > 0.0) {
+                (Some((pt, px, prx, ptx)), true) => (
                     ((t - pt) as f64 / 1e7 / dt / self.cores as f64).clamp(0.0, 1.0) as f32,
                     ((xfer - px).max(0) as f64 / dt),
+                    nrx.saturating_sub(*prx) as f64 / dt,
+                    ntx.saturating_sub(*ptx) as f64 / dt,
                 ),
-                _ => (0.0, 0.0),
+                _ => (0.0, 0.0, 0.0, 0.0),
             };
-            cur.insert(key, (t, xfer));
+            cur.insert(key, (t, xfer, nrx, ntx));
             if pid != 0 {
-                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, created: p.create_time });
+                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, created: p.create_time });
             }
             if p.next_entry_offset == 0 {
                 break;
             }
             off += p.next_entry_offset as usize;
+        }
+        if net.is_some() {
+            super::netproc::retain(&cur.keys().map(|k| k.0).collect());
         }
         self.prev = cur;
         self.prev_at = Some(now);
@@ -228,10 +244,12 @@ impl Processes {
         // merge same-name processes (browser tabs etc.) into one row per app
         let mut merged: HashMap<String, ProcInfo> = HashMap::new();
         for p in all {
-            let e = merged.entry(p.name.clone()).or_insert(ProcInfo { pid: p.pid, name: p.name.clone(), cpu: 0.0, mem: 0, io: 0.0, created: p.created });
+            let e = merged.entry(p.name.clone()).or_insert(ProcInfo { pid: p.pid, name: p.name.clone(), created: p.created, ..Default::default() });
             e.cpu += p.cpu;
             e.mem += p.mem;
             e.io += p.io;
+            e.rx += p.rx;
+            e.tx += p.tx;
         }
         let n = self.top_n;
         let mut v: Vec<ProcInfo> = merged.into_values().collect();
@@ -239,20 +257,21 @@ impl Processes {
         self.top_cpu = v.iter().take(n).cloned().collect();
         v.sort_by(|a, b| b.mem.cmp(&a.mem));
         self.top_mem = v.iter().take(n).cloned().collect();
-        self.top_io = top_io(&mut v, &mut self.io_seen, now, n);
+        self.top_io = top_active(&v, &mut self.io_seen, now, n, |p| p.io);
+        self.top_net = net.map(|_| top_active(&v, &mut self.net_seen, now, n, |p| p.rx + p.tx));
     }
 }
 
-/// The busiest apps on the disks: those reading or writing now, by rate, then those that did in
-/// the last seconds (most recent first, at their current rate), so a list does not blink.
-fn top_io(v: &mut [ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant, n: usize) -> Vec<ProcInfo> {
-    for p in v.iter().filter(|p| p.io > 0.0) {
+/// The busiest apps on the disks or the network (`rate`): those busy now, by rate, then those that
+/// were in the last seconds (most recent first, at their current rate), so a list does not blink.
+fn top_active(v: &[ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant, n: usize, rate: fn(&ProcInfo) -> f64) -> Vec<ProcInfo> {
+    for p in v.iter().filter(|p| rate(p) > 0.0) {
         seen.insert(p.name.clone(), now);
     }
     seen.retain(|_, t| now.duration_since(*t) < IO_HOLD);
     let mut out: Vec<ProcInfo> = v.iter().filter(|p| seen.contains_key(&p.name)).cloned().collect();
     out.sort_by(|a, b| {
-        b.io.partial_cmp(&a.io)
+        rate(b).partial_cmp(&rate(a))
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| seen[&b.name].cmp(&seen[&a.name]))
             .then_with(|| a.name.cmp(&b.name))
@@ -284,22 +303,22 @@ mod tests {
     use std::time::Duration;
 
     fn p(name: &str, io: f64) -> ProcInfo {
-        ProcInfo { pid: name.len() as u32, name: name.to_string(), cpu: 0.0, mem: 0, io, created: 0 }
+        ProcInfo { pid: name.len() as u32, name: name.to_string(), io, ..Default::default() }
     }
 
     #[test]
     fn disk_list_holds_apps_for_a_few_seconds() {
         let mut seen = HashMap::new();
         let t0 = Instant::now();
-        let mut v = vec![p("a", 0.0), p("b", 500.0), p("c", 100.0)];
+        let v = vec![p("a", 0.0), p("b", 500.0), p("c", 100.0)];
         let names = |l: &[ProcInfo]| l.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
-        assert_eq!(names(&top_io(&mut v, &mut seen, t0, 5)), ["b", "c"]);
+        assert_eq!(names(&top_active(&v, &mut seen, t0, 5, |p| p.io)), ["b", "c"]);
         // b goes quiet: it stays, below the app that is busy now
-        let mut v = vec![p("a", 0.0), p("b", 0.0), p("c", 50.0)];
-        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(2), 5)), ["c", "b"]);
+        let v = vec![p("a", 0.0), p("b", 0.0), p("c", 50.0)];
+        assert_eq!(names(&top_active(&v, &mut seen, t0 + Duration::from_secs(2), 5, |p| p.io)), ["c", "b"]);
         // past the hold it leaves; the row count is capped
-        let mut v = vec![p("a", 10.0), p("b", 0.0), p("c", 50.0)];
-        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(9), 1)), ["c"]);
-        assert_eq!(names(&top_io(&mut v, &mut seen, t0 + Duration::from_secs(9), 5)), ["c", "a"]);
+        let v = vec![p("a", 10.0), p("b", 0.0), p("c", 50.0)];
+        assert_eq!(names(&top_active(&v, &mut seen, t0 + Duration::from_secs(9), 1, |p| p.io)), ["c"]);
+        assert_eq!(names(&top_active(&v, &mut seen, t0 + Duration::from_secs(9), 5, |p| p.io)), ["c", "a"]);
     }
 }

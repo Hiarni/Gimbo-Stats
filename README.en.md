@@ -24,7 +24,8 @@
   battery lasts). Condition: health, wear, capacity now and when new, charge cycles, plus maker,
   manufacturing date and temperature as far as the battery reports them.
 - **Network**: internal IP and gateway, the external IP on request (see
-  [Privacy](#privacy-and-security)), traffic since start, today, this month and in total.
+  [Privacy](#privacy-and-security)), traffic since start, today, this month and in total, plus the
+  programs receiving and sending the most right now (with administrator rights).
 - **Traffic statistics** ("Open statistics" in the network panel): day, week, month, year or all
   time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or
   table, monthly overview, records (peak rates also in Mbit/s), split by adapter and CSV export. Optionally Gimbo Stats warns at
@@ -53,6 +54,7 @@
   minimum and maximum, and received and sent data. Spacing in the taskbar between the items and at the edges with a slider.
 - **Customise the detail windows**: click “Customise” at the top right (it shows while the mouse is
   over the window) and hide or show every part with a tick, from a whole section to a single row.
+  The arrows next to it, or dragging with the mouse, rearrange everything; “Original order” undoes it.
 - **Settings window** (right click > Settings…) on nine pages with groups as in the other Gimbo
   apps: General (startup, language, measuring), Taskbar (placement, widgets in the strip, spacing),
   Widgets (choice, order, colours), Detail windows, Appearance (theme, text, text colours), Sensors,

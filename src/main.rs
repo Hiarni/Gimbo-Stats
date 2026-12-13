@@ -1099,7 +1099,7 @@ impl App {
         }
         self.popup.disk_rows = self.cfg.disk_rows;
         self.popup.disks_hidden.clone_from(&self.cfg.disks_hidden);
-        self.popup.render(&theme, light, &self.metrics, first, &self.cfg.hidden_items);
+        self.popup.render(&theme, light, &self.metrics, first, &self.cfg.hidden_items, &self.cfg.item_order);
     }
 
     /// A new snapshot from the collector.
@@ -2116,6 +2116,8 @@ impl App {
         if let Some(c) = self.collector.take() {
             c.stop();
         }
+        // a real-time trace session would outlive the process
+        metrics::netproc::stop();
     }
 }
 
@@ -2456,6 +2458,10 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                     app.render_popup(false);
                     return Some(app.popup.bar_dragging());
                 }
+                // customising: a part is moved by dragging it
+                if app.popup.press_item(x, y) {
+                    return Some(true);
+                }
                 if let Some(action) = app.popup.click(x, y) {
                     app.popup_action(action);
                 }
@@ -2468,9 +2474,16 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             LRESULT(0)
         }
         WM_LBUTTONUP => {
-            if with_app(|app| app.popup.bar_dragging()).unwrap_or(false) {
+            let (captured, moved) = with_app(|app| (app.popup.bar_dragging() || app.popup.item_dragging(), app.popup.release_item())).unwrap_or((false, None));
+            if captured {
                 let _ = ReleaseCapture();
             }
+            with_app(|app| match moved {
+                Some(action) => app.popup_action(action),
+                // dropped where it was: the insertion line goes
+                None if captured && app.popup.visible => app.render_popup(false),
+                None => {}
+            });
             LRESULT(0)
         }
         WM_CAPTURECHANGED => {
@@ -3330,6 +3343,18 @@ impl App {
                 toggle(&mut self.cfg.hidden_items, key.clone());
                 self.cfg.save();
                 self.settings.invalidate();
+                self.render_popup(false);
+                return;
+            }
+            popup::Action::MoveItem(siblings, from, to) => {
+                popup::move_item(&mut self.cfg.item_order, siblings, *from, *to);
+                self.cfg.save();
+                self.render_popup(false);
+                return;
+            }
+            popup::Action::ResetOrder(prefix) => {
+                self.cfg.item_order.retain(|k| !k.starts_with(prefix.as_str()));
+                self.cfg.save();
                 self.render_popup(false);
                 return;
             }

@@ -66,6 +66,10 @@ pub enum Action {
     OpenDrives(u32),
     /// fold the drives beyond the set number away, or show them
     MoreDisks,
+    /// put a part elsewhere among its siblings (their keys in shown order, from, to)
+    MoveItem(Vec<String>, usize, usize),
+    /// the window's parts back in their own order (the window's key prefix, "cpu/")
+    ResetOrder(String),
 }
 
 /// A clickable row rectangle, in content coords.
@@ -153,6 +157,13 @@ pub struct Popup {
     pub animate: bool,
     /// "Customise" mode: every part shows a check box; hidden parts are drawn faded
     pub editing: bool,
+    /// where the parts went in the last render and their rows there (content coords + scroll)
+    layout: Layout,
+    bands: Vec<Band>,
+    /// a part dragged while customising: its key and the mouse row (content coords + scroll)
+    drag: Option<(String, i32)>,
+    /// right edge of the content column (the check boxes are to the right of it)
+    col_right: i32,
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
     /// window stays open, so it never jumps back and forth
     extra_dip: f32,
@@ -237,6 +248,10 @@ impl Popup {
             animate: false,
             // captures show the "Customise" mode: GIMBO_STATS_POPUP_EDIT=1
             editing: std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
+            layout: Layout::default(),
+            bands: Vec::new(),
+            drag: None,
+            col_right: 0,
             extra_dip: 0.0,
             disk_rows: 6,
             disks_hidden: Vec::new(),
@@ -482,14 +497,60 @@ impl Popup {
         self.bar.dragging()
     }
 
-    /// Button up or capture lost: true when a drag of the scroll bar ended.
+    /// Button up or capture lost: true when a drag of the scroll bar or a part ended.
     pub fn release_bar(&mut self) -> bool {
-        self.bar.release()
+        let dragged = self.drag.take().is_some();
+        self.bar.release() || dragged
+    }
+
+    /// While customising, a press on a part (not on its check box) starts moving it.
+    pub fn press_item(&mut self, x: i32, y: i32) -> bool {
+        let (cx, cy) = (x - self.pad, y - self.pad);
+        if !self.editing || !self.in_view(cy) || cx >= self.col_right {
+            return false;
+        }
+        let ay = cy + self.scroll;
+        // the innermost part under the mouse that has siblings to change places with
+        let movable = |b: &&Band| ay >= b.y0 && ay < b.y1 && self.layout.places.get(&b.key).is_some_and(|p| p.0.len() > 1);
+        let Some(b) = self.bands.iter().filter(movable).min_by_key(|b| b.y1 - b.y0) else { return false };
+        self.drag = Some((b.key.clone(), ay));
+        true
+    }
+
+    pub fn item_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Button up after moving a part: where it goes.
+    pub fn release_item(&mut self) -> Option<Action> {
+        let target = self.drop_target();
+        self.drag = None;
+        let (sib, from, to, _) = target?;
+        (from != to).then_some(Action::MoveItem(sib, from, to))
+    }
+
+    /// The dragged part's siblings, its place, the place it would take and the row of the
+    /// insertion line there.
+    fn drop_target(&self) -> Option<(Vec<String>, usize, usize, i32)> {
+        let (key, y) = self.drag.as_ref()?;
+        let (sib, from) = self.layout.places.get(key)?;
+        let rows: Vec<(i32, i32)> = sib.iter().filter_map(|k| self.bands.iter().find(|b| b.key == *k).map(|b| (b.y0, b.y1))).collect();
+        if rows.len() != sib.len() {
+            return None;
+        }
+        let others: Vec<(i32, i32)> = rows.iter().enumerate().filter(|(i, _)| i != from).map(|(_, r)| *r).collect();
+        let to = others.iter().filter(|r| *y > (r.0 + r.1) / 2).count();
+        let line = if to < others.len() { others[to].0 } else { others.last()?.1 };
+        Some((sib.to_vec(), *from, to, line))
     }
 
     /// Mouse moved over the popup (window coords): returns true when the hovered slice or
     /// truncated label changed.
     pub fn mouse_move(&mut self, x: i32, y: i32) -> bool {
+        if let Some((_, dy)) = &mut self.drag {
+            *dy = y - self.pad + self.scroll;
+            return true;
+        }
         if let Some(s) = self.bar.drag_to(y) {
             let moved = s != self.scroll;
             self.scroll = s;
@@ -577,7 +638,7 @@ impl Popup {
         }
     }
 
-    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, first: bool, hidden: &[String]) {
+    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, first: bool, hidden: &[String], order: &[String]) {
         let Some(kind) = self.kind else { return };
         if !self.visible {
             return;
@@ -636,12 +697,16 @@ impl Popup {
         let mut widened = false;
         let mut rescrolled = false;
         self.scroll = self.scroll.clamp(0, (self.content_h + pad * 2 - max_h).max(0));
+        // parts the user moved: a first pass in drawing order finds their rows, the second draws
+        // them in their places (while customising always, for the arrows)
+        let mut layout: Option<Layout> = None;
+        let mut scratch = None;
         let (end_y, groups) = loop {
         // pass 1: content on a tall transparent canvas
         self.content.resize(w - pad * 2, (max_h - pad * 2).max(t.s(40.0)));
         self.content.clear();
-        // while customising, a column on the right holds the check boxes
-        let edit_w = if self.editing { t.s(24.0) } else { 0 };
+        // while customising, a column on the right holds the arrows and check boxes
+        let edit_w = if self.editing { t.s(60.0) } else { 0 };
         let kind_key = match kind {
             Kind::Cpu => "cpu",
             Kind::Gpu => "gpu",
@@ -651,6 +716,7 @@ impl Popup {
             Kind::Battery => "battery",
             Kind::Sensors => "sensors",
         };
+        let measuring = layout.is_none() && (self.editing || order.iter().any(|k| k.starts_with(kind_key) && k[kind_key.len()..].starts_with('/')));
         let mut ui = Ui {
             c: &mut self.content,
             t,
@@ -667,8 +733,9 @@ impl Popup {
             icons: &mut self.icons,
             indent: 0,
             locks: &mut self.locks,
-            frozen: &mut self.frozen,
-            mouse: self.mouse,
+            // the measuring pass leaves the frozen process list alone and sees no mouse
+            frozen: if measuring { &mut scratch } else { &mut self.frozen },
+            mouse: if measuring { None } else { self.mouse },
             copied: copied.clone(),
             kind: kind_key,
             hidden,
@@ -683,6 +750,14 @@ impl Popup {
             block: None,
             next_part: None,
             overflow: 0,
+            layout: layout.as_ref(),
+            order,
+            delta: 0,
+            scroll: self.scroll,
+            kids: Vec::new(),
+            root: Vec::new(),
+            placed: Vec::new(),
+            has_order: order.iter().any(|k| k.starts_with(kind_key) && k[kind_key.len()..].starts_with('/')),
         };
         match kind {
             Kind::Cpu => draw_cpu(&mut ui, m),
@@ -694,10 +769,18 @@ impl Popup {
             Kind::Sensors => draw_sensors(&mut ui, m),
         }
         ui.close_block();
+        ui.root.extend(ui.kids.drain(..).map(|k| (k, Vec::new())));
+        if measuring {
+            let l = Layout::new(&ui.root, order);
+            layout = Some(l);
+            continue;
+        }
         // something did not fit: once more, as wide as it needs (a little air on top)
         if ui.overflow > 0 && !widened && w < max_w {
             widened = true;
             w = (w + ui.overflow + t.s(4.0)).min(max_w);
+            // wider rows are other rows: measure again
+            layout = None;
             self.extra_dip = (w as f32 / t.scale - base).max(self.extra_dip);
             continue;
         }
@@ -720,6 +803,9 @@ impl Popup {
         });
         self.tips = std::mem::take(&mut ui.tips);
         self.hits = std::mem::take(&mut ui.hits);
+        self.bands = std::mem::take(&mut ui.placed);
+        self.col_right = ui.w;
+        self.layout = layout.take().unwrap_or_default();
         break (end_y, groups);
         };
         self.pad = sh + pad;
@@ -765,6 +851,10 @@ impl Popup {
             if bottom > top {
                 self.canvas.fill_round_rect(sh + pad + gx, sh + pad + top, gw, bottom - top, gr, tint);
             }
+        }
+        // where the dragged part would go
+        if let Some((.., line)) = self.drop_target() {
+            self.content.fill_round_rect(0, line - self.scroll - t.s(1.0), self.col_right, t.s(2.0), t.s(1.0) as f32, t.accent);
         }
         self.canvas.blit(&self.content, sh + pad, sh + pad);
         let mouse = self.mouse.map(|(mx, my)| (mx + sh + pad, my + sh + pad));
@@ -910,11 +1000,129 @@ struct Ui<'a> {
     next_part: Option<String>,
     /// how many pixels the widest cut-off text was missing
     overflow: i32,
+    /// where the parts go (from the measuring pass); None while measuring or nothing moved
+    layout: Option<&'a Layout>,
+    /// keys of the parts the user moved, in their order
+    order: &'a [String],
+    /// how far the rows drawn now are moved from their place in drawing order
+    delta: i32,
+    scroll: i32,
+    /// the shown parts of the open block (or before the first one) in drawing order
+    kids: Vec<Band>,
+    /// the shown blocks and parts outside blocks, each with its parts
+    root: Vec<(Band, Vec<Band>)>,
+    /// every shown part where it was drawn (content coords + scroll)
+    placed: Vec<Band>,
+    /// the user moved parts of this window ("Reset order" is offered)
+    has_order: bool,
+}
+
+/// A shown part: its key and rows [y0, y1) (content coords + scroll).
+#[derive(Clone, Debug, PartialEq)]
+struct Band {
+    key: String,
+    y0: i32,
+    y1: i32,
+}
+
+/// Where the parts go when the user ordered them, from a pass in drawing order.
+#[derive(Default)]
+struct Layout {
+    /// rows [y0, y1) in drawing order and how far they move
+    segs: Vec<(i32, i32, i32)>,
+    /// a part's siblings in shown order and its place among them
+    places: std::collections::HashMap<String, (std::rc::Rc<Vec<String>>, usize)>,
+}
+
+impl Layout {
+    fn new(root: &[(Band, Vec<Band>)], order: &[String]) -> Layout {
+        let mut l = Layout::default();
+        let tops: Vec<Band> = root.iter().map(|r| r.0.clone()).collect();
+        let shifts = l.place(&tops, order, 0);
+        for ((b, kids), d) in root.iter().zip(shifts) {
+            let inner = l.place(kids, order, d);
+            match (kids.first(), kids.last()) {
+                // the heading above the parts and what follows the last one move with the block
+                (Some(f), Some(z)) => {
+                    l.segs.push((b.y0, f.y0, d));
+                    l.segs.push((z.y1, b.y1, d));
+                }
+                _ => l.segs.push((b.y0, b.y1, d)),
+            }
+            for (k, kd) in kids.iter().zip(inner) {
+                l.segs.push((k.y0, k.y1, d + kd));
+            }
+        }
+        l
+    }
+
+    /// Sibling parts in their shown order, the space between them kept where it is; returns how
+    /// far each part moves (the space between them is recorded here, moved by `shift` too).
+    fn place(&mut self, bands: &[Band], order: &[String], shift: i32) -> Vec<i32> {
+        let keys: Vec<String> = bands.iter().map(|b| b.key.clone()).collect();
+        let perm = arranged(&keys, order);
+        let shown = std::rc::Rc::new(perm.iter().map(|&i| keys[i].clone()).collect::<Vec<_>>());
+        let mut moved = vec![0; bands.len()];
+        let Some(first) = bands.first() else { return moved };
+        let mut pos = first.y0;
+        for (slot, &i) in perm.iter().enumerate() {
+            let b = &bands[i];
+            moved[i] = pos - b.y0;
+            self.places.insert(b.key.clone(), (shown.clone(), slot));
+            pos += b.y1 - b.y0;
+            if let Some(next) = bands.get(slot + 1) {
+                let gap = (bands[slot].y1, next.y0);
+                self.segs.push((gap.0, gap.1, shift + pos - gap.0));
+                pos += gap.1 - gap.0;
+            }
+        }
+        moved
+    }
+
+    fn shift_at(&self, y: i32) -> i32 {
+        self.segs.iter().find(|s| y >= s.0 && y < s.1).map_or(0, |s| s.2)
+    }
+}
+
+/// Shown order of the `natural` keys: those the user ordered (in `order`) take the places such
+/// keys have, in the saved order; the others stay where they are.
+fn arranged(natural: &[String], order: &[String]) -> Vec<usize> {
+    let pos = |i: usize| order.iter().position(|o| *o == natural[i]);
+    let slots: Vec<usize> = (0..natural.len()).filter(|&i| pos(i).is_some()).collect();
+    let mut known = slots.clone();
+    known.sort_by_key(|&i| pos(i));
+    let mut out: Vec<usize> = (0..natural.len()).collect();
+    for (&s, k) in slots.iter().zip(known) {
+        out[s] = k;
+    }
+    out
+}
+
+/// Far above the page: hidden parts are drawn here while others are moved, so clearing them
+/// never wipes a moved part.
+const PARK: i32 = -(1 << 28);
+
+/// `order` with `siblings[from]` moved to `to`: the siblings go to the end in their new order.
+pub fn move_item(order: &mut Vec<String>, siblings: &[String], from: usize, to: usize) {
+    if from >= siblings.len() || to >= siblings.len() {
+        return;
+    }
+    let mut s = siblings.to_vec();
+    let k = s.remove(from);
+    s.insert(to, k);
+    order.retain(|o| !s.contains(o));
+    order.extend(s);
+    // the config keeps 500 keys: the oldest moves go first
+    if order.len() > 500 {
+        order.drain(..order.len() - 500);
+    }
 }
 
 /// Where a hideable part began: its key and the lengths of the lists it may add to.
 struct Mark {
     key: String,
+    /// where drawing goes on after a hidden part that was drawn far away (y, delta)
+    park: Option<(i32, i32)>,
     y: i32,
     /// where its check box goes (its first line)
     check_y: i32,
@@ -1025,6 +1233,11 @@ impl Ui<'_> {
             self.space(4.0);
             let hint = t("popup.customize_hint");
             self.note_raw(&hint, self.t.accent);
+            if self.has_order {
+                self.space(4.0);
+                self.button_raw(&t("popup.reset_order"), Action::ResetOrder(format!("{}/", self.kind)));
+                self.y += self.c.measure_text("X", self.font(11.0, FW_NORMAL)).1 + self.t.s(12.0);
+            }
         }
         self.space(10.0);
     }
@@ -1049,8 +1262,27 @@ impl Ui<'_> {
         !self.editing && self.is_hidden(&self.base_key(&key_part(part)))
     }
 
-    fn mark(&self, key: String) -> Mark {
-        Mark { key, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some() }
+    fn mark(&mut self, key: String) -> Mark {
+        let mut m = Mark { key, park: None, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some() };
+        if self.layout.is_some() && !self.editing && self.is_hidden(&m.key) {
+            m.park = Some((self.y, self.delta));
+            (self.y, m.y, m.check_y) = (PARK, PARK, PARK);
+        }
+        m
+    }
+
+    /// At the start or end of a part: go on where the rows here were moved to.
+    fn sync(&mut self) {
+        if let Some(l) = self.layout {
+            let nat = self.y - self.delta;
+            self.delta = l.shift_at(nat + self.scroll);
+            self.y = nat + self.delta;
+        }
+    }
+
+    /// A shown part (its rows `y0` to here).
+    fn band(&self, key: String, y0: i32) -> Band {
+        Band { key, y0: y0 + self.scroll, y1: self.y + self.scroll }
     }
 
     /// Start a part (a row, a chart, a table ...); parts drawn inside it belong to it.
@@ -1061,6 +1293,7 @@ impl Ui<'_> {
             return None;
         }
         let key = self.part_key(part);
+        self.sync();
         Some(self.mark(key))
     }
 
@@ -1073,7 +1306,14 @@ impl Ui<'_> {
     fn end(&mut self, m: Option<Mark>) {
         self.depth = self.depth.saturating_sub(1);
         if let Some(m) = m {
-            self.finish(m);
+            let (key, y0) = (m.key.clone(), m.y);
+            if self.finish(m) {
+                let b = self.band(key, y0);
+                // drawn in its place: the rows of the drawing order while measuring
+                self.placed.push(b.clone());
+                self.kids.push(b);
+            }
+            self.sync();
         }
     }
 
@@ -1082,14 +1322,16 @@ impl Ui<'_> {
     }
 
     /// The part drawn from `m.y` to here: a hidden one goes again (or fades while
-    /// customising); while customising a check box at its first line.
-    fn finish(&mut self, m: Mark) {
+    /// customising); while customising a check box at its first line. True when it stays.
+    fn finish(&mut self, m: Mark) -> bool {
         let hidden = self.is_hidden(&m.key);
         if self.editing {
             if hidden {
                 self.c.fade_rect(0, m.y, self.full_w - self.edit_w, self.y - m.y, 0.3);
             }
+            self.arrows(m.check_y, &m.key);
             self.check_box(m.check_y, !hidden, m.key);
+            return true;
         } else if hidden {
             self.c.clear_rows(m.y, self.y);
             self.hits.truncate(m.hits);
@@ -1098,6 +1340,40 @@ impl Ui<'_> {
                 self.pie = None;
             }
             self.y = m.y;
+            if let Some((y, d)) = m.park {
+                (self.y, self.delta) = (y, d);
+            }
+            return false;
+        }
+        true
+    }
+
+    /// While customising: arrows to move a part up or down among its siblings.
+    fn arrows(&mut self, y: i32, key: &str) {
+        let Some((sib, i)) = self.layout.and_then(|l| l.places.get(key)).cloned() else { return };
+        if sib.len() < 2 {
+            return;
+        }
+        let s = self.t.s(14.0);
+        let gap = self.t.s(4.0);
+        let y = y + self.t.s(1.0);
+        let f = FontSpec { px: self.t.s(8.0), weight: FW_NORMAL };
+        let targets = [("\u{25B2}", i.checked_sub(1), "popup.move_up"), ("\u{25BC}", (i + 1 < sib.len()).then_some(i + 1), "popup.move_down")];
+        for (n, (glyph, to, tip)) in targets.into_iter().enumerate() {
+            let x = self.right() + self.edit_w - s - (s + gap) * (2 - n as i32);
+            let (gw, gh) = self.c.measure_text(glyph, f);
+            let Some(to) = to else {
+                self.c.draw_text(glyph, x + (s - gw) / 2, y + (s - gh) / 2, f, self.t.dim.alpha(0.3));
+                continue;
+            };
+            let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + s && my >= y && my < y + s);
+            if hovered {
+                self.c.fill_round_rect(x, y, s, s, self.t.s(3.0) as f32, self.t.text.alpha(0.12));
+            }
+            self.c.draw_text(glyph, x + (s - gw) / 2, y + (s - gh) / 2, f, self.t.text.alpha(0.8));
+            let ft = self.font(9.5, FW_NORMAL);
+            self.tips.push(Tip { x, y, w: s, h: s, font: ft, text: t(tip) });
+            self.hits.push(Hit { x, y, w: s, h: s, action: Action::MoveItem(sib.to_vec(), i, to) });
         }
     }
 
@@ -1105,20 +1381,28 @@ impl Ui<'_> {
     fn close_block(&mut self) {
         self.group_end();
         if let Some(m) = self.block.take() {
-            let (hidden, groups) = (self.is_hidden(&m.key), m.groups);
-            self.finish(m);
-            if hidden && !self.editing {
+            let (groups, key, y0) = (m.groups, m.key.clone(), m.y);
+            let kids = std::mem::take(&mut self.kids);
+            if self.finish(m) {
+                let b = self.band(key, y0);
+                self.placed.push(b.clone());
+                self.root.push((b, kids));
+            } else {
                 // its tinted field goes too
                 self.groups.truncate(groups);
             }
+            self.sync();
         }
     }
 
     /// Open a block for a heading named `key`: the heading and what follows up to the next one.
     fn open_block(&mut self, key: &str) {
         self.close_block();
+        // parts before the first heading stand on their own
+        self.root.extend(self.kids.drain(..).map(|k| (k, Vec::new())));
         self.scope = key_part(key);
         let k = self.part_key("");
+        self.sync();
         self.block = Some(self.mark(k));
     }
 
@@ -1679,7 +1963,11 @@ impl Ui<'_> {
         }
         if list.is_empty() && self.locks.is_empty() {
             let f = self.font(10.5, FW_NORMAL);
-            let text = if mode == ProcMode::Io { t("popup.nothing_io") } else { t("popup.collecting") };
+            let text = match mode {
+                ProcMode::Io => t("popup.nothing_io"),
+                ProcMode::Net => t("popup.nothing_net"),
+                _ => t("popup.collecting"),
+            };
             let (_, th) = self.c.draw_text(&text, x0, self.y, f, self.t.dim);
             self.y = (self.y + th + self.t.s(3.0)).max(full_end);
             return;
@@ -1738,10 +2026,18 @@ impl Ui<'_> {
                 ProcMode::Cpu => format!("{}%", crate::util::format_decimal(p.cpu as f64 * 100.0, 1)),
                 ProcMode::Mem => format_bytes(p.mem),
                 ProcMode::Io => format_bytes_rate(p.io),
+                ProcMode::Net => String::new(),
             };
             // a 32-bit process on 64-bit Windows is marked; local only (agents do not report it)
             let tag = if local && self.icons.is_32bit(p.pid) { Some(t("popup.bits32")) } else { None };
-            self.proc_row(&p.name, tag.as_deref(), &value);
+            if mode == ProcMode::Net {
+                // received / sent in the colours of the chart
+                let (rx, tx) = (format_bytes_rate(p.rx), format_bytes_rate(p.tx));
+                let tc = self.t.dim;
+                self.tag_row_parts(&p.name, tag.as_deref().map(|s| (s, tc)), &[(&rx, self.t.down), (" / ", self.t.dim), (&tx, self.t.up)]);
+            } else {
+                self.proc_row(&p.name, tag.as_deref(), &value);
+            }
             // proc_row steps by the text height alone; rows here are taller to fit the icons
             self.y = top + gap / 2 + row_h;
             self.indent = 0;
@@ -1760,6 +2056,7 @@ enum ProcMode {
     Cpu,
     Mem,
     Io,
+    Net,
 }
 
 fn lighten(c: Color) -> Color {
@@ -1967,9 +2264,18 @@ impl Ui<'_> {
 
     /// A button over the whole column: tinted field, text on the left, a chevron on the right.
     fn button(&mut self, text: &str, action: Action) {
-        self.group_end();
+        // a button closes the tinted field above it; in a block the user ordered it stays inside,
+        // or rows moved below it would fall out of the field (the same in both passes)
+        let ordered = self.block.as_ref().is_some_and(|b| self.order.iter().any(|k| k.len() > b.key.len() && k.starts_with(&b.key) && k[b.key.len()..].starts_with('/')));
+        if !ordered {
+            self.group_end();
+        }
+        // the space above goes with the button when it is moved
+        let mut m = self.begin(text);
         self.space(6.0);
-        let m = self.begin(text);
+        if let Some(m) = &mut m {
+            m.check_y = self.y;
+        }
         self.button_raw(text, action);
         self.end(m);
     }
@@ -2209,17 +2515,24 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
             }
         }
     }
-    let fan = groups.iter().flat_map(|g| g.rows.iter()).find_map(|r| match r.value {
-        crate::metrics::sensorview::Value::Fan { rpm, control } if r.key.starts_with(prefix) => Some((rpm, control)),
-        _ => None,
-    });
-    match fan {
-        Some((rpm, Some(c))) => ui.row_colored(&t("popup.fan"), &format!("{rpm:.0} RPM \u{00B7} {c:.0}%"), ui.t.minor),
-        Some((rpm, None)) => ui.row_colored(&t("popup.fan"), &format!("{rpm:.0} RPM"), ui.t.minor),
-        None => {
-            if let Some(rpm) = m.gpu_fan_rpm {
-                ui.row_colored(&t("popup.fan"), &format!("{rpm} RPM"), ui.t.minor);
-            }
+    // every fan of the card ("Fan 1", "Fan 2"), also when it stands still at idle
+    let fans: Vec<(&str, f32, Option<f32>)> = groups
+        .iter()
+        .flat_map(|g| g.rows.iter())
+        .filter_map(|r| match r.value {
+            crate::metrics::sensorview::Value::Fan { rpm, control } if r.key.starts_with(prefix) => Some((r.label.as_str(), rpm, control)),
+            _ => None,
+        })
+        .collect();
+    for (label, rpm, control) in &fans {
+        match control {
+            Some(c) => ui.row_colored(label, &format!("{rpm:.0} RPM \u{00B7} {c:.0}%"), ui.t.minor),
+            None => ui.row_colored(label, &format!("{rpm:.0} RPM"), ui.t.minor),
+        }
+    }
+    if fans.is_empty() {
+        if let Some(rpm) = m.gpu_fan_rpm {
+            ui.row_colored(&t("popup.fan"), &format!("{rpm} RPM"), ui.t.minor);
         }
     }
     let mut rows: Vec<(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)> = Vec::new();
@@ -2338,6 +2651,14 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     let since = tr.since.map(crate::traffic::date_text).unwrap_or_default();
     ui.note(&tf("popup.traffic_note", &[("date", &since)]));
     ui.button(&t("popup.open_stats"), Action::OpenTraffic);
+
+    // the apps on the network now (received / sent), like the CPU and memory lists
+    ui.group(&t("popup.top_processes"));
+    match &m.top_net {
+        Some(list) => ui.processes(list, ProcMode::Net, m.top_n, true),
+        None => ui.note(&t("popup.net_needs_admin")),
+    }
+    ui.group_end();
 
     if !m.net_ifaces.is_empty() {
         ui.group(&t("popup.interfaces"));
@@ -3088,4 +3409,46 @@ fn wrap_words(ui: &mut Ui, text: &str) -> Vec<String> {
         lines.push(line);
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{arranged, move_item, Band, Layout};
+
+    fn keys(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn saved_keys_take_their_order_others_stay() {
+        // b and d were swapped; c is new and keeps its place
+        assert_eq!(arranged(&keys(&["a", "b", "c", "d"]), &keys(&["d", "b"])), [0, 3, 2, 1]);
+        assert_eq!(arranged(&keys(&["a", "b"]), &[]), [0, 1]);
+    }
+
+    #[test]
+    fn moving_puts_the_siblings_last_in_their_new_order() {
+        let mut order = keys(&["x", "b", "y"]);
+        move_item(&mut order, &keys(&["a", "b", "c"]), 2, 0);
+        assert_eq!(order, keys(&["x", "y", "c", "a", "b"]));
+        // out of range: nothing happens
+        move_item(&mut order, &keys(&["a"]), 0, 3);
+        assert_eq!(order.len(), 5);
+    }
+
+    #[test]
+    fn parts_change_places_and_the_space_between_stays() {
+        let b = |k: &str, y0, y1| Band { key: k.into(), y0, y1 };
+        // block "s" (10..60): heading 10..20, parts 20..30 and 34..50, tail 50..60
+        let root = vec![(b("s", 10, 60), vec![b("p", 20, 30), b("q", 34, 50)])];
+        let l = Layout::new(&root, &keys(&["q", "p"]));
+        // q moves up to 20, the 4-pixel gap follows it, p goes below
+        assert_eq!(l.shift_at(34), -14);
+        assert_eq!(l.shift_at(20), 20);
+        assert_eq!(l.shift_at(30), 6);
+        assert_eq!(l.shift_at(12), 0);
+        assert_eq!(l.shift_at(55), 0);
+        assert_eq!(l.places["p"].1, 1);
+        assert_eq!(*l.places["p"].0, keys(&["q", "p"]));
+    }
 }

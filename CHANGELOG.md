@@ -12,6 +12,12 @@
 
 </div>
 
+## 3.0.8
+
+- **Detailfenster nach Wunsch ordnen**: Unter „Anpassen“ hat jeder Teil neben seinem Häkchen Pfeile nach oben und unten, und jeder Teil lässt sich mit der Maus an eine andere Stelle ziehen, vom ganzen Abschnitt bis zur einzelnen Zeile. „Ursprüngliche Reihenfolge“ stellt ein Fenster wieder her
+- **Netzwerk je Programm**: Das Netzwerk-Fenster zeigt unter „Prozesse“, welche Programme gerade wie viel empfangen und senden, wie die Listen bei CPU und RAM. Windows gibt diese Werte nur mit Administratorrechten heraus, ohne sie steht dort ein Hinweis
+- **Alle Grafikkarten-Lüfter**: Das GPU-Fenster zeigt jeden Lüfter der Karte, auch wenn er im Leerlauf steht (0 RPM), statt nur des ersten drehenden
+
 ## 3.0.7
 
 - **Neues Icon überall**: Windows-Benachrichtigungen zeigten nach dem Update auf 3.0.6 noch das alte blaue Symbol, weil Windows sich das Bild unter seinem Dateinamen merkt; jetzt kommt das neue grüne Icon, und Startmenü und angeheftete Taskleisten-Symbole laden es nach einem Update sofort statt erst nach der nächsten Anmeldung

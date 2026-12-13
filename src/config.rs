@@ -101,6 +101,9 @@ pub struct Config {
     pub disk_rows: u32,
     /// Parts of the detail windows the user hid ("cpu/popup.history", "net/popup.traffic/table").
     pub hidden_items: Vec<String>,
+    /// Parts of the detail windows the user moved, in their order (keys as in `hidden_items`):
+    /// siblings listed here are shown in this order, the others keep their place.
+    pub item_order: Vec<String>,
     /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
     pub net_chart_rx: bool,
     pub net_chart_tx: bool,
@@ -212,6 +215,7 @@ impl Default for Config {
             stretched: Vec::new(),
             language: "auto".into(),
             net_disabled: Vec::new(),
+            item_order: Vec::new(),
             // the standard setup (2.3.3): fans without a reading, the memory modules' JEDEC
             // table, maker and temperature, the traffic since start and the interface details
             // hidden; the hint why values are missing shown
@@ -496,14 +500,18 @@ impl Config {
         self.cpu_name = clean_name(&self.cpu_name);
         self.gpu_name = clean_name(&self.gpu_name);
         self.chart_width = self.chart_width.clamp(20, 200);
-        let mut hidden: Vec<String> = Vec::new();
-        for h in &self.hidden_items {
-            let h: String = h.trim().chars().take(200).collect();
-            if !h.is_empty() && !hidden.contains(&h) && hidden.len() < 500 {
-                hidden.push(h);
+        let keys = |list: &[String]| {
+            let mut out: Vec<String> = Vec::new();
+            for h in list {
+                let h: String = h.trim().chars().take(200).collect();
+                if !h.is_empty() && !out.contains(&h) && out.len() < 500 {
+                    out.push(h);
+                }
             }
-        }
-        self.hidden_items = hidden;
+            out
+        };
+        self.hidden_items = keys(&self.hidden_items);
+        self.item_order = keys(&self.item_order);
         self.widget_gap = self.widget_gap.min(GAP_MAX);
         self.edge_left = self.edge_left.min(EDGE_MAX);
         self.edge_right = self.edge_right.min(EDGE_MAX);
