@@ -196,6 +196,16 @@ fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<
     out.into_iter().map(|(_, n, v)| (n, v)).collect()
 }
 
+/// The key of the `i`th hardware named like `hw` in `list`: "gpu|name", a second one of the
+/// same model "gpu|name #2", so the two keep their own averages and peaks.
+fn nth_key(prefix: &str, list: &[(&str, Vec<&Reading>)], i: usize) -> String {
+    let name = list[i].0;
+    match list[..i].iter().filter(|(n, _)| *n == name).count() {
+        0 => format!("{prefix}|{name}"),
+        n => format!("{prefix}|{name} #{}", n + 1),
+    }
+}
+
 /// "/nvme/1/temperature/0" -> "/nvme/1"; the name when the helper sent no identifier.
 fn hw_key(r: &Reading) -> &str {
     match r.id.match_indices('/').nth(2) {
@@ -227,8 +237,7 @@ fn integrated_gpu(hw_type: &str, name: &str) -> bool {
 /// `MetricsData::apply_helper`, so both show the same sensor).
 pub(crate) const CPU_MAIN_TEMP: [&str; 5] = ["CPU Package", "Core (Tctl/Tdie)", "Core (Tdie)", "Core (Tctl)", "Core Average"];
 
-fn cpu_group(name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
-    let key = format!("cpu|{name}");
+fn cpu_group(key: String, name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
     let mut rows = Vec::new();
     let main = find(rs, "Temperature", &CPU_MAIN_TEMP).filter(|r| temp_ok(r.value));
     if let Some(r) = main {
@@ -262,8 +271,7 @@ fn cpu_group(name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
     Group { title: if name.is_empty() { t("popup.cpu") } else { name.to_string() }, rows }
 }
 
-fn gpu_group(name: &str, rs: &[&Reading]) -> Group {
-    let key = format!("gpu|{name}");
+fn gpu_group(key: String, name: &str, rs: &[&Reading]) -> Group {
     let mut rows = Vec::new();
     let temps: [(&str, &[&str]); 3] = [
         ("popup.temperature", &["GPU Core", "GPU Edge"]),
@@ -450,7 +458,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
     // the board's CPU voltage when the CPU itself does not report one (Intel)
     let board_vcore = value_of(&boards, "Voltage", &["Vcore", "CPU VCore", "VCore", "CPU Core"]).filter(|v| *v > 0.0);
     for (i, (name, rs)) in cpus.iter().enumerate() {
-        let g = cpu_group(name, rs, if i == 0 { board_vcore } else { None });
+        let g = cpu_group(nth_key("cpu", &cpus, i), name, rs, if i == 0 { board_vcore } else { None });
         if !g.rows.is_empty() {
             groups.push(g);
         }
@@ -464,9 +472,12 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
     }
 
     let main_gpu = if gpus.iter().any(|(n, _)| *n == m.gpu_name) { Some(m.gpu_name.as_str()) } else if gpus.len() == 1 { Some(gpus[0].0) } else { None };
-    for (name, rs) in &gpus {
-        let mut g = gpu_group(name, rs);
-        if Some(*name) == main_gpu && m.vram_used > 0 {
+    for (i, (name, rs)) in gpus.iter().enumerate() {
+        let key = nth_key("gpu", &gpus, i);
+        // Windows' VRAM figure is that of the main card: the first of its name
+        let main = Some(*name) == main_gpu && !gpus[..i].iter().any(|(n, _)| n == name);
+        let mut g = gpu_group(key, name, rs);
+        if main && m.vram_used > 0 {
             const MB: f32 = 1024.0 * 1024.0;
             for r in g.rows.iter_mut() {
                 if let Value::Vram { used_mb, total_mb } = &mut r.value {
@@ -570,6 +581,19 @@ mod tests {
         // without identifiers (an old helper) the name still groups them
         let rs: Vec<Reading> = rs.into_iter().map(|mut x| { x.id.clear(); x }).collect();
         assert_eq!(hardware(&rs, &|t| t == "Storage").len(), 1);
+    }
+
+    #[test]
+    fn two_cards_of_the_same_model_keep_their_own_keys() {
+        let card = |n: u32, v: f32| {
+            let mut x = r("GpuNvidia", "NVIDIA GeForce RTX 4070", "Temperature", "GPU Core", v);
+            x.id = format!("/gpu-nvidia/{n}/temperature/0");
+            x
+        };
+        let rs = vec![card(0, 40.0), card(1, 60.0)];
+        let gpus = hardware(&rs, &|t| t.starts_with("Gpu"));
+        assert_eq!(nth_key("gpu", &gpus, 0), "gpu|NVIDIA GeForce RTX 4070");
+        assert_eq!(nth_key("gpu", &gpus, 1), "gpu|NVIDIA GeForce RTX 4070 #2");
     }
 
     fn sample() -> Vec<Reading> {

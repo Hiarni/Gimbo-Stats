@@ -26,9 +26,11 @@ struct State {
     status: Status,
     /// when the last request finished (successful or not)
     at: Option<Instant>,
+    /// counts network changes and resets: a request started before one is not taken over
+    gen: u32,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { status: Status { ip: None, fetching: false, failed: false }, at: None });
+static STATE: Mutex<State> = Mutex::new(State { status: Status { ip: None, fetching: false, failed: false }, at: None, gen: 0 });
 
 pub fn status() -> Status {
     STATE.lock().map(|s| s.status.clone()).unwrap_or_default()
@@ -38,6 +40,7 @@ pub fn status() -> Status {
 pub fn invalidate() {
     if let Ok(mut s) = STATE.lock() {
         s.at = None;
+        s.gen = s.gen.wrapping_add(1);
     }
 }
 
@@ -57,6 +60,7 @@ pub fn clear() {
         s.status.ip = None;
         s.status.failed = false;
         s.at = None;
+        s.gen = s.gen.wrapping_add(1);
     }
 }
 
@@ -64,7 +68,7 @@ pub fn clear() {
 /// thread when the address is missing or old. `done` runs on that thread when it finished (to
 /// redraw the popup).
 pub fn refresh(done: impl FnOnce() + Send + 'static) {
-    {
+    let gen = {
         let Ok(mut s) = STATE.lock() else { return };
         if s.status.fetching {
             return;
@@ -74,16 +78,21 @@ pub fn refresh(done: impl FnOnce() + Send + 'static) {
             return;
         }
         s.status.fetching = true;
-    }
+        s.gen
+    };
     let _ = std::thread::Builder::new().name("extip".into()).spawn(move || {
         let ip = fetch();
         if let Ok(mut s) = STATE.lock() {
             s.status.fetching = false;
-            s.status.failed = ip.is_none();
-            if ip.is_some() {
-                s.status.ip = ip;
+            // the network changed (a VPN came up) or the option went off meanwhile: the answer
+            // may be the old address, the next look asks again
+            if s.gen == gen {
+                s.status.failed = ip.is_none();
+                if ip.is_some() {
+                    s.status.ip = ip;
+                }
+                s.at = Some(Instant::now());
             }
-            s.at = Some(Instant::now());
         }
         done();
     });

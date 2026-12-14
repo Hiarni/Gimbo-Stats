@@ -7,7 +7,7 @@ use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
 use crate::traffic::{self, Day};
-use crate::util::{format_bytes, format_bytes_rate, pcwstr, wide};
+use crate::util::{format_bytes_rate, format_volume as format_bytes, pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
@@ -177,18 +177,18 @@ fn list_separator() -> char {
     }
 }
 
-/// A rounded-up axis maximum in the units `format_bytes` uses (1024 steps): 1, 4, 8, 20, 40,
-/// 100, 200, 400 of a unit, so the quarter lines read as round numbers too in the precision it
-/// shows ("2 MB" for a quarter of 8 MB, not "3 MB" for 2.5 of 10); at least 4 KB, as smaller
-/// amounts would all read "0 KB".
+/// A rounded-up axis maximum in the units the volumes are shown in (1000 steps, as providers
+/// count): 1, 4, 8, 20, 40, 100, 200, 400 of a unit, so the quarter lines read as round numbers
+/// too in the precision shown ("2 MB" for a quarter of 8 MB, not "3 MB" for 2.5 of 10); at least
+/// 4 KB, as smaller amounts would all read "0 KB".
 fn nice_max(v: u64) -> u64 {
     if v == 0 {
-        return 1024 * 1024;
+        return 1000 * 1000;
     }
-    let v = v.max(4096);
+    let v = v.max(4000);
     let mut unit: u64 = 1;
     while v / unit >= 1000 {
-        unit *= 1024;
+        unit *= 1000;
     }
     let n = v.div_ceil(unit);
     let m = [1u64, 4, 8, 20, 40, 100, 200, 400, 1000].into_iter().find(|m| *m >= n).unwrap_or(1000);
@@ -1137,19 +1137,11 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         y += ui.t.s(32.0) + ui.t.s(6.0);
         // word-wrapped to the column: larger small print may need a second line
         let nf = ui.f(10.0, FW_NORMAL);
-        let note = t("traffic.reset_note");
-        let mut line = String::new();
         let mut ny = y;
-        for word in note.split(' ') {
-            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if !line.is_empty() && ui.c.measure_text(&cand, nf).0 > cw {
-                ny += ui.c.draw_text(&line, x, ny, nf, ui.t.dim).1;
-                line = word.to_string();
-            } else {
-                line = cand;
-            }
+        for line in ui.c.wrap(&t("traffic.reset_note"), nf, cw) {
+            ny += ui.c.draw_text(&line, x, ny, nf, ui.t.dim).1;
         }
-        ny + ui.c.draw_text(&line, x, ny, nf, ui.t.dim).1
+        ny
     };
     ui.y = left_end.max(right_end) + ui.t.s(20.0);
 }
@@ -1400,13 +1392,13 @@ mod tests {
 
     #[test]
     fn axis_maximum_is_round() {
-        const G: u64 = 1024 * 1024 * 1024;
-        assert_eq!(nice_max(0), 1024 * 1024);
-        assert_eq!(nice_max(7), 4096);
+        const G: u64 = 1_000_000_000;
+        assert_eq!(nice_max(0), 1000 * 1000);
+        assert_eq!(nice_max(7), 4000);
         assert_eq!(nice_max(G + G / 3), 4 * G);
-        assert_eq!(nice_max(9 * 1024 * 1024), 20 * 1024 * 1024);
+        assert_eq!(nice_max(9 * 1000 * 1000), 20 * 1000 * 1000);
         // every quarter line of every step reads exactly in the precision shown
-        for unit in [1024u64, 1024 * 1024] {
+        for unit in [1000u64, 1000 * 1000] {
             for m in [4u64, 8, 20, 40, 100, 200, 400] {
                 assert_eq!((m * unit / 4) % unit, 0, "{m}");
             }

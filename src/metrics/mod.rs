@@ -15,10 +15,8 @@ pub mod sensors;
 pub mod sensorview;
 pub mod smbios;
 
-use crate::util::{pcwstr, wide};
 use std::collections::VecDeque;
 use std::ops::{Deref, DerefMut};
-use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
 /// samples kept per history chart: a stretched chart on a vertical taskbar shows a few minutes
 pub const HISTORY: usize = 360;
@@ -70,8 +68,6 @@ pub struct MetricsData {
     pub disk_read: f64,
     pub disk_write: f64,
     pub disk_history: VecDeque<(f32, f32)>,
-    pub disk_free: u64,
-    pub disk_total: u64,
     pub drives: Vec<drives::Drive>,
     pub gpu: Option<f32>,
     pub gpu_history: VecDeque<f32>,
@@ -288,7 +284,6 @@ pub struct Metrics {
     /// a new LUID)
     gpu_retry: std::time::Instant,
     procs: processes::Processes,
-    disk_letter: String,
     /// Display order: hardware index of each displayed core (P-cores first, then E-cores).
     /// Windows numbers cores in die order, which interleaves P and E clusters on Arrow Lake.
     cpu_order: Vec<usize>,
@@ -302,6 +297,9 @@ pub struct Metrics {
     disks_probed: bool,
     /// the disk temperatures were wanted on the last sample (see `update`)
     disks_shown: bool,
+    /// the drives (index, SSD) whose temperature is due, picked up by the chores thread: a
+    /// drive that hangs must not stop the sampling
+    temp_request: Option<TempRequest>,
     /// keys of the physical disks switched off in the popup (kept for a new disk list)
     disks_disabled: Vec<String>,
     /// sample the per-process lists without a popup (an alert rule is counting); see `watch_processes`
@@ -321,27 +319,8 @@ impl DerefMut for Metrics {
     }
 }
 
-/// (free, total) bytes of a drive ("C:"); zeros when it is gone (unplugged, no medium), so
-/// nothing is shown rather than the last figures.
-fn disk_space(letter: &str) -> (u64, u64) {
-    let path = wide(&format!("{}\\", letter.trim_end_matches('\\')));
-    let (mut free, mut total) = (0u64, 0u64);
-    if unsafe { GetDiskFreeSpaceExW(pcwstr(&path), None, Some(&mut total), Some(&mut free)) }.is_ok() {
-        (free, total)
-    } else {
-        (0, 0)
-    }
-}
-
 impl Metrics {
-    /// The drive whose free space the disk widget shows (e.g. "C:").
-    pub fn set_disk(&mut self, letter: &str) {
-        self.disk_letter = letter.to_string();
-        self.data.disk_free = 0;
-        self.data.disk_total = 0;
-    }
-
-    pub fn new(disk_letter: &str, top_n: usize, net_disabled: &[String], disks_disabled: &[String]) -> Self {
+    pub fn new(top_n: usize, net_disabled: &[String], disks_disabled: &[String]) -> Self {
         let cpu = cpu::Cpu::new();
         let cores = cpu.cores.len();
         let gpu_dev = gpu::Gpu::new();
@@ -381,13 +360,13 @@ impl Metrics {
             gpu_dev,
             gpu_retry: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
-            disk_letter: disk_letter.to_string(),
             cpu_order,
             cpu_utility: true,
             disk_alert: false,
             ticks: 0,
             disks_probed: false,
             disks_shown: false,
+            temp_request: None,
             disks_disabled: disks_disabled.to_vec(),
             watching: false,
         }
@@ -422,6 +401,36 @@ impl Metrics {
     /// The physical disks found now: a USB drive plugged in since the start appears (in the
     /// popup, the drives window and the sum when some disks are off), one unplugged goes. What is
     /// known of a disk that stays (its temperature, SSD or not) stays with it.
+    /// The drives whose temperature is due now (see `temp_request`).
+    pub fn take_temp_request(&mut self) -> Option<TempRequest> {
+        self.temp_request.take()
+    }
+
+    /// Temperatures read by the chores thread (`probe_disk_temps`).
+    pub fn set_disk_temps(&mut self, got: Vec<(u32, Option<f32>, Option<bool>)>) {
+        // no longer wanted since they were asked for: not shown, not kept
+        if !self.disks_shown {
+            return;
+        }
+        for (index, t, ssd) in got {
+            let Some(disk) = self.data.disks.iter_mut().find(|x| x.index == index) else { continue };
+            // keep the last reading through a missed probe or two (the popup showed the
+            // temperature of a drive one moment and not the next)
+            if t.is_some() {
+                disk.temp_c = t;
+                disk.temp_misses = 0;
+            } else {
+                disk.temp_misses = disk.temp_misses.saturating_add(1);
+                if disk.temp_misses >= 3 {
+                    disk.temp_c = None;
+                }
+            }
+            if ssd.is_some() {
+                disk.ssd = ssd;
+            }
+        }
+    }
+
     pub fn set_disks(&mut self, found: Vec<disks::PhysicalDisk>) {
         let mut fresh = disks::with_disabled(found, &self.disks_disabled);
         for n in fresh.iter_mut() {
@@ -437,12 +446,6 @@ impl Metrics {
             crate::log!("disks: {} physical disks now", fresh.len());
         }
         self.data.disks = fresh;
-    }
-
-    /// Free space of the drive the disk widget shows (another drive chosen in the settings: at
-    /// once, without a whole extra sample).
-    pub fn refresh_disk_space(&mut self) {
-        (self.data.disk_free, self.data.disk_total) = disk_space(&self.disk_letter);
     }
 
     pub fn set_top_n(&mut self, n: usize) {
@@ -605,8 +608,6 @@ impl Metrics {
         push(&mut d.disk_history, (d.disk_read as f32, d.disk_write as f32));
         push(&mut d.gpu_history, d.gpu.unwrap_or(0.0));
 
-        (d.disk_free, d.disk_total) = disk_space(&self.disk_letter);
-
         d.battery = battery::read();
         if d.battery.is_some() || !d.battery_track.history.is_empty() {
             let det = battery::detail();
@@ -639,25 +640,7 @@ impl Metrics {
         self.disks_shown = shown;
         if (self.ticks % 10 == 0 && shown) || self.ticks == 0 || first_details || newly {
             self.disks_probed = true;
-            for disk in d.disks.iter_mut() {
-                // None: a hard disk asleep, not woken for a temperature; its last reading ages
-                // out like a missed one instead of standing for hours
-                let (t, ssd) = sensors::disk(disk.index, disk.ssd).unwrap_or((None, None));
-                // keep the last reading through a missed probe or two (the popup showed the
-                // temperature of a drive one moment and not the next)
-                if t.is_some() {
-                    disk.temp_c = t;
-                    disk.temp_misses = 0;
-                } else {
-                    disk.temp_misses = disk.temp_misses.saturating_add(1);
-                    if disk.temp_misses >= 3 {
-                        disk.temp_c = None;
-                    }
-                }
-                if ssd.is_some() {
-                    disk.ssd = ssd;
-                }
-            }
+            self.temp_request = Some(d.disks.iter().map(|x| (x.index, x.ssd)).collect());
         }
         self.ticks += 1;
 
@@ -775,3 +758,16 @@ mod tests {
     }
 }
 
+/// Drives (index, SSD if known) whose temperature is to be read.
+pub type TempRequest = Vec<(u32, Option<bool>)>;
+
+/// (index, temperature, SSD) of the drives asked for; a hard disk asleep is not woken and
+/// counts as a missed reading, so its last one ages out instead of standing for hours.
+pub fn probe_disk_temps(req: &[(u32, Option<bool>)]) -> Vec<(u32, Option<f32>, Option<bool>)> {
+    req.iter()
+        .map(|&(index, ssd)| {
+            let (t, ssd) = sensors::disk(index, ssd).unwrap_or((None, None));
+            (index, t, ssd)
+        })
+        .collect()
+}

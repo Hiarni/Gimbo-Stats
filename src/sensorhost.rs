@@ -256,6 +256,20 @@ impl SensorHost {
 }
 
 impl Supervisor {
+    /// Back from sleep: the clock ran on while nothing could be sent, so the helper gets its
+    /// full time again instead of being taken for hanging.
+    pub fn resumed(&mut self) {
+        if let Some(h) = self.host.as_mut() {
+            let now = std::time::Instant::now();
+            h.spawned = now;
+            if let Ok(mut g) = h.shared.lock() {
+                if g.last_batch.is_some() {
+                    g.last_batch = Some(now);
+                }
+            }
+        }
+    }
+
     pub fn sync(&mut self, on: bool, interval_ms: u32, needs: &str) {
         use std::sync::atomic::Ordering;
         self.sync_inner(on && !PAUSED.load(Ordering::SeqCst), interval_ms, needs);

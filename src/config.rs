@@ -25,8 +25,6 @@ pub struct Config {
     pub labels: bool,
     /// Colour cpu bars by utilisation (green/yellow/red) instead of a single accent colour.
     pub utilization_colors: bool,
-    /// Drive letter for the disk widget free-space readout.
-    pub disk: String,
     /// Accent colour: palette name ("system", "blue", "green", ...) or hex like "#2E7CF6".
     pub accent: String,
     /// Per-module colour mode: module (cpu, gpu, mem, disk, net) -> "accent" | "utilization" | "mono" | palette name | hex.
@@ -182,7 +180,6 @@ impl Default for Config {
             update_ms: 1000,
             labels: false,
             utilization_colors: false,
-            disk: "C:".into(),
             accent: "purple".into(),
             colors: BTreeMap::from([("sensors".to_string(), "orange".to_string())]),
             theme: "auto".into(),
@@ -340,6 +337,9 @@ pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
     }))
 }
 
+/// The last save did not reach the file (see `Config::save_pending`).
+static SAVE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The parse error of a config.toml that did not parse at start (the defaults are in use).
 static BROKEN: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
 
@@ -353,6 +353,19 @@ pub fn take_broken() -> Option<(String, bool)> {
     }
     remember_stamp();
     Some((e, copied))
+}
+
+/// config.toml was changed and does not parse: its text is kept as config.toml.bad, and saving
+/// (which writes the settings in use over the file) is allowed only once that copy exists; true
+/// when it does.
+pub fn faulty_file(path: &std::path::Path, text: &str) -> bool {
+    let copied = std::fs::write(path.with_extension("toml.bad"), text).is_ok();
+    UNREAD.store(!copied, std::sync::atomic::Ordering::Relaxed);
+    if !copied {
+        // nothing is saved until the file is fixed: no second try every second meanwhile
+        SAVE_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    copied
 }
 
 /// The file was read (and taken over or found faulty): saving may write it again.
@@ -612,13 +625,23 @@ impl Config {
                     })
                     .and_then(|_| std::fs::rename(&tmp, &path));
                 remember_stamp();
+                // tried again on the next tick: a file held open by a backup or virus scanner
+                // must not cost the change when nothing else is changed afterwards
+                let was = SAVE_FAILED.swap(result.is_err(), std::sync::atomic::Ordering::Relaxed);
                 if let Err(e) = result {
-                    crate::log!("config save failed: {e}");
+                    if !was {
+                        crate::log!("config save failed: {e}; trying again every second");
+                    }
                     let _ = std::fs::remove_file(&tmp);
                 }
             }
             Err(e) => crate::log!("config serialize failed: {e}"),
         }
+    }
+
+    /// The last save failed: the settings in use are not in the file yet.
+    pub fn save_pending() -> bool {
+        SAVE_FAILED.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn accent_color(&self) -> crate::canvas::Color {
@@ -629,6 +652,19 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_faulty_file_that_cannot_be_kept_is_not_saved_over() {
+        let dir = std::env::temp_dir().join(format!("gimbo-faulty-{}", std::process::id()));
+        // no folder: the copy fails, saving stays off
+        assert!(!faulty_file(&dir.join("config.toml"), "x ="));
+        assert!(unread());
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(faulty_file(&dir.join("config.toml"), "x ="));
+        assert!(!unread());
+        assert_eq!(std::fs::read_to_string(dir.join("config.toml.bad")).unwrap(), "x =");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn older_files_get_new_alert_presets_switched_off() {

@@ -162,10 +162,12 @@ static class Program
             // board: they are sent at once, the drives join once they are open
             List<DriveWorker> drives = null;
             int opening = Environment.TickCount;
-            if (elevated)
+            if (elevated && DriveWorker.MayOpen(AfterCrash))
                 new Thread(() =>
                 {
+                    DriveWorker.Opening(true);
                     try { computer.IsStorageEnabled = true; } catch (Exception e) { Log.Once("open drives", $"opening the drives failed: {e.GetType().Name}: {e.Message}"); }
+                    DriveWorker.Opening(false);
                     storageOpen = true;
                     Wake.Set();
                 }) { IsBackground = true, Name = "open drives" }.Start();
@@ -516,9 +518,8 @@ sealed class DriveWorker
         try { drive = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage?.DriveNumber ?? -1; } catch { }
         try
         {
-            var crash = Marker(CrashKind);
-            // the marker names the drive: numbers shift when a USB drive comes or goes
-            avoid = File.Exists(crash) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crash) < AvoidFor && SameDrive(File.ReadAllText(crash), hw.Name);
+            var crash = FindMarker(drive, CrashKind, hw.Name);
+            avoid = Fresh(crash);
             if (avoid) Log.Write($"drive {drive} ({hw.Name}): the library crashed on it before; read through Windows until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
         }
         catch { }
@@ -538,6 +539,65 @@ sealed class DriveWorker
     }
 
     static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"GimboStats.Sensors.drive{drive}.{kind}");
+
+    /// The marker of `kind` left for the drive `name`: under this number, else under any other
+    /// (numbers shift when a USB drive comes or goes); one without a name only under this number.
+    static string FindMarker(int drive, string kind, string name)
+    {
+        var own = MarkerOf(drive, kind);
+        if (File.Exists(own) && SameDrive(File.ReadAllText(own), name)) return own;
+        foreach (var f in Directory.GetFiles(Path.GetTempPath(), $"GimboStats.Sensors.drive*.{kind}"))
+        {
+            string text;
+            try { text = File.ReadAllText(f); } catch { continue; }
+            int t = text.IndexOf('\t');
+            if (t >= 0 && text.Substring(t + 1).Trim() == name) return f;
+        }
+        return null;
+    }
+
+    static bool Fresh(string marker) => marker != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < AvoidFor;
+
+    /// While the library opens the drives (it asks every one of them then).
+    static string OpeningMarker(string kind) => Path.Combine(Path.GetTempPath(), "GimboStats.Sensors.opening" + kind);
+
+    public static void Opening(bool on)
+    {
+        try { if (on) File.WriteAllText(OpeningMarker(""), DateTime.Now.ToString("s")); else File.Delete(OpeningMarker("")); } catch { }
+    }
+
+    /// At start: whether to open the drives. The helper crashed while they were opened a second
+    /// time within the week (the CPU and GPU are read at the same time and may have been the
+    /// cause, so not after the first): they stay closed for a week, or every start would crash
+    /// again and take the CPU and GPU readings with it.
+    public static bool MayOpen(bool afterCrash)
+    {
+        try
+        {
+            string opening = OpeningMarker(""), suspect = OpeningMarker(".suspect"), crash = OpeningMarker(".libcrash");
+            if (afterCrash && File.Exists(opening))
+            {
+                if (Fresh(File.Exists(suspect) ? suspect : null))
+                {
+                    File.WriteAllText(crash, DateTime.Now.ToString("s"));
+                    File.Delete(suspect);
+                }
+                else
+                {
+                    File.WriteAllText(suspect, DateTime.Now.ToString("s"));
+                    Log.Write("the helper crashed while the drives were opened (or the CPU or GPU at the same time); a second time, and they are left out for a week");
+                }
+            }
+            if (File.Exists(opening)) File.Delete(opening);
+            if (Fresh(File.Exists(crash) ? crash : null))
+            {
+                Log.Write($"the helper crashed twice while the drives were opened: they are left out until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
+                return false;
+            }
+        }
+        catch { }
+        return true;
+    }
 
     /// At start: the "reading" marker the last helper left. Only after a real crash (Windows
     /// Stats passes --after-crash only then, not when the helper was ended or ended itself) can
@@ -560,11 +620,11 @@ sealed class DriveWorker
                 var name = Path.GetFileName(left[0]);
                 var num = name.Substring("GimboStats.Sensors.drive".Length).Split('.')[0];
                 int drive = int.Parse(num, CultureInfo.InvariantCulture);
-                var suspect = MarkerOf(drive, SuspectKind);
                 var who = File.ReadAllText(left[0]);
                 int tab = who.IndexOf('\t');
                 string hwName = tab < 0 ? "" : who.Substring(tab + 1).Trim();
-                if (File.Exists(suspect) && DateTime.UtcNow - File.GetLastWriteTimeUtc(suspect) < AvoidFor && SameDrive(File.ReadAllText(suspect), hwName))
+                var suspect = FindMarker(drive, SuspectKind, hwName);
+                if (Fresh(suspect))
                 {
                     File.WriteAllText(MarkerOf(drive, CrashKind), MarkerText(hwName));
                     File.Delete(suspect);
@@ -572,7 +632,8 @@ sealed class DriveWorker
                 }
                 else
                 {
-                    File.WriteAllText(suspect, MarkerText(hwName));
+                    if (suspect != null) File.Delete(suspect);
+                    File.WriteAllText(MarkerOf(drive, SuspectKind), MarkerText(hwName));
                     Log.Write($"drive {num}: the helper crashed while the library read it (or another device at the same time); a second time, and it is read through Windows for {AvoidFor.TotalDays} days");
                 }
             }

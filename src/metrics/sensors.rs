@@ -91,7 +91,8 @@ fn property(h: HANDLE, id: STORAGE_PROPERTY_ID, out: &mut [u8]) -> Option<u32> {
 /// send it a command and wake it).
 pub fn disk(index: u32, ssd: Option<bool>) -> Option<(Option<f32>, Option<bool>)> {
     let Some(h) = open_disk(index) else { return Some((None, None)) };
-    if ssd == Some(false) {
+    // also while it is not known yet: the first probe must not spin up a sleeping hard disk
+    if ssd != Some(true) {
         let mut on = windows::Win32::Foundation::BOOL(1);
         if unsafe { windows::Win32::System::Power::GetDevicePowerState(h, &mut on) }.as_bool() && !on.as_bool() {
             unsafe {

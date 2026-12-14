@@ -219,8 +219,8 @@ fn move_task() {
         return;
     }
     let exe = std::env::current_exe().ok();
-    let created = exe.as_deref().is_some_and(crate::admin::create_task_for);
-    if created && crate::admin::delete_task_named(OLD_TASK) {
+    let created = exe.as_deref().is_some_and(crate::admin::create_task);
+    if created && crate::admin::delete_task(OLD_TASK) {
         crate::log!("moving over: logon task \"{OLD_TASK}\" replaced by \"{}\"", crate::admin::task_name());
         crate::util::set_run_entry(None, false);
     }

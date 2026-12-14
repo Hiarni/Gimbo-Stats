@@ -372,7 +372,7 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
 }
 
 fn main() {
-    util::app_started();
+    util::start_stamp();
     let args = take_start_args(std::env::args().skip(1).collect());
     if cli::run(&args) {
         return;
@@ -1362,6 +1362,8 @@ impl App {
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
+        } else if Config::save_pending() {
+            self.cfg.save();
         }
         if !self.ensure_bar() {
             return;
@@ -1765,8 +1767,9 @@ impl App {
             }
             return;
         }
-        if autostart && !admin::set_autostart(true, on, None, self.settings.hwnd) {
-            log!("run as administrator: moving the autostart failed");
+        // moved to or from the logon task on a thread: that may ask through UAC and wait
+        if autostart {
+            self.apply_settings(settings::Effect::Autostart(true));
         }
     }
 
@@ -2062,19 +2065,19 @@ impl App {
                 return;
             }
         };
-        config::read_ok();
         match Config::parse(&text) {
             Ok(c) => {
                 log!("config.toml changed on disk: taken over");
+                config::read_ok();
                 self.apply_config(c, false);
             }
             Err(e) => {
                 let detail = parse_error_detail(&e.to_string());
                 log!("config.toml changed on disk but does not parse, kept the settings: {detail}");
                 // the next save writes the settings in use over the file: the edited version
-                // stays as config.toml.bad so nothing typed is lost
-                let _ = std::fs::write(Config::path().with_extension("toml.bad"), &text);
-                self.notify(&t("settings.config_error_title"), &i18n::tf("settings.config_error_body", &[("err", &detail)]), ClickAction::None);
+                // stays as config.toml.bad so nothing typed is lost, or else the file stays
+                let key = if config::faulty_file(&Config::path(), &text) { "settings.config_error_body" } else { "settings.config_error_kept_body" };
+                self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
             }
         }
     }

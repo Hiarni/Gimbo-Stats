@@ -61,24 +61,28 @@ pub struct Entry {
     pub commit: u64,
 }
 
+/// The process list into `buf` (one NtQuerySystemInformation call, `buf` grown as needed).
+fn query(buf: &mut Vec<u8>) -> bool {
+    for _ in 0..4 {
+        let mut ret = 0u32;
+        let status = unsafe { NtQuerySystemInformation(SystemProcessInformation, buf.as_mut_ptr() as *mut _, buf.len() as u32, &mut ret) };
+        if status.is_ok() {
+            return true;
+        }
+        // STATUS_INFO_LENGTH_MISMATCH: grow and retry
+        let want = (ret as usize).max(buf.len() * 2);
+        buf.resize(want + 64 * 1024, 0);
+    }
+    false
+}
+
 /// Every process now (one NtQuerySystemInformation call into `buf`, grown as needed).
 pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
     if buf.is_empty() {
         buf.resize(512 * 1024, 0);
     }
-    let mut ok = false;
-    for _ in 0..4 {
-        let mut ret = 0u32;
-        let status = unsafe { NtQuerySystemInformation(SystemProcessInformation, buf.as_mut_ptr() as *mut _, buf.len() as u32, &mut ret) };
-        if status.is_ok() {
-            ok = true;
-            break;
-        }
-        let want = (ret as usize).max(buf.len() * 2);
-        buf.resize(want + 64 * 1024, 0);
-    }
     let mut out = Vec::new();
-    if !ok {
+    if !query(buf) {
         return out;
     }
     let mut off = 0usize;
@@ -174,24 +178,8 @@ impl Processes {
         self.prev_at = None;
     }
 
-    fn query(&mut self) -> bool {
-        for _ in 0..4 {
-            let mut ret = 0u32;
-            let status = unsafe {
-                NtQuerySystemInformation(SystemProcessInformation, self.buf.as_mut_ptr() as *mut _, self.buf.len() as u32, &mut ret)
-            };
-            if status.is_ok() {
-                return true;
-            }
-            // STATUS_INFO_LENGTH_MISMATCH: grow and retry
-            let want = (ret as usize).max(self.buf.len() * 2);
-            self.buf.resize(want + 64 * 1024, 0);
-        }
-        false
-    }
-
     pub fn update(&mut self) {
-        if !self.query() {
+        if !query(&mut self.buf) {
             return;
         }
         let now = Instant::now();

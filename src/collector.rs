@@ -20,7 +20,6 @@ pub const WM_APP_DATA: u32 = WM_APP + 3;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub interval_ms: u32,
-    pub disk: String,
     pub top_n: usize,
     pub net_disabled: Vec<String>,
     pub disks_disabled: Vec<String>,
@@ -40,7 +39,6 @@ impl Settings {
     pub fn from_config(cfg: &crate::config::Config) -> Self {
         Self {
             interval_ms: cfg.update_ms,
-            disk: cfg.disk.clone(),
             top_n: cfg.top_processes as usize,
             net_disabled: cfg.net_disabled.clone(),
             disks_disabled: cfg.disks_disabled.clone(),
@@ -55,7 +53,7 @@ impl Settings {
 }
 
 pub enum Cmd {
-    /// new interval / disk / lists: applied in place, the collectors are kept
+    /// new interval / lists: applied in place, the collectors are kept
     Configure(Settings),
     /// a popup is open: collect the per-process lists, per-disk rates, drives...
     Details(bool),
@@ -134,7 +132,7 @@ impl Collector {
 }
 
 fn new_metrics(s: &Settings) -> Metrics {
-    let mut m = Metrics::new(&s.disk, s.top_n, &s.net_disabled, &s.disks_disabled);
+    let mut m = Metrics::new(s.top_n, &s.net_disabled, &s.disks_disabled);
     m.set_group_pe(s.group_pe);
     m.cpu_utility = s.cpu_utility;
     m.disk_alert = s.disk_alert;
@@ -185,13 +183,6 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
         let wait = next.saturating_duration_since(Instant::now());
         match rx.recv_timeout(wait) {
             Ok(Cmd::Configure(s)) => {
-                if s.disk != settings.disk {
-                    // the free-space readout follows another drive at once; histories, totals,
-                    // the process watch and the sensor readings stay (no extra sample in between)
-                    metrics.set_disk(&s.disk);
-                    metrics.refresh_disk_space();
-                    publish(&metrics);
-                }
                 {
                     if s.group_pe != settings.group_pe {
                         metrics.set_group_pe(s.group_pe);
@@ -255,6 +246,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     // growth over the sleep is no growth: measured afresh
                     growth.clear();
                     growth_at = Instant::now();
+                    helper.resumed();
                     metrics.data.mem_growth = None;
                     next = Instant::now() + interval(&settings);
                     crate::log!("collector: resumed");
@@ -268,12 +260,16 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                             Chore::Disks(found) => metrics.set_disks(found),
                             Chore::LowDrive(d) => metrics.data.low_drive = d,
                             Chore::Drives(list, letters) => metrics.set_drives(list, &letters),
+                            Chore::Temps(t) => metrics.set_disk_temps(t),
                         }
                     }
                     DRIVES_WANTED.store(details, std::sync::atomic::Ordering::Relaxed);
                     // the network trace runs only while the network window shows its list
                     crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
                     metrics.update(details);
+                    if let Some(req) = metrics.take_temp_request() {
+                        *TEMPS.lock().unwrap_or_else(|e| e.into_inner()) = Some(req);
+                    }
                     helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
                     match helper.host() {
                         Some(h) => {
@@ -362,7 +358,11 @@ enum Chore {
     Disks(Vec<crate::metrics::disks::PhysicalDisk>),
     LowDrive(Option<crate::metrics::drives::Drive>),
     Drives(Vec<crate::metrics::drives::Drive>, Vec<(String, u32)>),
+    Temps(Vec<(u32, Option<f32>, Option<bool>)>),
 }
+
+/// Drives whose temperature the chores thread reads next (asked for by the sampling).
+static TEMPS: std::sync::Mutex<Option<crate::metrics::TempRequest>> = std::sync::Mutex::new(None);
 
 /// A detail window is open: the chores thread lists the drives every second.
 static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -370,7 +370,8 @@ static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A thread for the slow jobs: the traffic file every 15 s if due, the lowest drive and the
-/// physical disks once a minute, the drive list every second while a window shows it. It ends
+/// physical disks once a minute, the drive list every second while a window shows it, the
+/// drive temperatures when the sampling asks for them. It ends
 /// when the collector is gone.
 fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
     use std::sync::atomic::Ordering::Relaxed;
@@ -391,6 +392,10 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
             // also once at the start: a window opened later never shows an empty list first
             if n == 0 || DRIVES_WANTED.load(Relaxed) {
                 out.push(Chore::Drives(crate::metrics::drives::list(), crate::metrics::drives::letters_by_disk()));
+            }
+            let temps = TEMPS.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(req) = temps {
+                out.push(Chore::Temps(crate::metrics::probe_disk_temps(&req)));
             }
             for c in out {
                 if tx.send(c).is_err() {

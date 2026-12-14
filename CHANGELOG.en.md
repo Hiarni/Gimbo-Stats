@@ -12,6 +12,37 @@
 
 </div>
 
+## 3.0.13
+
+- **Everything as before after sleep**: the sensor helper is no longer taken for hanging after waking and restarted (the sensors were missing for a while), and alerts already reported no longer come again after every wake
+- **Third review of the whole program**: 16 fixes, mostly for reordering in the detail windows, the settings file and the sensor helper; duplicated code (word wrap, downloads, colours) is merged
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | After reordering, clicks and hints go to the row under the pointer: Download, Upload, adapters and the drive card no longer switch the row next to them |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Hidden or moved info lines of the interfaces (SSID, IP, MAC, speed) stay with the right adapter when a Wi-Fi or VPN comes up (hide them once more) |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | A process's icon, 32-bit hint and end button no longer come from an ended process with the same number after reopening |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Drive temperatures are read beside the sampling: a hanging drive no longer stops the taskbar every 10 seconds, and a sleeping hard disk is not woken |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | A free-space query of C: every second that nothing showed is gone |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The external IP no longer shows the old address for five minutes after a VPN connects |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Data amounts in the statistics and the network window count like the data cap and the provider (1 GB = 1000 MB) instead of two figures for the same bytes |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two identical graphics cards or CPUs keep their own averages and peaks, and only the main card shows Windows' video memory |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “Run as administrator” no longer freezes the taskbar while it moves the autostart |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When a backup tool or virus scanner holds the settings file, the change is saved a second later instead of being missing at the next start |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A faulty edit by hand is not overwritten when no .bad copy can be made, and the notification says so |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Two autostart changes at once no longer get in each other's way over the task file |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | If the sensor helper crashes twice while opening the drives, the drives stay out for a week and CPU, GPU and board go on |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A drive locked out after crashes stays locked out when a USB stick gives it another number |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A failed sensor update that could not be fully undone is undone before the next one starts |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Installer and winget upgrade keep a newer sensor library, like the in-app update |
+
+</details>
+
 ## 3.0.12
 
 - **Sensors show up sooner**: the drives are now opened beside the other sensors. A drive that does not answer at start no longer holds up the CPU, GPU and mainboard

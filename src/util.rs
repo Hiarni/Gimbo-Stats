@@ -139,7 +139,6 @@ pub fn rotate_log() {
     }
 }
 
-/// "2026-10-13 16:39:12" in local time.
 /// Local clock time in minutes after midnight.
 pub fn local_minutes() -> u32 {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
@@ -152,6 +151,7 @@ pub fn clock_text(minutes: u32) -> String {
     format!("{:02}:{:02}", m / 60, m % 60)
 }
 
+/// "2026-10-13 16:39:12" in local time.
 pub fn local_timestamp() -> String {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
@@ -185,7 +185,6 @@ macro_rules! log {
     ($($arg:tt)*) => { $crate::util::log(&format!($($arg)*)) };
 }
 
-/// `v` with `decimals` digits after the decimal separator of the UI language.
 /// "12.345" / "12,345": a whole number with thousands separators (dot where the decimal
 /// separator is a comma).
 pub fn format_int(v: u64) -> String {
@@ -201,6 +200,7 @@ pub fn format_int(v: u64) -> String {
     out
 }
 
+/// `v` with `decimals` digits after the decimal separator of the UI language.
 pub fn format_decimal(v: f64, decimals: usize) -> String {
     let s = format!("{v:.decimals$}");
     if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s }
@@ -240,20 +240,28 @@ pub fn format_bits_rate(bytes_per_s: f64) -> String {
 }
 
 pub fn format_bytes(b: u64) -> String {
+    bytes_in(b, 1024.0)
+}
+
+/// Data volume as providers count it (1 GB = 10^9 bytes): the traffic statistics, so their
+/// totals read the same as the data cap.
+pub fn format_volume(b: u64) -> String {
+    bytes_in(b, 1000.0)
+}
+
+fn bytes_in(b: u64, k: f64) -> String {
     let f = b as f64;
-    const K: f64 = 1024.0;
-    if f < K * K {
-        format!("{} KB", format_decimal(f / K, 0))
-    } else if f < K * K * K {
-        format!("{} MB", format_decimal(f / K / K, 0))
-    } else if f < K * K * K * K {
-        format!("{} GB", format_decimal(f / K / K / K, 1))
+    if f < k * k {
+        format!("{} KB", format_decimal(f / k, 0))
+    } else if f < k * k * k {
+        format!("{} MB", format_decimal(f / k / k, 0))
+    } else if f < k * k * k * k {
+        format!("{} GB", format_decimal(f / k / k / k, 1))
     } else {
-        format!("{} TB", format_decimal(f / K / K / K / K, 2))
+        format!("{} TB", format_decimal(f / k / k / k / k, 2))
     }
 }
 
-/// When this instance started (the first call; main calls it right at the start).
 /// A window's normal (not minimised or maximised) place: x, y, width, height in pixels.
 pub fn window_rect(hwnd: windows::Win32::Foundation::HWND) -> Vec<i32> {
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, WINDOWPLACEMENT};
@@ -388,15 +396,9 @@ impl AutoHeight {
     }
 }
 
-pub fn app_started() -> std::time::Instant {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let i = *START.get_or_init(std::time::Instant::now);
-    start_stamp();
-    i
-}
-
-/// Local day and minute of the day when Gimbo Stats started.
-fn start_stamp() -> (crate::traffic::Day, u32) {
+/// Local day and minute of the day when Gimbo Stats started (the first call; main makes it
+/// right at the start).
+pub fn start_stamp() -> (crate::traffic::Day, u32) {
     static STAMP: std::sync::OnceLock<(crate::traffic::Day, u32)> = std::sync::OnceLock::new();
     *STAMP.get_or_init(|| {
         let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };

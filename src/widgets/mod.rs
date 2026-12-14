@@ -814,13 +814,13 @@ fn temp_text(v: f32) -> String {
 /// Colour of a temperature (°C): the text colour up to 65, flowing to yellow at 70, orange at
 /// 80 and red at 90 (the old steps' thresholds).
 /// Temperatures: normal up to 80 °C, warm from there, critical from 90 °C.
-pub fn temp_color(t: &Theme, c: f32) -> Color {
-    crate::canvas::level_color(c, 80.0, 90.0, t.text)
+pub fn temp_color(c: f32, base: Color) -> Color {
+    crate::canvas::level_color(c, 80.0, 90.0, base)
 }
 
 /// Drives get hot sooner: warm from 60 °C, critical from 70 °C.
-pub fn disk_temp_color(t: &Theme, c: f32) -> Color {
-    crate::canvas::level_color(c, 60.0, 70.0, t.text)
+pub fn disk_temp_color(c: f32, base: Color) -> Color {
+    crate::canvas::level_color(c, 60.0, 70.0, base)
 }
 
 /// Load and usage (0..1) as text in the windows: warm from 85 %, critical from 95 %.
@@ -858,7 +858,7 @@ impl Widget for TempWidget {
             let col = match t.mode(Kind::Sensors) {
                 ColorMode::Mono => t.text,
                 ColorMode::Fixed(f) => f,
-                _ => temp_color(t, v),
+                _ => temp_color(v, t.text),
             };
             c.draw_text(&text, cx + (w - vw) / 2, vy, vf, col);
             cx += w + gap;
@@ -902,14 +902,14 @@ mod tests {
     fn temperatures_have_two_warning_levels() {
         use crate::canvas::{CRIT, WARM};
         let t = theme();
-        assert_eq!(temp_color(&t, 40.0), t.text);
-        assert_eq!(temp_color(&t, 79.0), t.text);
-        assert_eq!(temp_color(&t, 80.0), WARM);
-        assert_eq!(temp_color(&t, 89.0), WARM);
-        assert_eq!(temp_color(&t, 90.0), CRIT);
-        assert_eq!(disk_temp_color(&t, 59.0), t.text);
-        assert_eq!(disk_temp_color(&t, 60.0), WARM);
-        assert_eq!(disk_temp_color(&t, 70.0), CRIT);
+        assert_eq!(temp_color(40.0, t.text), t.text);
+        assert_eq!(temp_color(79.0, t.text), t.text);
+        assert_eq!(temp_color(80.0, t.text), WARM);
+        assert_eq!(temp_color(89.0, t.text), WARM);
+        assert_eq!(temp_color(90.0, t.text), CRIT);
+        assert_eq!(disk_temp_color(59.0, t.text), t.text);
+        assert_eq!(disk_temp_color(60.0, t.text), WARM);
+        assert_eq!(disk_temp_color(70.0, t.text), CRIT);
         assert_eq!(load_color(0.5, t.text), t.text);
         assert_eq!(load_color(0.85, t.text), WARM);
         assert_eq!(load_color(0.95, t.text), CRIT);

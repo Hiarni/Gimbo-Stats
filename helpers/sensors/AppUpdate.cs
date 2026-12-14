@@ -31,8 +31,7 @@ static class AppUpdate
     {
         try
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var rel = Json(Get(Latest, 1024 * 1024));
+            var rel = Json(Get(Latest, 1024 * 1024, GitHub));
             string tag = (rel.ContainsKey("tag_name") ? rel["tag_name"] as string : null) ?? throw new Fail("net", "no tag");
             string page = rel.ContainsKey("html_url") ? rel["html_url"] as string ?? "" : "";
             foreach (var o in List(rel, "assets"))
@@ -60,10 +59,9 @@ static class AppUpdate
     {
         try
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             if (string.IsNullOrEmpty(sha256)) throw new Fail("hash", "no SHA-256 published");
             Line("P", "download");
-            byte[] zip = Get(url, MaxZip);
+            byte[] zip = Get(url, MaxZip, GitHub);
             Line("P", "verify");
             using (var sha = SHA256.Create())
             {
@@ -128,36 +126,6 @@ static class AppUpdate
             LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);
     }
 
-    static byte[] Get(string url, int max)
-    {
-        // the release API and its downloads (GitHub sends those on to its object storage)
-        if (!url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
-            throw new Fail("other", "unexpected address " + url);
-        var req = (HttpWebRequest)WebRequest.Create(url);
-        req.UserAgent = "GimboStats-Updater";
-        req.Accept = url.StartsWith("https://api.github.com/") ? "application/vnd.github+json" : "application/octet-stream";
-        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-        req.Timeout = 30000;
-        req.ReadWriteTimeout = 60000;
-        try
-        {
-            using (var resp = (HttpWebResponse)req.GetResponse())
-            using (var s = resp.GetResponseStream())
-            using (var ms = new MemoryStream())
-            {
-                var buf = new byte[81920];
-                int n;
-                while ((n = s.Read(buf, 0, buf.Length)) > 0)
-                {
-                    ms.Write(buf, 0, n);
-                    if (ms.Length > max) throw new Fail("other", "download too large");
-                }
-                return ms.ToArray();
-            }
-        }
-        catch (WebException e) when (e.Response is HttpWebResponse r && r.StatusCode == HttpStatusCode.NotFound)
-        {
-            throw new Fail("net", "no release found (404)");
-        }
-    }
+    /// The release API and its downloads (GitHub sends those on to its object storage).
+    static readonly string[] GitHub = { "https://api.github.com/", "https://github.com/" };
 }

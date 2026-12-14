@@ -700,6 +700,25 @@ impl Canvas {
         Some((m.y0 + first, m.y0 + last + 1))
     }
 
+    /// `text` word-wrapped to `max_w` pixels, a line break starting a new line; a word longer
+    /// than the width gets a line of its own.
+    pub fn wrap(&mut self, text: &str, font: FontSpec, max_w: i32) -> Vec<String> {
+        let mut lines = Vec::new();
+        for para in text.split('\n') {
+            let mut line = String::new();
+            for word in para.split(' ') {
+                let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                if line.is_empty() || self.measure_text(&cand, font).0 <= max_w {
+                    line = cand;
+                } else {
+                    lines.push(std::mem::replace(&mut line, word.to_string()));
+                }
+            }
+            lines.push(line);
+        }
+        lines
+    }
+
     pub fn measure_text(&mut self, text: &str, font: FontSpec) -> (i32, i32) {
         if let Some(m) = DW.with(|e| e.borrow_mut().as_mut().map(|e| e.measure(text, font))) {
             return m;

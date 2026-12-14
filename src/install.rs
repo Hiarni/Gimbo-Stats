@@ -13,7 +13,7 @@
 use crate::i18n::{t, tf};
 use crate::util::{pcwstr, wide};
 use std::path::{Path, PathBuf};
-use windows::core::{Interface, PCWSTR};
+use windows::core::Interface;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_SZ};
 use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
@@ -74,13 +74,20 @@ fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBO
 }
 
 pub(crate) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
+    copy_dir_but(from, to, &|_, _| false)
+}
+
+/// `copy_dir`, leaving the files out for which `keep(source, target)` says the target stays.
+fn copy_dir_but(from: &Path, to: &Path, keep: &dyn Fn(&Path, &Path) -> bool) -> std::io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut size = 0;
     for e in std::fs::read_dir(from)? {
         let e = e?;
         let target = to.join(e.file_name());
         if e.file_type()?.is_dir() {
-            size += copy_dir(&e.path(), &target)?;
+            size += copy_dir_but(&e.path(), &target, keep)?;
+        } else if keep(&e.path(), &target) {
+            continue;
         } else {
             // the old sensor helper may still hold its libraries for a moment after the app ended
             size += copy_retry(&e.path(), &target)?;
@@ -164,7 +171,7 @@ fn close_running() -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
     let pid = crate::cli::running_pid();
-    if !crate::cli::quit_running() {
+    if !crate::cli::post_running(windows::Win32::UI::WindowsAndMessaging::WM_CLOSE) {
         return false;
     }
     let waited = pid.is_some_and(|pid| unsafe {
@@ -216,12 +223,40 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
             size += copy_retry(&src.join(f), &dir.join(f))?;
         }
     }
-    for d in ["sensors", "licenses"] {
-        if src.join(d).is_dir() {
-            size += copy_dir(&src.join(d), &dir.join(d))?;
-        }
+    // a sensor library its own update made newer than the one here stays, as with an in-app
+    // update (an upgrade through winget must not take the user back to an older one)
+    let kept = std::cell::Cell::new(false);
+    let newer_there = |from: &Path, to: &Path| {
+        let dll = from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
+        let stays = dll && matches!((crate::lhm::product_version(to), crate::lhm::product_version(from)), (Some(a), Some(b)) if crate::lhm::newer(&a, &b));
+        kept.set(kept.get() || stays);
+        stays
+    };
+    if src.join("sensors").is_dir() {
+        size += copy_dir_but(&src.join("sensors"), &dir.join("sensors"), &newer_there)?;
+    }
+    if src.join("licenses").is_dir() {
+        size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
+    }
+    if kept.get() {
+        keep_library_config(&dir.join("sensors"));
     }
     Ok(size)
+}
+
+/// The helper's config from the package knows only the package's library versions: written anew
+/// for the ones kept (the helper's "update" to the version already there does only that).
+fn keep_library_config(sensors: &Path) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return };
+    let ok = std::process::Command::new(sensors.join("GimboStats.Sensors.exe"))
+        .args(["--lhm-update", &v])
+        .current_dir(sensors)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.starts_with("OK")));
+    crate::log!("install: kept the newer sensor library {v}{}", if ok { "" } else { ", its config could not be written" });
 }
 
 /// Install for this user; false when the files could not be copied (the exit code of
@@ -377,7 +412,6 @@ pub fn uninstall(quiet: bool) {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     }
-    let _ = PCWSTR::null();
 }
 
 /// Text for a single-quoted PowerShell string: PowerShell also takes the typographic quotes

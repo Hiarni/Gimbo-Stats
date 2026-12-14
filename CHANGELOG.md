@@ -12,6 +12,37 @@
 
 </div>
 
+## 3.0.13
+
+- **Nach dem Ruhezustand alles wie vorher**: Der Sensor-Helfer wird nach dem Aufwachen nicht mehr für hängend gehalten und neu gestartet (die Sensoren fehlten danach eine Weile), und schon gemeldete Alarme kommen nicht bei jedem Aufwachen erneut
+- **Dritte Prüfung des ganzen Programms**: 16 Fehlerbehebungen, vor allem für das Umsortieren in den Detailfenstern, die Einstellungsdatei und den Sensor-Helfer; doppelter Code (Zeilenumbruch, Downloads, Farben) ist zusammengelegt
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Nach dem Umsortieren reagieren Klicks und Hinweise auf die Zeile, auf die man zeigt: Download, Upload, Adapter und Laufwerkskarte schalten nicht mehr die Nachbarzeile |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Ausgeblendete oder verschobene Infozeilen der Schnittstellen (SSID, IP, MAC, Geschwindigkeit) bleiben beim richtigen Adapter, auch wenn ein WLAN oder VPN dazukommt (einmal neu ausblenden) |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Icon, 32-bit-Hinweis und Beenden-Knopf eines Prozesses stammen nach dem Wiederöffnen nicht mehr von einem beendeten Prozess mit derselben Nummer |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Die Laufwerkstemperatur wird neben der Messung gelesen: ein hängendes Laufwerk hält die Taskleiste nicht mehr alle 10 Sekunden an, und eine schlafende Festplatte wird nicht geweckt |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Eine nirgends angezeigte Abfrage des freien Speichers von C: jede Sekunde entfällt |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP zeigt nach dem Verbinden eines VPN nicht mehr fünf Minuten lang die alte Adresse |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Datenmengen in Statistik und Netzwerk-Fenster zählen wie das Datenlimit und der Anbieter (1 GB = 1000 MB) statt zwei verschiedene Zahlen für dieselben Bytes |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Zwei gleiche Grafikkarten oder CPUs haben eigene Durchschnitte und Spitzen, und den Grafikspeicher von Windows zeigt nur die Hauptkarte |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „Als Administrator ausführen“ friert die Taskleiste beim Verlegen des Autostarts nicht mehr ein |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Hält ein Backup- oder Virenscanner die Einstellungsdatei offen, wird die Änderung eine Sekunde später gespeichert statt beim nächsten Start zu fehlen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine fehlerhafte Handänderung wird nicht überschrieben, wenn keine Sicherung als .bad angelegt werden kann, und die Meldung sagt das |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Zwei gleichzeitige Änderungen am Autostart kommen sich bei der Aufgabendatei nicht mehr in die Quere |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Stürzt der Sensor-Helfer zweimal beim Öffnen der Laufwerke ab, bleiben die Laufwerke eine Woche aus, CPU, GPU und Mainboard laufen weiter |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein nach Abstürzen gesperrtes Laufwerk bleibt gesperrt, auch wenn es durch einen USB-Stick eine andere Nummer bekommt |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein gescheitertes Sensor-Update, das nicht ganz zurückgenommen werden konnte, wird vor dem nächsten erst zu Ende zurückgenommen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Installer und winget-Upgrade behalten eine neuere Sensor-Bibliothek, wie das Update in der App |
+
+</details>
+
 ## 3.0.12
 
 - **Sensoren schneller da**: Die Laufwerke werden jetzt neben den anderen Sensoren geöffnet. Ein Laufwerk, das beim Start nicht antwortet, hält CPU, GPU und Mainboard nicht mehr auf

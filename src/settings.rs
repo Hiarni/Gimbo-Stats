@@ -1338,7 +1338,7 @@ impl Ui<'_> {
 
     fn note(&mut self, text: &str) {
         let f = self.f(12.0, FW_NORMAL);
-        for line in wrap(self.c, text, f, self.w) {
+        for line in self.c.wrap(text, f, self.w) {
             let (_, h) = self.c.draw_text(&line, self.x, self.y, f, self.t.dim);
             self.y += h;
         }
@@ -1367,7 +1367,7 @@ impl Ui<'_> {
         let indent = if self.sub { self.t.s(22.0) } else { 0 };
         let text_w = self.w - pad * 2 - control_w - indent;
         let th = self.c.measure_text(title, tf).1;
-        let dlines = if desc.is_empty() { Vec::new() } else { wrap(self.c, desc, df, text_w) };
+        let dlines = if desc.is_empty() { Vec::new() } else { self.c.wrap(desc, df, text_w) };
         let dh = self.c.measure_text("X", df).1;
         let grouped = self.group.is_some();
         let min_h = self.t.s(if self.sub { 50.0 } else if grouped { 58.0 } else { 64.0 });
@@ -1717,24 +1717,6 @@ impl Ui<'_> {
 
 fn lighten(c: Color) -> Color {
     Color::rgba(c.r + (255 - c.r) / 5, c.g + (255 - c.g) / 5, c.b + (255 - c.b) / 5, c.a)
-}
-
-/// Word-wrap `text` to `max_w` pixels.
-fn wrap(c: &mut Canvas, text: &str, f: FontSpec, max_w: i32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split(' ') {
-        let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if line.is_empty() || c.measure_text(&cand, f).0 <= max_w {
-            line = cand;
-        } else {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
 }
 
 fn cfg_fx(f: impl Fn(&mut Config) + 'static) -> Effect {

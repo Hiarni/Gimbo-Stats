@@ -205,8 +205,6 @@ pub struct DriveWin {
     /// the height follows the page
     pub fit: crate::util::AutoHeight,
     bar: crate::scrollbar::ScrollBar,
-    /// text size the window was laid out for (its width follows it)
-    zoom: f32,
     /// drive cards on the left
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
@@ -235,7 +233,7 @@ impl DriveWin {
             )
             .ok()?
         };
-        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, selected: None, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), zoom: 1.0, hits: Vec::new(), tips: Vec::new(), mouse: None })
+        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, selected: None, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), tips: Vec::new(), mouse: None })
     }
 
     fn dpi(&self) -> u32 {
@@ -267,7 +265,6 @@ impl DriveWin {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
                 self.fit.opened(placed);
-                self.zoom = zoom;
                 self.render(base, cfg, m, false);
             }
             let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
@@ -447,16 +444,7 @@ fn tooltip(ui: &mut Ui, text: &str, mx: i32, my: i32, win_w: i32, win_h: i32) {
     // (line, part of the first paragraph: the explanation; the rest is raw data, dim)
     let mut lines: Vec<(String, bool)> = Vec::new();
     for (k, para) in text.split('\n').enumerate() {
-        let mut line = String::new();
-        for word in para.split(' ') {
-            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if line.is_empty() || ui.c.measure_text(&cand, f).0 <= max_w {
-                line = cand;
-            } else {
-                lines.push((std::mem::replace(&mut line, word.to_string()), k == 0));
-            }
-        }
-        lines.push((line, k == 0));
+        lines.extend(ui.c.wrap(para, f, max_w).into_iter().map(|l| (l, k == 0)));
     }
     let lh = ui.c.measure_text("X", f).1;
     let tw = lines.iter().map(|(l, _)| ui.c.measure_text(l, f).0).max().unwrap_or(0);
@@ -584,7 +572,7 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
         items.push((t("drives.condition"), format!("{p} %"), pc, String::new(), Some(t("drives.condition_tip"))));
     }
     if let Some(tc) = m.disk_temp(d).or(s.temp.map(|v| v as f32)) {
-        let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
+        let col = disk_temp_color(tc, ui.t.minor);
         let sub = match (s.temp_warn, s.temp_crit) {
             (Some(a), Some(b)) => tf("drives.limits", &[("warn", &a.to_string()), ("crit", &b.to_string())]),
             _ => String::new(),

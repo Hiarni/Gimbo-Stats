@@ -203,7 +203,7 @@ pub fn newer(a: &str, b: &str) -> bool {
 }
 
 /// ProductVersion of a file without build metadata ("0.9.6+3d33..." -> "0.9.6").
-fn product_version(path: &std::path::Path) -> Option<String> {
+pub(crate) fn product_version(path: &std::path::Path) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let file = wide(&path.to_string_lossy());
     unsafe {

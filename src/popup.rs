@@ -19,8 +19,7 @@ const PAD_DIP: f32 = 14.0;
 const RADIUS_DIP: f32 = 10.0;
 const SHADOW_DIP: f32 = 14.0;
 
-pub const READ: Color = Color::rgb(0x9C, 0x6A, 0xF6);
-pub const WRITE: Color = Color::rgb(0xFF, 0x98, 0x00);
+use crate::widgets::{READ, WRITE};
 
 /// timer id of the copy flash on the popup window
 pub const COPY_TIMER: usize = 7;
@@ -472,6 +471,9 @@ impl Popup {
             // a part being dragged when the window went (Esc, a click elsewhere) stays put
             self.drag = None;
             self.hidden_at = Some(Instant::now());
+            // pids are reused while the window is closed: looked up afresh next time (the icons
+            // themselves stay, kept by path)
+            self.icons.retain_pids(&[]);
             // the "copied" tick ends with the window, and its timer with it
             self.copied = None;
             unsafe {
@@ -602,20 +604,7 @@ impl Popup {
         let px = t.s(7.0);
         let py = t.s(4.0);
         // word-wrap to the popup width: the window cannot grow for the tooltip
-        let max_w = content_w - px * 2;
-        let mut lines: Vec<String> = Vec::new();
-        for para in tip.text.split('\n') {
-            let mut line = String::new();
-            for word in para.split(' ') {
-                let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if line.is_empty() || self.content.measure_text(&candidate, tip.font).0 <= max_w {
-                    line = candidate;
-                } else {
-                    lines.push(std::mem::replace(&mut line, word.to_string()));
-                }
-            }
-            lines.push(line);
-        }
+        let lines = self.content.wrap(&tip.text, tip.font, content_w - px * 2);
         let th = self.content.measure_text("X", tip.font).1;
         let tw = lines.iter().map(|l| self.content.measure_text(l, tip.font).0).max().unwrap_or(0);
         let w = (tw + px * 2).min(content_w);
@@ -1631,9 +1620,25 @@ impl Ui<'_> {
         self.end(m);
     }
 
-    /// Make the rows drawn since `from_y` react to a click.
-    fn clickable(&mut self, from_y: i32, action: Action) {
-        self.hits.push(Hit { x: self.x0, y: from_y, w: self.w, h: self.y - from_y, action });
+    /// Where the rows about to be drawn start, for `clickable` and `spans`.
+    fn here(&self) -> (i32, usize) {
+        (self.y, self.placed.len())
+    }
+
+    /// The rows drawn since `from` as (y, height), each where it really went (the user may have
+    /// moved them); none when all of them are hidden. Inside another part nothing moves.
+    fn spans(&self, from: (i32, usize)) -> Vec<(i32, i32)> {
+        if self.depth > 0 {
+            return vec![(from.0, self.y - from.0)];
+        }
+        self.placed[from.1..].iter().map(|b| (b.y0 - self.scroll, b.y1 - b.y0)).collect()
+    }
+
+    /// Make the rows drawn since `from` react to a click.
+    fn clickable(&mut self, from: (i32, usize), action: Action) {
+        for (y, h) in self.spans(from) {
+            self.hits.push(Hit { x: self.x0, y, w: self.w, h, action: action.clone() });
+        }
     }
 
     /// Text colour for a row that can be switched off: full when on, faded when off.
@@ -2198,17 +2203,7 @@ impl Ui<'_> {
 
     fn note_raw(&mut self, text: &str, color: Color) {
         let f = self.font(9.0, FW_NORMAL);
-        let mut line = String::new();
-        let mut lines = Vec::new();
-        for word in text.split(' ') {
-            let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if line.is_empty() || self.c.measure_text(&cand, f).0 <= self.w {
-                line = cand;
-            } else {
-                lines.push(std::mem::replace(&mut line, word.to_string()));
-            }
-        }
-        lines.push(line);
+        let lines = self.c.wrap(text, f, self.w);
         self.y += self.t.s(1.0);
         for l in lines {
             let (_, h) = self.c.draw_text(&l, self.x0, self.y, f, color);
@@ -2380,7 +2375,7 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
             let v = r.number()?;
             // a hot temperature keeps its warning colour
             let col = match r.value {
-                crate::metrics::sensorview::Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
+                crate::metrics::sensorview::Value::Temp(v) => temp_color(v, ui.t.minor),
                 // current watts in red everywhere
                 crate::metrics::sensorview::Value::Power(_) => ui.t.minor,
                 _ => ui.t.minor,
@@ -2614,10 +2609,10 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     let (down, up) = (t("popup.download"), t("popup.upload"));
     ui.legend(&[(&down, ui.on_off(ui.t.down, show_rx)), (&up, ui.on_off(ui.t.up, show_tx)), (&tf("popup.scale", &[("rate", &format_bytes_rate(max as f64))]), ui.t.dim.alpha(0.0))]);
     ui.group_begin();
-    let start = ui.y;
+    let start = ui.here();
     ui.row_lv(&down, &format_bytes_rate(m.net_rx), ui.on_off(ui.t.dim, show_rx), ui.on_off(ui.t.down, show_rx));
     ui.clickable(start, Action::ToggleNetSeries(true));
-    let start = ui.y;
+    let start = ui.here();
     ui.row_lv(&up, &format_bytes_rate(m.net_tx), ui.on_off(ui.t.dim, show_tx), ui.on_off(ui.t.up, show_tx));
     ui.clickable(start, Action::ToggleNetSeries(false));
 
@@ -2656,7 +2651,9 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     ui.group(&t("popup.traffic"));
     let tr = &m.traffic;
     let (text, down, up) = (ui.t.text, ui.t.down, ui.t.up);
-    let cells = |rx: u64, tx: u64, bold: bool| vec![(format_bytes(rx), down, bold), (format_bytes(tx), up, bold)];
+    // counted like the statistics window and the data cap (1 GB = 10^9 bytes)
+    let vol = crate::util::format_volume;
+    let cells = |rx: u64, tx: u64, bold: bool| vec![(vol(rx), down, bold), (vol(tx), up, bold)];
     let rows = vec![
         TableRow { label: tf("popup.since_time", &[("when", &crate::util::start_text())]), label_color: None, cells: cells(m.net_total_rx, m.net_total_tx, false), part: Some("popup.since_start") },
         TableRow { label: t("popup.today"), label_color: None, cells: cells(tr.today.0, tr.today.1, false), part: None },
@@ -2684,7 +2681,7 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             if n > 0 {
                 ui.space(4.0);
             }
-            let start = ui.y;
+            let start = ui.here();
             // hardware name (the Windows alias when an agent sends none)
             let name = if i.description.is_empty() { i.alias.clone() } else { i.description.clone() };
             let lc = ui.on_off(ui.t.text, i.enabled);
@@ -2695,22 +2692,27 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
             } else {
                 ui.row_lv(&name, &t("popup.disconnected"), lc, ui.on_off(ui.t.dim, i.enabled));
             }
-            // one line each: IPv4 addresses (every one copies on click), MAC (copies), link speed
+            // one line each: IPv4 addresses (every one copies on click), MAC (copies), link speed;
+            // named after the adapter, so hiding or moving one stays with it when others come
             let dc = ui.on_off(ui.t.minor, i.enabled);
             if !i.ssid.is_empty() {
                 // Wi-Fi: the network joined
+                ui.name_next(&format!("{name}|ssid"));
                 ui.info_row(&[(i.ssid.clone(), None)], "", dc);
             }
             if !i.ip.is_empty() {
                 // shown as "10.10.24.30/24", copied without the prefix length
                 let ips: Vec<(String, Option<String>)> = i.ip.split(", ").map(|a| (a.to_string(), Some(a.split('/').next().unwrap_or(a).to_string()))).collect();
+                ui.name_next(&format!("{name}|ip"));
                 ui.info_row(&ips, ", ", dc);
             }
             if !i.mac.is_empty() {
+                ui.name_next(&format!("{name}|mac"));
                 ui.info_row(&[(i.mac.clone(), Some(i.mac.clone()))], "", dc);
             }
             if i.speed > 0 {
                 // Wi-Fi: "150 Mbit/s (802.11n, 2.4 GHz)"
+                ui.name_next(&format!("{name}|speed"));
                 let link = link_speed(i.speed);
                 let wifi = if i.wifi.is_empty() { String::new() } else { format!(" ({})", i.wifi) };
                 if i.up {
@@ -2780,21 +2782,9 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     }
     // one card per drive: its volumes, temperature, rates and SMART
     for (n, d) in m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key)) {
-        let mut parts: Vec<String> = Vec::new();
-        if !d.bus.is_empty() {
-            parts.push(d.bus.to_string());
-        }
-        match d.ssd {
-            Some(true) if d.bus != "NVMe" => parts.push("SSD".into()),
-            Some(false) => parts.push("HDD".into()),
-            _ => {}
-        }
-        if d.size > 0 {
-            parts.push(format_bytes(d.size));
-        }
         let dc = ui.on_off(ui.t.dim, d.enabled);
-        ui.group_r(&d.model, &parts.join(" \u{00B7} "), dc);
-        let start = ui.y;
+        ui.group_r(&d.model, &crate::drivewin::disk_kind(d), dc);
+        let start = ui.here();
         for l in &d.letters {
             let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
             let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
@@ -2815,7 +2805,7 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
             ui.bar_row(&label, frac, &format_bytes(v.free), load_color(frac, ui.t.accent));
         }
         if let Some(tc) = m.disk_temp(d) {
-            let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
+            let col = disk_temp_color(tc, ui.t.minor);
             ui.row_colored(&t("popup.temperature"), &format!("{tc:.0} \u{00B0}C"), ui.on_off(col, d.enabled));
         }
         let (r, w) = (format_bytes_rate(d.read_bps), format_bytes_rate(d.write_bps));
@@ -2866,14 +2856,16 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
         Some(p) => format!(" \u{00B7} {}", tf("smart.condition", &[("v", &p.to_string())])),
         None => String::new(),
     };
-    let start = ui.y;
+    let start = ui.here();
     let minor = ui.t.minor;
     ui.row_parts(&t("smart.status"), &[(&word, col), (&life, minor)], ui.t.dim);
     let tip = crate::drivewin::status_tip(s);
-    ui.tips.push(Tip { x: ui.x0, y: start, w: ui.w, h: ui.y - start, font, text: tip });
+    for (y, h) in ui.spans(start) {
+        ui.tips.push(Tip { x: ui.x0, y, w: ui.w, h, font, text: tip.clone() });
+    }
     let usage = format!("{} \u{00B7} {}", tf("smart.hours", &[("v", &crate::util::format_int(s.hours))]), tf("smart.cycles", &[("v", &crate::util::format_int(s.cycles))]));
     ui.row_colored(&t("smart.usage"), &usage, minor);
-    let start = ui.y;
+    let start = ui.here();
     let accent = ui.t.accent;
     ui.row_lv(&format!("{} \u{203A}", t("smart.details")), "", accent, accent);
     ui.clickable(start, Action::OpenDrives(d.index));
@@ -2946,7 +2938,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
                 vols.push(VolCell { label, frac: Some(frac), value: format_bytes(v.free), faded: false });
             }
             let temp = m.disk_temp(d).map(|tc| {
-                let col = if disk_temp_color(ui.t, tc) != ui.t.text { disk_temp_color(ui.t, tc) } else { ui.t.minor };
+                let col = disk_temp_color(tc, ui.t.minor);
                 (format!("{tc:.0} \u{00B0}C"), col)
             });
             Row {
@@ -3261,7 +3253,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.row(&t("popup.made"), &md);
         }
         if let Some(c) = p.temp_c {
-            let tc = if temp_color(ui.t, c) != ui.t.text { temp_color(ui.t, c) } else { ui.t.minor };
+            let tc = temp_color(c, ui.t.minor);
             ui.row_colored(&t("popup.temperature"), &format!("{c:.0} \u{00B0}C"), tc);
         }
     }
@@ -3372,7 +3364,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                         None => (r.label.clone(), None),
                     };
                     let col = match r.value {
-                        Value::Temp(v) if temp_color(ui.t, v) != ui.t.text => temp_color(ui.t, v),
+                        Value::Temp(v) => temp_color(v, ui.t.minor),
                         // module details (type, speed) are no measurement
                         Value::Text(_) if !(r.key.ends_with("|temp") || own_tag.is_some()) => ui.t.text,
                         _ => ui.t.minor,
@@ -3401,32 +3393,15 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
         ui.section(&t("popup.why_missing"));
         // one part, however many lines
         let m = ui.begin("note");
-        for line in wrap_words(ui, &t("popup.pawnio_note")) {
+        let f = ui.font(11.0, FW_NORMAL);
+        // a row keeps a little room on the right of its label
+        let w = ui.w - ui.t.s(10.0);
+        for line in ui.c.wrap(&t("popup.pawnio_note"), f, w) {
             ui.row_lv(&line, "", ui.t.dim, ui.t.dim);
         }
         ui.end(m);
     }
     ui.group_end();
-}
-
-/// Split a long note into lines that fit the popup width.
-fn wrap_words(ui: &mut Ui, text: &str) -> Vec<String> {
-    let f = ui.font(11.0, FW_NORMAL);
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split(' ') {
-        let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        // a row keeps a little room on the right of its label
-        if line.is_empty() || ui.c.measure_text(&cand, f).0 <= ui.w - ui.t.s(10.0) {
-            line = cand;
-        } else {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
 }
 
 #[cfg(test)]

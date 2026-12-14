@@ -244,9 +244,12 @@ impl Alerts {
         out
     }
 
-    /// Forget all timers (system resumed from sleep).
+    /// Start all timers over (system resumed from sleep); what was already reported stays
+    /// reported, or an alert that still holds would come again after every wake.
     pub fn reset(&mut self) {
-        self.states.clear();
+        for s in &mut self.states {
+            s.held = 0.0;
+        }
     }
 
     /// Rules edited: only the ones that changed start over. Resetting all would bring back the
@@ -315,6 +318,16 @@ mod tests {
         let mut off = rules.clone();
         off[0].enabled = false;
         assert!(!a.wants_processes(&off));
+    }
+
+    #[test]
+    fn a_fired_rule_stays_quiet_after_waking_from_sleep() {
+        let rules = vec![Rule { enabled: true, metric: Metric::CpuTemp, above: true, threshold: 50.0, seconds: 0 }];
+        let mut a = Alerts::default();
+        let m = MetricsData { cpu_temp: Some(80.0), ..Default::default() };
+        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        a.reset();
+        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
     }
 
     #[test]

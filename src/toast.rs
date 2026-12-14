@@ -48,19 +48,7 @@ impl Toast {
         let bf = FontSpec { px: t.s(12.0), weight: FW_NORMAL };
         // word-wrap the body to the card width
         let max_w = w - pad * 2 - t.s(18.0);
-        let mut lines: Vec<String> = Vec::new();
-        for paragraph in body.split('\n') {
-            let mut line = String::new();
-            for word in paragraph.split(' ') {
-                let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if line.is_empty() || self.canvas.measure_text(&cand, bf).0 <= max_w {
-                    line = cand;
-                } else {
-                    lines.push(std::mem::replace(&mut line, word.to_string()));
-                }
-            }
-            lines.push(line);
-        }
+        let lines = self.canvas.wrap(body, bf, max_w);
         let th = self.canvas.measure_text(title, tf).1;
         let lh = self.canvas.measure_text("X", bf).1;
         let h = pad * 2 + th + t.s(4.0) + lh * lines.len() as i32;

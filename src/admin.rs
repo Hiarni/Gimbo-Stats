@@ -179,7 +179,7 @@ pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
 }
 
 /// Create (or replace) the logon task for `exe`. Needs administrator rights.
-fn create_task(exe: &Path) -> bool {
+pub fn create_task(exe: &Path) -> bool {
     let Some(sid) = user_sid() else {
         crate::log!("autostart task: no user SID");
         return false;
@@ -190,9 +190,18 @@ fn create_task(exe: &Path) -> bool {
     for u in xml.encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
-    let file = std::env::temp_dir().join(format!("GimboStats-task-{}.xml", std::process::id()));
-    if let Err(e) = std::fs::write(&file, bytes) {
+    // a name of its own per call (two threads may create a task at once) and a file that must
+    // be new: nothing put there beforehand is read by schtasks
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file = std::env::temp_dir().join(format!("GimboStats-task-{}-{n}.xml", std::process::id()));
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| {
+        use std::io::Write;
+        f.write_all(&bytes)
+    });
+    if let Err(e) = written {
         crate::log!("autostart task: {e}");
+        let _ = std::fs::remove_file(&file);
         return false;
     }
     let ok = run_schtasks(&["/Create", "/TN", &task_name(), "/XML", &file.to_string_lossy(), "/F"]);
@@ -235,19 +244,10 @@ pub fn repair_task() {
     crate::log!("autostart task: started {cmd}, which is gone; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
 }
 
-/// The logon task for `exe` (administrator rights needed).
-pub fn create_task_for(exe: &Path) -> bool {
-    create_task(exe)
-}
-
-/// Remove the logon task `name` (an old one; administrator rights needed).
-pub fn delete_task_named(name: &str) -> bool {
-    run_schtasks(&["/Delete", "/TN", name, "/F"])
-}
-
-fn delete_task() -> bool {
-    let ok = run_schtasks(&["/Delete", "/TN", &task_name(), "/F"]);
-    crate::log!("autostart task: {}", if ok { "removed" } else { "remove failed" });
+/// Remove the logon task `name` (this one's, or an old one; administrator rights needed).
+pub fn delete_task(name: &str) -> bool {
+    let ok = run_schtasks(&["/Delete", "/TN", name, "/F"]);
+    crate::log!("autostart task {name}: {}", if ok { "removed" } else { "remove failed" });
     ok
 }
 
@@ -357,7 +357,7 @@ pub fn autostart_task_cli(on: bool) -> i32 {
         }
         ok
     } else {
-        delete_task()
+        delete_task(&task_name())
     };
     if ok {
         0
@@ -380,7 +380,7 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
             if want {
                 create_task(&exe)
             } else {
-                delete_task()
+                delete_task(&task_name())
             }
         } else {
             task_through_uac(&exe, want, hwnd)

@@ -89,7 +89,7 @@ pub fn run(args: &[String]) -> bool {
         }
         "--quit" => {
             attach_console();
-            let found = quit_running();
+            let found = post_running(WM_CLOSE);
             println!("{}", if found { "Gimbo Stats closing" } else { "Gimbo Stats is not running" });
             true
         }
@@ -140,19 +140,6 @@ pub fn running_pid() -> Option<u32> {
         let mut pid = 0u32;
         windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(h, Some(&mut pid));
         (pid != 0).then_some(pid)
-    }
-}
-
-/// Post WM_CLOSE to the hidden window of the running instance (the one using the same settings
-/// home as this process).
-pub fn quit_running() -> bool {
-    let cls = wide(crate::CLASS_HIDDEN);
-    let title = wide(&crate::util::hidden_title());
-    unsafe {
-        match FindWindowW(pcwstr(&cls), pcwstr(&title)) {
-            Ok(h) if !h.0.is_null() => PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok(),
-            _ => false,
-        }
     }
 }
 
@@ -210,7 +197,7 @@ pub fn sample_json(t_ms: u128, took_ms: f64, m: &MetricsData) -> String {
 fn dump(samples: usize, interval_ms: u64) {
     let cfg = crate::config::Config::load_readonly();
     let start = Instant::now();
-    let mut m = Metrics::new(&cfg.disk, cfg.top_processes as usize, &cfg.net_disabled, &cfg.disks_disabled);
+    let mut m = Metrics::new(cfg.top_processes as usize, &cfg.net_disabled, &cfg.disks_disabled);
     m.cpu_utility = cfg.cpu_utility;
     // the first update only primes the deltas (and fills the core list)
     m.update(false);

@@ -150,12 +150,7 @@ impl Pdh {
     /// no value); instances are "group,index".
     pub fn core_freqs(&self) -> Vec<u32> {
         let (Some(p), Some(b)) = (self.cpu_perf, self.cpu_base) else { return Vec::new() };
-        let index_of = |name: &str| -> Option<usize> {
-            let (g, i) = name.split_once(',')?;
-            let g: usize = g.parse().ok()?;
-            let i: usize = i.parse().ok()?;
-            Some(g * 64 + i)
-        };
+        let index_of = cpu_index;
         let base: Vec<(usize, f64)> = Self::array(b).into_iter().filter_map(|(n, v)| index_of(&n).map(|i| (i, v))).collect();
         let perf: HashMap<usize, f64> = Self::array(p).into_iter().filter_map(|(n, v)| index_of(&n).map(|i| (i, v))).collect();
         let n = base.iter().map(|e| e.0 + 1).max().unwrap_or(0);
@@ -171,10 +166,7 @@ impl Pdh {
     /// 100% like Task Manager does (utility can pass 100% while the clock is above base).
     pub fn cpu_utility(&self) -> Option<(f32, Vec<f32>)> {
         let total = Self::value(self.cpu_util_total?)?;
-        let index_of = |name: &str| -> Option<usize> {
-            let (g, i) = name.split_once(',')?;
-            Some(g.parse::<usize>().ok()? * 64 + i.parse::<usize>().ok()?)
-        };
+        let index_of = cpu_index;
         let mut per: Vec<(usize, f64)> = self.cpu_util_all.map(Self::array).unwrap_or_default().into_iter().filter_map(|(n, v)| index_of(&n).map(|i| (i, v))).collect();
         per.sort_by_key(|e| e.0);
         let n = per.last().map(|e| e.0 + 1).unwrap_or(0);
@@ -237,4 +229,10 @@ impl Drop for Pdh {
             PdhCloseQuery(self.query);
         }
     }
+}
+
+/// OS index of a processor instance "group,index" (group * 64 + index); None for "_Total".
+fn cpu_index(name: &str) -> Option<usize> {
+    let (g, i) = name.split_once(',')?;
+    Some(g.parse::<usize>().ok()? * 64 + i.parse::<usize>().ok()?)
 }

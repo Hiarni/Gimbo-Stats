@@ -51,7 +51,6 @@ static class LhmUpdate
     {
         try
         {
-            Prepare();
             Line("I", Installed());
             Line("L", LatestStable());
             return 0;
@@ -68,7 +67,13 @@ static class LhmUpdate
         bool swapped = false;
         try
         {
-            Prepare();
+            // a backup without the "done" mark is the rest of an update that failed and could not
+            // be undone then (a virus scanner held a file): undone now, before it is replaced
+            if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, Done)))
+            {
+                Restore(backup);
+                if (Directory.Exists(backup)) throw new Fail("other", "an earlier update could not be undone yet (a file is in use)");
+            }
             string installed = Installed();
             string target = string.IsNullOrEmpty(wanted) ? LatestStable() : Normalize(wanted);
             if (Compare(target, installed) <= 0)
@@ -142,8 +147,9 @@ static class LhmUpdate
             if (!SelfTest()) throw new Fail("test", "the sensor helper does not work with " + target);
 
             // done: a backup folder a virus scanner holds for a moment must not undo the update
+            // (marked done first, so the next update does not take it for one to undo)
             swapped = false;
-            try { Directory.Delete(backup, true); } catch { }
+            try { File.WriteAllText(Path.Combine(backup, Done), ""); Directory.Delete(backup, true); } catch { }
             Line("OK", target);
             return 0;
         }
@@ -160,11 +166,8 @@ static class LhmUpdate
         }
     }
 
-    static void Prepare()
-    {
-        // .NET Framework 4.8 uses the system's TLS settings; older setups may still need 1.2 asked for
-        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-    }
+    /// In the backup folder: the update it was kept for succeeded.
+    const string Done = "done";
 
     internal static string Code(Exception e)
     {
@@ -478,27 +481,42 @@ static class LhmUpdate
         return p1 == p2 ? 0 : (p1 ? -1 : 1);
     }
 
-    static byte[] Get(string url, int max)
+    static byte[] Get(string url, int max) => Get(url, max, "https://api.nuget.org/");
+
+    /// A download of at most `max` bytes from one of the `allowed` addresses (shared with the
+    /// app update).
+    internal static byte[] Get(string url, int max, params string[] allowed)
     {
-        if (!url.StartsWith("https://api.nuget.org/", StringComparison.OrdinalIgnoreCase))
+        if (!allowed.Any(a => url.StartsWith(a, StringComparison.OrdinalIgnoreCase)))
             throw new Fail("other", "unexpected address " + url);
+        // .NET Framework 4.8 uses the system's TLS settings; older setups may still need 1.2 asked for
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         var req = (HttpWebRequest)WebRequest.Create(url);
-        req.UserAgent = "GimboStats-Sensors";
+        req.UserAgent = "GimboStats";
+        if (url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase)) req.Accept = "application/vnd.github+json";
+        else if (url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) req.Accept = "application/octet-stream";
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         req.Timeout = 30000;
-        req.ReadWriteTimeout = 30000;
-        using (var resp = (HttpWebResponse)req.GetResponse())
-        using (var s = resp.GetResponseStream())
-        using (var ms = new MemoryStream())
+        req.ReadWriteTimeout = 60000;
+        try
         {
-            var buf = new byte[81920];
-            int n;
-            while ((n = s.Read(buf, 0, buf.Length)) > 0)
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var s = resp.GetResponseStream())
+            using (var ms = new MemoryStream())
             {
-                ms.Write(buf, 0, n);
-                if (ms.Length > max) throw new Fail("other", "download too large: " + url);
+                var buf = new byte[81920];
+                int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    ms.Write(buf, 0, n);
+                    if (ms.Length > max) throw new Fail("other", "download too large: " + url);
+                }
+                return ms.ToArray();
             }
-            return ms.ToArray();
+        }
+        catch (WebException e) when (e.Response is HttpWebResponse r && r.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new Fail("net", "not found (404): " + url);
         }
     }
 
