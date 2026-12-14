@@ -12,6 +12,35 @@
 
 </div>
 
+## 3.0.12
+
+- **Sensoren schneller da**: Die Laufwerke werden jetzt neben den anderen Sensoren geöffnet. Ein Laufwerk, das beim Start nicht antwortet, hält CPU, GPU und Mainboard nicht mehr auf
+- **Zweite Prüfung des ganzen Programms**: 14 Fehlerbehebungen und rund 220 Zeilen doppelter oder ungenutzter Code weniger. Gimbo Stats braucht jetzt mindestens Windows 10 Version 1607
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-14.svg" alt="14 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Das Ein- und Ausschalten des Autostarts mit Adminrechten friert die Taskleiste nicht mehr ein, solange die Windows-Abfrage offen ist, und der Schalter zeigt danach den richtigen Stand |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Hängt ein Laufwerk, gelten die alten SMART-Werte und Temperaturen der anderen nach einer Minute nicht mehr als aktuell, sondern zeigen „keine Antwort“ |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Eine gescheiterte SMART-Abfrage über Windows wird erst nach einer Minute wiederholt statt alle zwei Sekunden, und hält die anderen Laufwerke nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Zwei gleiche Laufwerke oder Grafikkarten werden getrennt angezeigt, statt zu einer Zeile zusammenzufallen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine fehlerhafte Einstellungsdatei, die sich nicht als config.toml.bad sichern lässt, wird nicht mehr mit den Standardwerten überschrieben |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Laufwerke stehen beim ersten Öffnen eines Detailfensters sofort da, statt bis zum nächsten Messtakt zu fehlen |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Titelleiste von Einstellungen, Statistik und Laufwerksfenster wechselt beim Wechsel zwischen Hell und Dunkel mit |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine neue Textgröße schiebt das Statistikfenster nicht mehr auf den Hauptbildschirm, es bleibt, wo es ist |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Scheitert die Netzwerk-Mitschrift beim Öffnen, wird die Windows-Sitzung beendet, statt bis zum Neustart weiterzulaufen |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Schnelles Schließen und Öffnen des Netzwerk-Fensters lässt die Programmliste nicht mehr eine Minute lang leer |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Ein Zurücksetzen der Statistik geht nicht mehr verloren, wenn die Datei beim Start gesperrt war |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Verschwindet die Bildlaufleiste der Einstellungen beim Ziehen, kommen Klicks auf die Taskleiste wieder an |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „−“ bei der Textgröße vergrößert einen von Hand gesetzten kleinen Wert nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Die Sperre nach einem Absturz beim Lesen eines Laufwerks trifft das richtige Laufwerk, auch wenn sich die Nummern durch einen USB-Stick verschieben |
+
+</details>
+
 ## 3.0.11
 
 - **Keine Hänger mehr, auch bei offenem Detailfenster**: Liste und Suche der Laufwerke laufen jetzt immer nebenher. Bisher fragte jedes offene Detailfenster alle Laufwerke im Messtakt ab, und ein hängendes Laufwerk hielt die Taskleiste an

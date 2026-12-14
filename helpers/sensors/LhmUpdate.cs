@@ -34,17 +34,18 @@ static class LhmUpdate
     const int MaxPackage = 32 * 1024 * 1024;
     const int MaxPackages = 60;
 
-    sealed class Fail : Exception
+    // shared with AppUpdate (same assembly, one updater per process)
+    internal sealed class Fail : Exception
     {
         public readonly string Code;
         public Fail(string code, string detail) : base(detail) { Code = code; }
     }
 
-    static readonly TextWriter Out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+    internal static readonly TextWriter Out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
 
-    static void Line(params string[] parts) => Out.WriteLine(string.Join("\t", parts.Select(p => (p ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '))));
+    internal static void Line(params string[] parts) => Out.WriteLine(string.Join("\t", parts.Select(p => (p ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '))));
 
-    static string Dir => AppDomain.CurrentDomain.BaseDirectory;
+    internal static string Dir => AppDomain.CurrentDomain.BaseDirectory;
 
     public static int Check()
     {
@@ -165,7 +166,7 @@ static class LhmUpdate
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
     }
 
-    static string Code(Exception e)
+    internal static string Code(Exception e)
     {
         if (e is WebException) return "net";
         if (e is UnauthorizedAccessException) return "access";
@@ -182,7 +183,7 @@ static class LhmUpdate
         return string.IsNullOrEmpty(s) ? Normalize(v.FileVersion ?? "0") : Normalize(s);
     }
 
-    static Version FileVersion(string path)
+    internal static Version FileVersion(string path)
     {
         var v = FileVersionInfo.GetVersionInfo(path);
         return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart);
@@ -501,13 +502,13 @@ static class LhmUpdate
         }
     }
 
-    static Dictionary<string, object> Json(byte[] data)
+    internal static Dictionary<string, object> Json(byte[] data)
     {
         var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 64 };
         return js.DeserializeObject(Encoding.UTF8.GetString(data)) as Dictionary<string, object> ?? throw new Fail("net", "unexpected answer");
     }
 
-    static IEnumerable<object> List(Dictionary<string, object> d, string key)
+    internal static IEnumerable<object> List(Dictionary<string, object> d, string key)
     {
         if (!d.ContainsKey(key)) return Enumerable.Empty<object>();
         return d[key] as object[] ?? (d[key] as System.Collections.ArrayList)?.Cast<object>() ?? Enumerable.Empty<object>();

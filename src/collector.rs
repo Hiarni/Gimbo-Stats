@@ -171,7 +171,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     let mut capture_at = Instant::now();
     let mut mic = crate::metrics::capture::MicWatch::default();
     let started = Instant::now();
-    // the slow once-a-minute jobs run beside the samples
+    // the jobs that can wait on a disk (drives, traffic.csv) run beside the samples
     let chores = spawn_chores();
     // memory growth: a process sample every 10 minutes while the rule is on
     let mut growth = crate::metrics::growth::Growth::default();
@@ -388,7 +388,8 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
             if RESCAN.swap(false, Relaxed) || (n > 0 && n % 60 == 0) {
                 out.push(Chore::Disks(crate::metrics::disks::enumerate()));
             }
-            if DRIVES_WANTED.load(Relaxed) {
+            // also once at the start: a window opened later never shows an empty list first
+            if n == 0 || DRIVES_WANTED.load(Relaxed) {
                 out.push(Chore::Drives(crate::metrics::drives::list(), crate::metrics::drives::letters_by_disk()));
             }
             for c in out {

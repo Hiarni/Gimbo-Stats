@@ -114,7 +114,7 @@ fn wow64(pid: u32) -> bool {
 }
 
 fn load_icon(path: &str, large: bool) -> Option<Image> {
-    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide = crate::util::wide(path);
     unsafe {
         let mut info = SHFILEINFOW::default();
         let flags = SHGFI_ICON | if large { SHGFI_LARGEICON } else { SHGFI_SMALLICON };

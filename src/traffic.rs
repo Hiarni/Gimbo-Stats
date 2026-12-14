@@ -504,16 +504,20 @@ fn load_from(p: &std::path::Path) -> (Store, bool) {
 
 /// Run `f` on the store, loading it from the file on first use.
 pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
+    shared(|sh| f(&mut sh.store))
+}
+
+fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     let sh = g.get_or_insert_with(|| {
         let (store, unread) = if cfg!(test) { (Store::default(), false) } else { load() };
         Shared { store, dirty: false, saved: Instant::now(), due: false, unread, resets: Vec::new() }
     });
-    f(&mut sh.store)
+    f(sh)
 }
 
 /// A change made through `with` that must reach the file soon (a warning given). The chores
-/// thread writes it within seconds; never here, on the UI thread (a busy disk would stall it).
+/// thread writes it within 15 s; never here, on the UI thread (a busy disk would stall it).
 pub fn changed() {
     if let Ok(mut g) = SHARED.lock() {
         if let Some(sh) = g.as_mut() {
@@ -535,15 +539,15 @@ pub fn cap_gb_text(bytes: u64) -> String {
 
 /// Forget the whole history (None) or the days of a range, also in a file not read yet.
 pub fn reset(range: Option<(Day, Day)>) {
-    with(|st| st.reset(range));
-    if let Ok(mut g) = SHARED.lock() {
-        if let Some(sh) = g.as_mut() {
-            if sh.unread {
-                sh.resets.push(range);
-            }
+    // one lock: the chores thread cannot take the file over between the reset and the note
+    shared(|sh| {
+        sh.store.reset(range);
+        if sh.unread {
+            sh.resets.push(range);
         }
-    }
-    changed();
+        sh.dirty = true;
+        sh.due = true;
+    });
 }
 
 /// One sample of the collector: the bytes per adapter since the last one, over `secs`.

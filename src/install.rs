@@ -73,7 +73,7 @@ fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBO
     unsafe { MessageBoxW(None, pcwstr(&text), pcwstr(&title), flags) }
 }
 
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut size = 0;
     for e in std::fs::read_dir(from)? {

@@ -1,6 +1,6 @@
 [package]
 name = "gimbo-stats"
-version = "3.0.11"
+version = "3.0.12"
 edition = "2021"
 rust-version = "1.85"
 description = "Gimbo Stats: system resource widgets for the Windows 10/11 taskbar (based on winstats)"
@@ -29,7 +29,6 @@ features = [
     "implement",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi",
-    "Win32_Graphics_Dxgi_Common",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
@@ -61,7 +60,6 @@ features = [
     "Win32_System_JobObjects",
     "Win32_System_Console",
     "Win32_System_Com",
-    "Win32_System_Pipes",
     "Win32_System_Recovery",
     "Win32_System_Memory",
     "Win32_System_DataExchange",

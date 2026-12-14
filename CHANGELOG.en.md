@@ -12,6 +12,35 @@
 
 </div>
 
+## 3.0.12
+
+- **Sensors show up sooner**: the drives are now opened beside the other sensors. A drive that does not answer at start no longer holds up the CPU, GPU and mainboard
+- **Second check of the whole program**: 14 fixes and about 220 lines of duplicate or unused code less. Gimbo Stats now needs at least Windows 10 version 1607
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-14.svg" alt="14 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Turning autostart on or off with admin rights no longer freezes the taskbar while the Windows prompt is open, and the switch shows the right state afterwards |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | When one drive hangs, the old SMART values and temperatures of the others no longer pass for current after a minute; they show “no answer” instead |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A failed SMART query through Windows is repeated after a minute instead of every two seconds, and no longer holds up the other drives |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two drives or graphics cards of the same model are shown apart instead of merging into one row |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A broken settings file that cannot be kept as config.toml.bad is no longer overwritten with the defaults |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The drives are there at once when a detail window opens for the first time, instead of missing until the next sample |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | The title bar of the settings, statistics and drives windows follows a switch between light and dark |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A new text size no longer moves the statistics window to the main screen; it stays where it is |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | When the network capture fails to open, its Windows session is ended instead of running on until a restart |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Closing and reopening the network window quickly no longer leaves the program list empty for a minute |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Resetting the statistics is no longer lost when the file was locked at start |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When the settings scroll bar goes away while dragging it, clicks on the taskbar arrive again |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “−” for the text size no longer enlarges a small value set by hand |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The block after a crash while reading a drive hits the right drive, also when a USB stick shifts the numbers |
+
+</details>
+
 ## 3.0.11
 
 - **No more stalls, also with a detail window open**: listing and finding the drives now always runs alongside. Until now every open detail window asked all drives in the sampling loop, and a hanging drive held up the taskbar

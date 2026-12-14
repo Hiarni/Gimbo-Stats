@@ -10,8 +10,7 @@ use crate::traffic::{self, Day};
 use crate::util::{format_bytes, format_bytes_rate, pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, POINT, RECT};
-use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W_DIP: f32 = 920.0;
@@ -160,10 +159,6 @@ fn range_text(from: Day, to: Day) -> String {
     format!("{} \u{2013} {}", traffic::date_text(from), traffic::date_text(to))
 }
 
-fn year_of(d: Day) -> i32 {
-    traffic::date_of(d).0
-}
-
 pub(crate) fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
@@ -255,8 +250,7 @@ impl TrafficWin {
         unsafe {
             let title = wide(&t("traffic.title"));
             let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
-            let dark: i32 = if light { 0 } else { 1 };
-            let _ = DwmSetWindowAttribute(self.hwnd, windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(20), &dark as *const _ as *const _, 4);
+            crate::util::title_bar(self.hwnd, light);
             if !self.visible {
                 let mut work = RECT::default();
                 let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
@@ -290,10 +284,12 @@ impl TrafficWin {
         unsafe {
             let mut win = RECT::default();
             let _ = GetWindowRect(self.hwnd, &mut win);
-            let mut work = RECT::default();
-            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            // on the monitor it is on, around its own middle (not centred on the main monitor)
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
+            let work = mi.rcWork;
             let w = ((W_DIP * s) as i32).min(work.right - work.left);
-            let x = work.left + (work.right - work.left - w) / 2;
+            let x = ((win.left + win.right) / 2 - w / 2).clamp(work.left, (work.right - w).max(work.left));
             let _ = SetWindowPos(self.hwnd, None, x, win.top, w, win.bottom - win.top, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         self.zoom = zoom;
@@ -469,7 +465,7 @@ impl TrafficWin {
                 (m, traffic::add_months(m, 1) - 1, format!("{} {y}", traffic::month_name(mo, false)))
             }
             Tab::Year => {
-                let y = year_of(today) + self.offset;
+                let y = traffic::date_of(today).0 + self.offset;
                 (traffic::day_of(y, 1, 1), traffic::day_of(y, 12, 31), y.to_string())
             }
             Tab::All => (since.min(today), today, t("traffic.all_time")),
@@ -521,6 +517,7 @@ impl TrafficWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, present: bool) {
+        crate::util::title_bar(self.hwnd, base.light);
         if self.visible && (cfg.traffic_font_scale - self.zoom).abs() > 0.001 {
             self.rezoom(cfg.traffic_font_scale);
         }

@@ -79,33 +79,9 @@ pub fn windows_build() -> u32 {
     info.dwBuildNumber
 }
 
-pub fn user32_proc(name: &str) -> Option<unsafe extern "system" fn() -> isize> {
-    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    let module = unsafe { GetModuleHandleW(windows::core::w!("user32.dll")) }.ok()?;
-    let cname = std::ffi::CString::new(name).ok()?;
-    unsafe { GetProcAddress(module, windows::core::PCSTR::from_raw(cname.as_ptr() as *const u8)) }
-}
-
-/// Per-monitor-v2 DPI awareness (Windows 10 1607+), resolved at run time so the binary still
-/// loads on Windows 7/8 where the export does not exist. Returns false when unavailable.
-pub fn set_per_monitor_dpi() -> bool {
-    type SetCtx = unsafe extern "system" fn(*mut core::ffi::c_void) -> i32;
-    let Some(p) = user32_proc("SetProcessDpiAwarenessContext") else { return false };
-    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4
-    unsafe {
-        let f: SetCtx = std::mem::transmute(p);
-        f(-4isize as *mut core::ffi::c_void) != 0
-    }
-}
-
-/// GetDpiForWindow (Windows 10 1607+), or None on older systems.
+/// The window's DPI (per-monitor v2 comes from the manifest), None for an invalid window.
 pub fn dpi_for_window(hwnd: windows::Win32::Foundation::HWND) -> Option<u32> {
-    type GetDpi = unsafe extern "system" fn(windows::Win32::Foundation::HWND) -> u32;
-    let p = user32_proc("GetDpiForWindow")?;
-    let d = unsafe {
-        let f: GetDpi = std::mem::transmute(p);
-        f(hwnd)
-    };
+    let d = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
     if d == 0 { None } else { Some(d) }
 }
 
@@ -547,7 +523,7 @@ pub fn set_clipboard(text: &str) -> bool {
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     const CF_UNICODETEXT: u32 = 13;
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide = wide(text);
     unsafe {
         if OpenClipboard(HWND::default()).is_err() {
             return false;
@@ -596,5 +572,13 @@ mod tests {
         assert_eq!(format_bytes_rate(1010.0 * 1024.0 * 1024.0), "0.99 GB/s");
         assert_eq!(format_bytes_rate(1010.0 * 1024.0), "1.0 MB/s");
         assert_eq!(format_bytes_rate(1010.0), "1 KB/s");
+    }
+}
+
+/// A dark or light window title bar to match the content (DWMWA_USE_IMMERSIVE_DARK_MODE).
+pub fn title_bar(hwnd: windows::Win32::Foundation::HWND, light: bool) {
+    let dark: i32 = if light { 0 } else { 1 };
+    unsafe {
+        let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd, windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(20), &dark as *const _ as *const _, 4);
     }
 }

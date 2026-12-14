@@ -142,7 +142,7 @@ static class Program
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
             IsMotherboardEnabled = true,
-            IsStorageEnabled = elevated,     // SMART needs the drive opened for read/write
+            IsStorageEnabled = false,        // opened below, beside the samples (needs admin rights)
             IsBatteryEnabled = true,
             IsNetworkEnabled = false,        // Gimbo Stats measures the network itself
             IsControllerEnabled = false,     // probes COM / USB devices: never by default
@@ -158,7 +158,18 @@ static class Program
             var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
             DriveWorker.CheckMarkers(AfterCrash);
-            var drives = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).Select(h => new DriveWorker(h)).ToList();
+            // a drive that does not answer while it is opened must not hold up the CPU, GPU and
+            // board: they are sent at once, the drives join once they are open
+            List<DriveWorker> drives = null;
+            int opening = Environment.TickCount;
+            if (elevated)
+                new Thread(() =>
+                {
+                    try { computer.IsStorageEnabled = true; } catch (Exception e) { Log.Once("open drives", $"opening the drives failed: {e.GetType().Name}: {e.Message}"); }
+                    storageOpen = true;
+                    Wake.Set();
+                }) { IsBackground = true, Name = "open drives" }.Start();
+            else drives = new List<DriveWorker>();
             StartNeedsReader();
             // wake on the parent ending or on new needs (a window opened: read it at once)
             WaitHandle parentWait = null;
@@ -166,21 +177,30 @@ static class Program
             var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
             while (true)
             {
+                if (drives == null && storageOpen)
+                    drives = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).Select(h => new DriveWorker(h)).ToList();
+                else if (drives == null && Environment.TickCount - opening > 30000)
+                    Log.Once("open drives slow", "opening the drives takes over 30 s (a drive that does not answer); the other sensors go on without them");
                 string needs = Needs;
                 updater.Needs = needs;
                 updater.BeginRound();
                 // a failure while reading costs this round, never the helper
                 try { computer.Accept(updater); } catch (Exception e) { Log.Once("update", $"reading the sensors failed: {e}"); }
                 // the drives read themselves; a busy one keeps its last values
-                if (updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
+                if (drives != null && updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
                 output.WriteLine("B");
                 foreach (var hw in computer.Hardware)
                 {
                     if (!Sent(needs, hw.HardwareType)) continue;
                     // a drive: the readings of its last finished read (its thread may be reading
                     // it again right now; skipping it then left its temperature out)
-                    var worker = hw.HardwareType == HardwareType.Storage ? drives.FirstOrDefault(w => w.Hardware == hw) : null;
-                    if (worker != null) { output.Write(worker.SensorLines); continue; }
+                    if (hw.HardwareType == HardwareType.Storage)
+                    {
+                        // never read here: a drive opened a moment ago has its worker next round
+                        var worker = drives?.FirstOrDefault(w => w.Hardware == hw);
+                        if (worker != null) output.Write(worker.SensorLines);
+                        continue;
+                    }
                     // one device failing (a driver error) does not end the others
                     // read into a buffer: an error of the device (even an IOException, such as a
                     // locked BitLocker volume) must not look like Gimbo Stats closing stdout
@@ -189,7 +209,7 @@ static class Program
                     output.Write(buf.ToString());
                 }
                 if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
-                if (needs.IndexOf('d') >= 0)
+                if (needs.IndexOf('d') >= 0 && drives != null)
                 {
                     foreach (var w in drives)
                         foreach (var l in w.SmartLines()) output.WriteLine(l);
@@ -245,6 +265,8 @@ static class Program
     /// the helper before this one ended by itself or hung (Gimbo Stats passes --after-crash)
     static bool AfterCrash;
     internal static readonly AutoResetEvent Wake = new AutoResetEvent(false);
+    /// the drives were added to the library (on their own thread)
+    static volatile bool storageOpen;
 
     static void StartNeedsReader()
     {
@@ -476,6 +498,10 @@ sealed class DriveWorker
     /// the last SMART lines from Windows, and when they came
     string[] windowsLines;
     int windowsAt;
+    bool windowsAsked;
+    /// SMART reads asked for since one got its turn, and when that was
+    int smartWaits;
+    volatile int smartAt = Environment.TickCount;
     volatile bool busy;
     volatile bool smart;
     volatile bool answered;
@@ -491,7 +517,8 @@ sealed class DriveWorker
         try
         {
             var crash = Marker(CrashKind);
-            avoid = File.Exists(crash) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crash) < AvoidFor;
+            // the marker names the drive: numbers shift when a USB drive comes or goes
+            avoid = File.Exists(crash) && DateTime.UtcNow - File.GetLastWriteTimeUtc(crash) < AvoidFor && SameDrive(File.ReadAllText(crash), hw.Name);
             if (avoid) Log.Write($"drive {drive} ({hw.Name}): the library crashed on it before; read through Windows until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
         }
         catch { }
@@ -499,6 +526,16 @@ sealed class DriveWorker
     }
 
     string Marker(string kind) => MarkerOf(drive, kind);
+
+    /// A marker's text: "<time>\t<drive name>" (markers before 3.0.12 hold only the time).
+    static string MarkerText(string name) => DateTime.Now.ToString("s") + "\t" + name;
+
+    /// The marker was left for this drive; one without a name counts for the number as before.
+    static bool SameDrive(string marker, string name)
+    {
+        int t = marker.IndexOf('\t');
+        return t < 0 || marker.Substring(t + 1).Trim() == name;
+    }
 
     static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"GimboStats.Sensors.drive{drive}.{kind}");
 
@@ -524,15 +561,18 @@ sealed class DriveWorker
                 var num = name.Substring("GimboStats.Sensors.drive".Length).Split('.')[0];
                 int drive = int.Parse(num, CultureInfo.InvariantCulture);
                 var suspect = MarkerOf(drive, SuspectKind);
-                if (File.Exists(suspect) && DateTime.UtcNow - File.GetLastWriteTimeUtc(suspect) < AvoidFor)
+                var who = File.ReadAllText(left[0]);
+                int tab = who.IndexOf('\t');
+                string hwName = tab < 0 ? "" : who.Substring(tab + 1).Trim();
+                if (File.Exists(suspect) && DateTime.UtcNow - File.GetLastWriteTimeUtc(suspect) < AvoidFor && SameDrive(File.ReadAllText(suspect), hwName))
                 {
-                    File.WriteAllText(MarkerOf(drive, CrashKind), DateTime.Now.ToString("s"));
+                    File.WriteAllText(MarkerOf(drive, CrashKind), MarkerText(hwName));
                     File.Delete(suspect);
                     Log.Write($"drive {num}: the helper crashed again while the library read it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
                 }
                 else
                 {
-                    File.WriteAllText(suspect, DateTime.Now.ToString("s"));
+                    File.WriteAllText(suspect, MarkerText(hwName));
                     Log.Write($"drive {num}: the helper crashed while the library read it (or another device at the same time); a second time, and it is read through Windows for {AvoidFor.TotalDays} days");
                 }
             }
@@ -560,6 +600,7 @@ sealed class DriveWorker
     public void Kick(bool withSmart)
     {
         Interlocked.Increment(ref unanswered);
+        if (withSmart) Interlocked.Increment(ref smartWaits);
         if (busy || (avoid && !withSmart)) return;
         smart = withSmart;
         busy = true;
@@ -570,7 +611,10 @@ sealed class DriveWorker
     /// hangs (waiting for another drive's read does not count).
     public string[] SmartLines()
     {
-        if (reading && drive >= 0 && Environment.TickCount - started > HungMs)
+        // hanging in the library, or kept waiting by another drive's hang for over a minute:
+        // its last values must not pass for current ones
+        bool waiting = Volatile.Read(ref smartWaits) >= 3 && Environment.TickCount - smartAt > 60000;
+        if (drive >= 0 && (waiting || (reading && Environment.TickCount - started > HungMs)))
             return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "") };
         return lines;
     }
@@ -582,11 +626,14 @@ sealed class DriveWorker
             go.WaitOne();
             string[] got = null;
             // another drive hanging in the library: this read is skipped (last values stay)
-            if (!avoid && Gate.Wait(HungMs))
+            bool gate = !avoid && Gate.Wait(HungMs);
+            // kept waiting by another drive (not this one's own doing)
+            bool kept = !avoid && !gate;
+            if (gate)
             {
                 try
                 {
-                    try { File.WriteAllText(Marker("reading"), DateTime.Now.ToString("s")); } catch { }
+                    try { File.WriteAllText(Marker("reading"), MarkerText(Hardware.Name)); } catch { }
                     started = Environment.TickCount;
                     reading = true;
                     got = ReadLibrary();
@@ -601,24 +648,33 @@ sealed class DriveWorker
                 if (!told && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
                 told = true;
                 string[] win = windowsLines;
-                if (win == null || Environment.TickCount - windowsAt > WindowsEveryMs)
+                if (!windowsAsked || Environment.TickCount - windowsAt > WindowsEveryMs)
                 {
                     // asks every disk: never while the library reads one (the gate)
                     win = null;
                     if (Gate.Wait(HungMs))
                     {
+                        // a failed query is asked again a minute later, not every round: it can
+                        // take seconds and holds the gate (the other drives) meanwhile
+                        windowsAsked = true;
+                        windowsAt = Environment.TickCount;
                         try { win = WmiSmart.Read(drive); }
                         finally { Gate.Release(); }
                     }
+                    else kept = true;
                     if (win != null)
                     {
                         windowsLines = win;
-                        windowsAt = Environment.TickCount;
-                        // a failed query (null) is asked again; an empty answer is final
+                        // an empty answer is final
                         windowsEmpty = win.Length == 0;
                     }
                 }
                 if (win != null && (win.Length > 0 || got == null)) got = win;
+            }
+            if (smart && !kept)
+            {
+                smartAt = Environment.TickCount;
+                Interlocked.Exchange(ref smartWaits, 0);
             }
             if (smart && got != null && (got.Length > 0 || lines.Length == 0))
             {

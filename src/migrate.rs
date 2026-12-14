@@ -147,7 +147,7 @@ fn move_settings_in(old: &Path, new: &Path) -> bool {
         // must not count as moved (the next start tries again)
         let part = new.with_extension("moving");
         let _ = std::fs::remove_dir_all(&part);
-        if copy_dir(old, &part).is_err() || std::fs::rename(&part, new).is_err() {
+        if crate::install::copy_dir(old, &part).is_err() || std::fs::rename(&part, new).is_err() {
             let _ = std::fs::remove_dir_all(&part);
             return false;
         }
@@ -162,20 +162,6 @@ fn move_settings_in(old: &Path, new: &Path) -> bool {
         }
     }
     true
-}
-
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let dst = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            copy_dir(&e.path(), &dst)?;
-        } else {
-            std::fs::copy(e.path(), &dst)?;
-        }
-    }
-    Ok(())
 }
 
 /// Before installing: a running Windows Stats closed and its settings moved (the installer reads

@@ -413,10 +413,6 @@ fn main() {
         }
     }
     unsafe {
-        // per-monitor DPI where Windows offers it (10 1607+), system DPI awareness otherwise
-        if !util::set_per_monitor_dpi() {
-            let _ = SetProcessDPIAware();
-        }
         // the shell calls on this thread (process icons, opening files and settings pages) may
         // go through COM: an apartment for them
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
@@ -1359,8 +1355,9 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
-        if let Some(e) = config::take_broken() {
-            let body = i18n::tf("settings.config_error_start_body", &[("err", &parse_error_detail(&e))]);
+        if let Some((e, copied)) = config::take_broken() {
+            let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
+            let body = i18n::tf(key, &[("err", &parse_error_detail(&e))]);
             self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
         }
         if config::changed_on_disk() {
@@ -1691,9 +1688,21 @@ impl App {
         match e {
             Effect::Page(_) => {}
             Effect::Autostart(on) => {
-                if !admin::set_autostart(on, self.cfg.run_as_admin, None, self.settings.hwnd) {
-                    log!("autostart change failed");
-                }
+                // with the admin option this asks through UAC: the prompt may stay open for long,
+                // and the taskbar must not stand still meanwhile
+                let (admin_on, owner) = (self.cfg.run_as_admin, self.settings.hwnd.0 as isize);
+                let _ = std::thread::Builder::new().name("autostart".into()).spawn(move || {
+                    unsafe {
+                        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+                    }
+                    if !admin::set_autostart(on, admin_on, None, HWND(owner as _)) {
+                        log!("autostart change failed");
+                    }
+                    // the switch shows the state that came out of it
+                    unsafe {
+                        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(HWND(owner as _), None, false);
+                    }
+                });
             }
             Effect::RunAsAdmin(on) => self.set_run_as_admin(on),
             Effect::Open(target) => shell_open(&target),
@@ -3182,7 +3191,8 @@ fn font_step(scale: f32, dir: i32) -> f32 {
 fn font_step_max(scale: f32, dir: i32, max: f32) -> f32 {
     let steps: Vec<f32> = FONT_STEPS.iter().copied().filter(|s| *s <= max + 0.001).collect();
     let next = if dir > 0 { steps.iter().copied().find(|s| *s > scale + 0.001) } else { steps.iter().rev().copied().find(|s| *s < scale - 0.001) };
-    next.unwrap_or(if dir > 0 { steps[steps.len() - 1] } else { steps[0] })
+    // a value set by hand outside the steps (0.6) stays rather than jumping the wrong way
+    next.unwrap_or(scale)
 }
 /// Text and dimmed text on the taskbar's dark or light background.
 fn default_text_colors(light: bool) -> (Color, Color) {

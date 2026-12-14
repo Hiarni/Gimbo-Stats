@@ -97,6 +97,8 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
 
 /// Made-up SMART data for screenshots without administrator rights
 /// (GIMBO_STATS_DEBUG_SMART=1): an NVMe drive, then a SATA SSD.
+// used by the collector (GIMBO_STATS_DEBUG_SMART); tests/sensor_stream.rs includes this file without it
+#[allow(dead_code)]
 pub fn sample_smart(index: u32, nvme: bool) -> SmartDrive {
     const NVME: &[&str] = &[
         "D\t{i}\tGood\t97\t3412\t1186\t28411\t35872\t41\t84\t89\t1\t4B2QGXA7",

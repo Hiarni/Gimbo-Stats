@@ -8,6 +8,7 @@
 //! 8-bit coverage mask, and the canvas blends the mask in the text colour with the contrast and
 //! gamma correction Direct2D applies to grayscale text (`text_alpha`).
 
+use crate::util::wide;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -171,10 +172,6 @@ pub struct TextEngine {
     measured: Gen<(i32, i32)>,
     /// None: the string has no visible pixels (or could not be drawn); remembered as well
     masks: Gen<Option<Rc<Mask>>>,
-}
-
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn has_family(factory: &IDWriteFactory2, name: &str) -> bool {

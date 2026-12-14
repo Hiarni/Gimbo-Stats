@@ -12,7 +12,6 @@ use crate::metrics::MetricsData;
 use crate::util::{pcwstr, wide};
 use crate::widgets::{Kind, Theme};
 use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
-use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -463,9 +462,7 @@ impl Settings {
         unsafe {
             let title = wide(&t("settings.title"));
             let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
-            // dark title bar to match the content
-            let dark: i32 = if light { 0 } else { 1 };
-            let _ = DwmSetWindowAttribute(self.hwnd, windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(20), &dark as *const _ as *const _, 4);
+            crate::util::title_bar(self.hwnd, light);
             if !self.visible {
                 let mut work = RECT::default();
                 let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
@@ -752,6 +749,14 @@ impl Settings {
                 }
             }
         }
+        // a scroll bar that went away mid-drag (the page got shorter) left no drag to end, but
+        // the capture is still here: clicks on the taskbar would land in this window
+        unsafe {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture};
+            if GetCapture() == self.hwnd {
+                let _ = ReleaseCapture();
+            }
+        }
     }
 
     /// Close the colour picker (and its hex field).
@@ -920,6 +925,8 @@ impl Settings {
     /// Lay the page out; `present` = paint it into the window, else only measure (and fit the
     /// height when due).
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool, present: bool) {
+        // the design may have changed while the window is open
+        crate::util::title_bar(self.hwnd, base.light);
         crate::lhm::set_window(self.hwnd);
         crate::update::set_window(self.hwnd);
         // screenshots of a field being edited: GIMBO_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)

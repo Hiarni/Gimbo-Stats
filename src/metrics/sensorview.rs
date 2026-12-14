@@ -182,16 +182,26 @@ fn fans(rows: &mut Vec<Row>, rs: &[&Reading], key: &str, stopped: bool) {
     }
 }
 
-/// Distinct hardware names of the readings that match `hw_type`, in the helper's order.
+/// The hardware of the readings that match `hw_type` (name, readings), in the helper's order.
+/// Told apart by the identifier, not the name: two drives or cards of the same model stay two.
 fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<(&'a str, Vec<&'a Reading>)> {
-    let mut out: Vec<(&str, Vec<&Reading>)> = Vec::new();
+    let mut out: Vec<(&str, &str, Vec<&Reading>)> = Vec::new();
     for r in readings.iter().filter(|r| hw_type(&r.hw_type)) {
-        match out.iter_mut().find(|(n, _)| *n == r.hw) {
-            Some((_, v)) => v.push(r),
-            None => out.push((&r.hw, vec![r])),
+        let key = hw_key(r);
+        match out.iter_mut().find(|(k, _, _)| *k == key) {
+            Some((_, _, v)) => v.push(r),
+            None => out.push((key, &r.hw, vec![r])),
         }
     }
-    out
+    out.into_iter().map(|(_, n, v)| (n, v)).collect()
+}
+
+/// "/nvme/1/temperature/0" -> "/nvme/1"; the name when the helper sent no identifier.
+fn hw_key(r: &Reading) -> &str {
+    match r.id.match_indices('/').nth(2) {
+        Some((i, _)) => &r.id[..i],
+        None => &r.hw,
+    }
 }
 
 fn is_board(hw_type: &str) -> bool {
@@ -519,12 +529,17 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         .iter()
         .filter_map(|d| d.temp_c.filter(|v| temp_ok(*v)).map(|v| Row::new(format!("builtin|{}", d.key), d.model.clone(), Value::Temp(v), Track::AvgPeak)))
         .collect();
+    let mut seen: Vec<&str> = Vec::new();
     for (name, rs) in hardware(readings, &|t| t == "Storage") {
-        if m.disks.iter().any(|d| d.temp_c.is_some() && d.model.trim() == name.trim()) {
+        // a second drive of the same model: its own row (and key)
+        let n = seen.iter().filter(|s| **s == name).count();
+        seen.push(name);
+        if n == 0 && m.disks.iter().any(|d| d.temp_c.is_some() && d.model.trim() == name.trim()) {
             continue;
         }
         if let Some(r) = rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)) {
-            drives.push(Row::new(format!("storage|{name}"), name.to_string(), Value::Temp(r.value), Track::AvgPeak));
+            let key = if n == 0 { format!("storage|{name}") } else { format!("storage|{name} #{}", n + 1) };
+            drives.push(Row::new(key, name.to_string(), Value::Temp(r.value), Track::AvgPeak));
         }
     }
     if !drives.is_empty() {
@@ -540,6 +555,21 @@ mod tests {
 
     fn r(hw_type: &str, hw: &str, kind: &str, name: &str, value: f32) -> Reading {
         Reading { hw_type: hw_type.into(), hw: hw.into(), kind: kind.into(), name: name.into(), value, id: String::new() }
+    }
+
+    #[test]
+    fn two_drives_of_the_same_model_stay_two() {
+        let mut a = r("Storage", "Samsung SSD 970 EVO Plus 1TB", "Temperature", "Temperature", 40.0);
+        a.id = "/nvme/0/temperature/0".into();
+        let mut b = r("Storage", "Samsung SSD 970 EVO Plus 1TB", "Temperature", "Temperature", 50.0);
+        b.id = "/nvme/1/temperature/0".into();
+        let rs = vec![a, b];
+        let hw = hardware(&rs, &|t| t == "Storage");
+        assert_eq!(hw.len(), 2);
+        assert_eq!((hw[0].1[0].value, hw[1].1[0].value), (40.0, 50.0));
+        // without identifiers (an old helper) the name still groups them
+        let rs: Vec<Reading> = rs.into_iter().map(|mut x| { x.id.clear(); x }).collect();
+        assert_eq!(hardware(&rs, &|t| t == "Storage").len(), 1);
     }
 
     fn sample() -> Vec<Reading> {

@@ -13,7 +13,6 @@ use crate::trafficwin::{rect_has, Palette};
 use crate::util::{format_bytes, format_int, pcwstr, wide};
 use crate::widgets::{disk_temp_color, load_color, Theme, READ, WRITE};
 use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
-use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -253,8 +252,7 @@ impl DriveWin {
         unsafe {
             let title = wide(&t("drives.title"));
             let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
-            let dark: i32 = if light { 0 } else { 1 };
-            let _ = DwmSetWindowAttribute(self.hwnd, windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(20), &dark as *const _ as *const _, 4);
+            crate::util::title_bar(self.hwnd, light);
             if !self.visible {
                 let mut work = RECT::default();
                 let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
@@ -358,6 +356,7 @@ impl DriveWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, present: bool) {
+        crate::util::title_bar(self.hwnd, base.light);
         let mut rc = RECT::default();
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut rc);

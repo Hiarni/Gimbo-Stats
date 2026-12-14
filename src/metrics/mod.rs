@@ -461,7 +461,6 @@ impl Metrics {
         self.watching = on;
     }
 
-    /// Called when the popup opens so the first per-process sample is not garbage.
     /// The drives and their letters, as the chores thread found them (on a busy or sleeping
     /// disk that can take a while, never here).
     pub fn set_drives(&mut self, list: Vec<drives::Drive>, letters: &[(String, u32)]) {
@@ -469,6 +468,7 @@ impl Metrics {
         disks::apply_letters(&mut self.data.disks, letters);
     }
 
+    /// Called when the popup opens so the first per-process sample is not garbage.
     pub fn begin_details(&mut self) {
         self.procs.reset();
         self.procs.update();

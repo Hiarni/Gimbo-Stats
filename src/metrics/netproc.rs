@@ -1,6 +1,6 @@
 //! Network bytes per process from the kernel's network events (ETW provider
 //! Microsoft-Windows-Kernel-Network), the way Resource Monitor counts them. A real-time session
-//! runs only while a detail window is open and only with administrator rights (Windows allows
+//! runs only while the network window is open and only with administrator rights (Windows allows
 //! trace sessions to administrators); without them the network window shows a hint instead.
 //! Traffic to the machine itself (127.0.0.1, ::1) is left out, as the adapters do not see it.
 
@@ -45,7 +45,7 @@ fn session_name() -> Vec<u16> {
         Some(tag) => format!("GimboStats-Net-{tag}"),
         None => "GimboStats-Net".to_string(),
     };
-    name.encode_utf16().chain(std::iter::once(0)).collect()
+    crate::util::wide(&name)
 }
 
 /// EVENT_TRACE_PROPERTIES with room for the session name after it, as the API wants it.
@@ -109,14 +109,17 @@ pub fn set_active(on: bool) {
         return;
     }
     *TOTALS.lock().unwrap_or_else(|e| e.into_inner()) = Some(HashMap::new());
-    RUNNING.store(true, Ordering::Relaxed);
+    // the new number first: a reader of the old session that ends right now no longer counts
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    RUNNING.store(true, Ordering::Relaxed);
     std::thread::spawn(move || {
         // the reader ended while the session should still run (opening failed, stopped from
         // outside): marked as stopped, tried again a minute later
         let ended = |what: &str| {
             if GENERATION.load(Ordering::SeqCst) == generation && RUNNING.swap(false, Ordering::Relaxed) {
                 *TOTALS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                // the session itself may still run without a reader: nothing else would stop it
+                stop_session(&session_name());
                 failed(what);
             }
         };

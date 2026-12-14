@@ -20,7 +20,7 @@ A second PC with an HDD and a BitLocker drive was used for the sensor helper's d
 | Several monitors | Since 3.0.2 a strip on every taskbar (Settings > Taskbar), when Windows shows the taskbar on all displays |
 | Notifications | Own card above the taskbar, or since 3.0.2 Windows notifications (they stay in the notification centre; installed copy only, because Windows shows banners only for an app id its Start menu shortcut carries) |
 | Settings | Nine pages with grouped rows as in the other Gimbo apps; the right-click menu holds actions only. config.toml can be backed up, restored and reset in the app, and changes made by hand are taken over on save (a file that does not parse is left alone) |
-| Tests | 110+ unit tests (`cargo test`), `scripts\ci-smoke.ps1` in every build, `scripts\compare-taskmgr.ps1` against Task Manager |
+| Tests | 110+ unit tests (`cargo test`), a start of the packed build in every CI run (`--dump`), `scripts\compare-taskmgr.ps1` against Task Manager |
 
 Known limitations today:
 

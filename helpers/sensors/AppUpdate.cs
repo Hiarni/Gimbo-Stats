@@ -20,24 +20,12 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
+using static LhmUpdate;
 
 static class AppUpdate
 {
     const string Latest = "https://api.github.com/repos/Hiarni/Gimbo-Stats/releases/latest";
     const int MaxZip = 64 * 1024 * 1024;
-
-    sealed class Fail : Exception
-    {
-        public readonly string Code;
-        public Fail(string code, string detail) : base(detail) { Code = code; }
-    }
-
-    static readonly TextWriter Out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-
-    static void Line(params string[] parts) => Out.WriteLine(string.Join("\t", parts.Select(p => (p ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '))));
-
-    static string Dir => AppDomain.CurrentDomain.BaseDirectory;
 
     public static int Check()
     {
@@ -140,19 +128,6 @@ static class AppUpdate
             LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);
     }
 
-    static Version FileVersion(string path)
-    {
-        var v = FileVersionInfo.GetVersionInfo(path);
-        return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart);
-    }
-
-    static string Code(Exception e)
-    {
-        if (e is WebException) return "net";
-        if (e is UnauthorizedAccessException) return "access";
-        return "other";
-    }
-
     static byte[] Get(string url, int max)
     {
         // the release API and its downloads (GitHub sends those on to its object storage)
@@ -184,17 +159,5 @@ static class AppUpdate
         {
             throw new Fail("net", "no release found (404)");
         }
-    }
-
-    static Dictionary<string, object> Json(byte[] data)
-    {
-        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 64 };
-        return js.DeserializeObject(Encoding.UTF8.GetString(data)) as Dictionary<string, object> ?? throw new Fail("net", "unexpected answer");
-    }
-
-    static IEnumerable<object> List(Dictionary<string, object> d, string key)
-    {
-        if (!d.ContainsKey(key)) return Enumerable.Empty<object>();
-        return d[key] as object[] ?? (d[key] as System.Collections.ArrayList)?.Cast<object>() ?? Enumerable.Empty<object>();
     }
 }

@@ -341,15 +341,18 @@ pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
 }
 
 /// The parse error of a config.toml that did not parse at start (the defaults are in use).
-static BROKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static BROKEN: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
 
-/// Once: the error of a config.toml that did not parse at start; saving is allowed from now on
-/// (the user's text stays as config.toml.bad).
-pub fn take_broken() -> Option<String> {
-    let e = BROKEN.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-    read_ok();
+/// Once: the error of a config.toml that did not parse at start, and whether a copy was kept as
+/// config.toml.bad. Only with that copy is saving allowed from now on; without it the file is
+/// the only one and stays untouched until it is fixed (a change on disk is taken over).
+pub fn take_broken() -> Option<(String, bool)> {
+    let (e, copied) = BROKEN.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    if copied {
+        read_ok();
+    }
     remember_stamp();
-    Some(e)
+    Some((e, copied))
 }
 
 /// The file was read (and taken over or found faulty): saving may write it again.
@@ -410,11 +413,11 @@ impl Config {
                     crate::log!("config parse error: {e}; keeping a copy as config.toml.bad, using defaults");
                     // a copy of the text already read: works even when the file cannot be
                     // renamed (opened elsewhere without delete sharing)
-                    let _ = std::fs::write(path.with_extension("toml.bad"), &s);
+                    let copied = std::fs::write(path.with_extension("toml.bad"), &s).is_ok();
                     // the file stays as it is until the user has been told (first tick), and
                     // no restart with admin rights comes from the defaults meanwhile
                     UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
-                    *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
+                    *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((e.to_string(), copied));
                     Config::default()
                 }
             },
