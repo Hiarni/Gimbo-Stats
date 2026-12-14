@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.14
+
+- **Eintrag unter Apps wie bei den anderen Gimbo-Apps**: Systemsteuerung und Einstellungen zeigen jetzt Support- und Hilfelink, die Seite mit den Updates und eine kurze Beschreibung (nach dem Update auf diese Version)
+
 ## 3.0.13
 
 - **Nach dem Ruhezustand alles wie vorher**: Der Sensor-Helfer wird nach dem Aufwachen nicht mehr für hängend gehalten und neu gestartet (die Sensoren fehlten danach eine Weile), und schon gemeldete Alarme kommen nicht bei jedem Aufwachen erneut

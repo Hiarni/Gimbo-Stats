@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.14
+
+- **Apps entry like the other Gimbo apps**: Control Panel and Settings now show the support and help links, the updates page and a short description (after updating to this version)
+
 ## 3.0.13
 
 - **Everything as before after sleep**: the sensor helper is no longer taken for hanging after waking and restarted (the sensors were missing for a while), and alerts already reported no longer come again after every wake

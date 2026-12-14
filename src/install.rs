@@ -322,7 +322,7 @@ pub fn refresh_entry() {
     let Some(version) = reg_text(UNINSTALL_KEY, "DisplayVersion") else { return };
     if version != crate::util::VERSION {
         set_sz("DisplayVersion", crate::util::VERSION);
-        set_sz("Publisher", PUBLISHER);
+        set_details();
         refresh_shortcut();
         // a new version may bring a new icon: Explorer reloads the icons it has cached (Start
         // menu, pinned taskbar button) instead of showing the old one until the next sign-in
@@ -342,6 +342,16 @@ pub fn adopt(dir: &Path) {
     register(dir, size_of(dir));
 }
 
+/// Publisher, links and description in the Apps entry, as the other Gimbo apps show them.
+fn set_details() {
+    use crate::update::PROJECT_PAGE;
+    set_sz("Publisher", PUBLISHER);
+    set_sz("URLInfoAbout", PROJECT_PAGE);
+    set_sz("HelpLink", &format!("{PROJECT_PAGE}/issues"));
+    set_sz("URLUpdateInfo", &format!("{PROJECT_PAGE}/releases"));
+    set_sz("Comments", &t("install.comments"));
+}
+
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.
 fn register(dir: &Path, size: u64) -> PathBuf {
     let installed = dir.join("GimboStats.exe");
@@ -351,7 +361,7 @@ fn register(dir: &Path, size: u64) -> PathBuf {
     let quoted = format!("\"{}\"", installed.display());
     set_sz("DisplayName", "Gimbo Stats");
     set_sz("DisplayVersion", crate::util::VERSION);
-    set_sz("Publisher", PUBLISHER);
+    set_details();
     set_sz("DisplayIcon", &installed.display().to_string());
     set_sz("InstallLocation", &dir.display().to_string());
     set_sz("UninstallString", &format!("{quoted} --uninstall"));
