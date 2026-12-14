@@ -12,6 +12,41 @@
 
 </div>
 
+## 3.0.11
+
+- **Keine Hänger mehr, auch bei offenem Detailfenster**: Liste und Suche der Laufwerke laufen jetzt immer nebenher. Bisher fragte jedes offene Detailfenster alle Laufwerke im Messtakt ab, und ein hängendes Laufwerk hielt die Taskleiste an
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-21.svg" alt="21 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine Einstellungsdatei mit Fehler wird beim Start nicht mehr still durch die Standardwerte ersetzt: eine Meldung sagt, was los ist, und die eigene Fassung bleibt als config.toml.bad erhalten |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Das Aufräumen nach einem Update löscht neben einer portablen Kopie (etwa in Downloads) keinen eigenen Ordner „update“ und keine fremden .old-Dateien mehr |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die Warnung zum Datenvolumen und das Zurücksetzen der Statistik schreiben nicht mehr auf dem Faden der Oberfläche: kein kurzer Hänger bei langsamer Platte |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | App-Update und Update der Sensor-Bibliothek warten aufeinander, statt gleichzeitig Dateien im Sensor-Ordner zu tauschen |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Ein Update über winget oder den Installer bei laufender App bricht nicht mehr an einer noch geöffneten Datei des Sensor-Helfers ab |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Das Update der Sensor-Bibliothek entpackt die geprüften Dateien neben dem Programm statt im Temp-Ordner, wo andere Programme sie hätten austauschen können |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die Warnung zu stetig wachsendem Speicher kommt nach dem Aufwachen aus dem Ruhezustand nicht mehr erneut |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Unbekannte Widget-Namen in der Einstellungsdatei (Tippfehler, neuere Version) verschieben beim Ziehen nicht mehr das falsche Widget |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Lehnt Windows den durchsichtigeren Hintergrund ab, wird das Detailfenster nicht mehr bei jedem Zeichnen neu angelegt und schließt wieder per Klick daneben |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Nach einem Absturz läuft die Netzwerk-Mitschrift nicht mehr bis zum Neustart des PCs weiter: der nächste Start beendet sie |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Scheitert die Netzwerk-Mitschrift, versucht Gimbo Stats es nach einer Minute erneut, statt jede Sekunde mit einer Zeile im Protokoll |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Neustart des Sensor-Helfers hält die Messung nicht mehr bis zu zwei Sekunden an |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Esc oder ein Klick daneben während des Ziehens eines Teils speichert die Reihenfolge nicht mehr unbemerkt |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Scheitert das Speichern der Statistik (Datei kurz gesperrt), wird es wiederholt statt vergessen |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Das Datenlimit rechnet wie die Anbieter mit 1 GB = 1000 MB: die Warnung bei 100 % kam vorher rund 7 % zu spät |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Bleibt die Admin-Aufgabe nach der Deinstallation stehen (Abfrage abgelehnt), sagt eine Meldung das |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine Sicherung der Einstellungen, die ein Editor als ANSI gespeichert hat, lässt sich wiederherstellen |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Der belegte Grafikspeicher stimmt nach einem Treiber-Update wieder, ohne Gimbo Stats neu zu starten |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Ein Zurücksetzen der Statistik, während traffic.csv gesperrt war, wird nicht mehr rückgängig gemacht |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Leere Teile bekommen im Anpassen-Modus keine Kästchen und Pfeile mehr, die auf dem nächsten Teil lagen |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Prozesslisten laden Programmsymbole bei einer gespeicherten Reihenfolge nicht mehr bei jeder Mausbewegung neu; die Deinstallation entfernt den Ordner auch bei Benutzernamen mit typografischem Apostroph |
+
+</details>
+
 ## 3.0.10
 
 - **Prozesslisten schneller da**: Beim Öffnen eines Detailfensters steht die RAM-Liste sofort, CPU und Datenträger folgen nach einer halben Sekunde statt erst mit dem nächsten Messtakt. Die Netzwerk-Liste kommt nach etwa einer halben Sekunde statt nach zwei bis drei, und mit Adminrechten steht dort bis dahin nicht mehr kurz der Hinweis, es fehlten Adminrechte

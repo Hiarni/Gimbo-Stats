@@ -63,6 +63,11 @@ pub fn busy() -> bool {
     matches!(state(), State::Checking | State::Busy(_))
 }
 
+/// Files are being replaced right now (the other updater waits for it: both touch sensors\).
+pub fn installing() -> bool {
+    matches!(state(), State::Busy(_))
+}
+
 pub fn set_window(hwnd: HWND) {
     WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
 }
@@ -125,6 +130,9 @@ pub fn check(auto: bool) {
 /// Download, check and install the version the last check found, then restart.
 pub fn install() {
     let State::Available(rel) = state() else { return };
+    if crate::lhm::installing() {
+        return;
+    }
     let Some(dir) = install_dir() else { return };
     set(State::Busy(Step::Stopping));
     spawn(move || {
@@ -135,7 +143,7 @@ pub fn install() {
         while crate::sensorhost::RUNNING.load(Ordering::SeqCst) && t0.elapsed() < std::time::Duration::from_secs(30) {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
-        let staging = dir.join("update");
+        let staging = dir.join(STAGING);
         let mut result: Result<(), String> = Err("other".into());
         crate::lhm::run_helper(&["--app-download", &rel.url, &rel.sha256, &staging.to_string_lossy()], |parts| match parts {
             ["P", "download", ..] => set(State::Busy(Step::Download)),
@@ -245,28 +253,34 @@ pub fn start_new_version() -> bool {
     }
 }
 
+/// The unpacked download, next to the program (a name no other program's folder has).
+const STAGING: &str = "GimboStats-update";
+
 /// Leftovers of an update: the old program files and the unpacked download. Only what an
-/// update leaves: "x.old" next to the "x" that replaced it, in the program folder and its
-/// direct subfolders (sensors, licenses). A portable copy may sit in Downloads or on the
-/// desktop: other files there, and folders behind links, are never touched.
+/// update leaves: "x.old" next to the "x" that replaced it, in the program folder, sensors and
+/// licenses. A portable copy may sit in Downloads or on the desktop: other files and folders
+/// there are never touched.
 pub fn cleanup() {
     let Some(dir) = install_dir() else { return };
-    let _ = std::fs::remove_dir_all(dir.join("update"));
-    fn sweep(d: &Path, depth: u32) {
-        let Ok(entries) = std::fs::read_dir(d) else { return };
+    cleanup_in(&dir);
+}
+
+fn cleanup_in(dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir.join(STAGING));
+    // up to 3.0.10 the download was unpacked to "update": only removed when it holds our program
+    let legacy = dir.join("update");
+    if legacy.join("GimboStats.exe").is_file() {
+        let _ = std::fs::remove_dir_all(&legacy);
+    }
+    for d in [dir.to_path_buf(), dir.join("sensors"), dir.join("licenses")] {
+        let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for e in entries.flatten() {
-            let Ok(t) = e.file_type() else { continue };
             let p = e.path();
-            if t.is_dir() {
-                if depth > 0 {
-                    sweep(&p, depth - 1);
-                }
-            } else if t.is_file() && p.extension().is_some_and(|x| x == "old") && p.with_extension("").is_file() {
+            if e.file_type().is_ok_and(|t| t.is_file()) && p.extension().is_some_and(|x| x == "old") && p.with_extension("").is_file() {
                 let _ = std::fs::remove_file(&p);
             }
         }
     }
-    sweep(&dir, 1);
 }
 
 /// The new version could not be started after an update was put in place: the sensors run on
@@ -284,6 +298,29 @@ fn spawn(f: impl FnOnce() + Send + 'static) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cleanup_leaves_files_of_other_programs_alone() {
+        let d = std::env::temp_dir().join(format!("gs-cleanup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |rel: &str| {
+            let p = d.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "x").unwrap();
+        };
+        for f in ["GimboStats.exe", "GimboStats.exe.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe"] {
+            put(f);
+        }
+        super::cleanup_in(&d);
+        assert!(!d.join("GimboStats.exe.old").exists() && !d.join("sensors/a.dll.old").exists());
+        assert!(!d.join("GimboStats-update").exists());
+        // a folder "update" of the user's and files in other folders stay
+        assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists());
+        put("update/GimboStats.exe");
+        super::cleanup_in(&d);
+        assert!(!d.join("update").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     use super::*;
 
     #[test]

@@ -12,6 +12,41 @@
 
 </div>
 
+## 3.0.11
+
+- **No more stalls, also with a detail window open**: listing and finding the drives now always runs alongside. Until now every open detail window asked all drives in the sampling loop, and a hanging drive held up the taskbar
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-21.svg" alt="21 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A settings file with a mistake is no longer silently replaced by the defaults at start: a notification says what happened, and your version is kept as config.toml.bad |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Cleaning up after an update no longer deletes a folder of your own named "update" or other programs' .old files next to a portable copy (e.g. in Downloads) |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The data cap warning and resetting the statistics no longer write on the UI thread: no short stall with a slow disk |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The app update and the sensor library update wait for each other instead of swapping files in the sensor folder at the same time |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | An update through winget or the installer while the app runs no longer stops halfway on a file the sensor helper still holds |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The sensor library update unpacks the checked files next to the program instead of the temp folder, where other programs could have swapped them |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | The steadily growing memory alert no longer comes again after waking from sleep |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Unknown widget names in the settings file (a typo, a newer version) no longer make dragging move the wrong widget |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | When Windows refuses the more transparent background, the detail window is no longer created anew on every frame and closes again with a click outside |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | After a crash the network trace no longer runs on until the PC restarts: the next start ends it |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | When the network trace fails, Gimbo Stats tries again after a minute instead of every second with a log line |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Restarting the sensor helper no longer holds up the measuring for up to two seconds |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Esc or a click outside while dragging a part no longer saves the order unnoticed |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | When saving the statistics fails (file locked for a moment), it is tried again instead of forgotten |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The data cap counts like providers do, 1 GB = 1000 MB: the 100 % warning came about 7 % too late before |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | If the admin task stays after uninstalling (prompt declined), a message says so |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A settings backup saved as ANSI by an editor can be restored |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Used video memory is right again after a driver update without restarting Gimbo Stats |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Resetting the statistics while traffic.csv was locked is no longer undone |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Empty parts no longer get check boxes and arrows in customise mode that sat on the next part |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | Process lists no longer reload program icons on every mouse move with a saved order; uninstalling removes the folder also for user names with a typographic apostrophe |
+
+</details>
+
 ## 3.0.10
 
 - **Process lists appear sooner**: opening a detail window shows the memory list at once, CPU and disk follow after half a second instead of the next sample. The network list comes after about half a second instead of two to three, and with admin rights it no longer briefly says that admin rights are missing

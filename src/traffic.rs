@@ -449,6 +449,8 @@ struct Shared {
     /// read again before the first write and what was counted meanwhile is added to it, so a
     /// moment's lock at start never costs the history
     unread: bool,
+    /// resets made while `unread`: applied to the file's history before the count is added
+    resets: Vec<Option<(Day, Day)>>,
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -476,7 +478,11 @@ fn read_store(p: &std::path::Path) -> std::io::Result<Option<(Store, bool)>> {
 /// The store at start: traffic.csv, or the copy of the write before (traffic.csv.bak) when the
 /// file is missing or damaged; (store, unread).
 fn load() -> (Store, bool) {
-    let p = path();
+    load_from(&path())
+}
+
+fn load_from(p: &std::path::Path) -> (Store, bool) {
+    let p = p.to_path_buf();
     match read_store(&p) {
         Ok(Some((st, true))) => (st, false),
         Ok(found) => {
@@ -501,12 +507,13 @@ pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     let sh = g.get_or_insert_with(|| {
         let (store, unread) = if cfg!(test) { (Store::default(), false) } else { load() };
-        Shared { store, dirty: false, saved: Instant::now(), due: false, unread }
+        Shared { store, dirty: false, saved: Instant::now(), due: false, unread, resets: Vec::new() }
     });
     f(&mut sh.store)
 }
 
-/// A change made through `with` that must reach the file soon (reset).
+/// A change made through `with` that must reach the file soon (a warning given). The chores
+/// thread writes it within seconds; never here, on the UI thread (a busy disk would stall it).
 pub fn changed() {
     if let Ok(mut g) = SHARED.lock() {
         if let Some(sh) = g.as_mut() {
@@ -514,7 +521,29 @@ pub fn changed() {
             sh.due = true;
         }
     }
-    save_if_due();
+}
+
+/// A data cap in bytes: providers count 1 GB as 10^9 bytes, not 2^30.
+pub fn cap_bytes(gb: u32) -> u64 {
+    gb as u64 * 1_000_000_000
+}
+
+/// Bytes against a data cap, in the provider's GB: "93,4 GB".
+pub fn cap_gb_text(bytes: u64) -> String {
+    format!("{} GB", crate::util::format_decimal(bytes as f64 / 1e9, 1))
+}
+
+/// Forget the whole history (None) or the days of a range, also in a file not read yet.
+pub fn reset(range: Option<(Day, Day)>) {
+    with(|st| st.reset(range));
+    if let Ok(mut g) = SHARED.lock() {
+        if let Some(sh) = g.as_mut() {
+            if sh.unread {
+                sh.resets.push(range);
+            }
+        }
+    }
+    changed();
 }
 
 /// One sample of the collector: the bytes per adapter since the last one, over `secs`.
@@ -575,6 +604,9 @@ fn save_inner(force: bool) {
         let Ok(mut g) = SHARED.lock() else { return };
         let Some(sh) = g.as_mut() else { return };
         if let Some(mut st) = earlier.filter(|_| sh.unread) {
+            for r in sh.resets.drain(..) {
+                st.reset(r);
+            }
             st.merge(&sh.store);
             sh.store = st;
             sh.unread = false;
@@ -606,6 +638,12 @@ fn save_inner(force: bool) {
     });
     if let Err(e) = ok {
         crate::log!("traffic: could not write {}: {e}", p.display());
+        // tried again later (or at exit), not forgotten until the next byte is counted
+        if let Ok(mut g) = SHARED.lock() {
+            if let Some(sh) = g.as_mut() {
+                sh.dirty = true;
+            }
+        }
     }
 }
 
@@ -662,6 +700,26 @@ mod tests {
         assert!(st.per_adapter(from, to).is_empty());
         assert!(st.per_day(from, to, &|_| true).is_empty());
         assert_eq!(st.csv(from, to, &|_| true, ';', ["a", "b", "c", "d"]).lines().count(), 1);
+    }
+
+    #[test]
+    fn a_damaged_file_is_replaced_by_the_backup_and_kept_as_bad() {
+        let d = std::env::temp_dir().join(format!("gs-traffic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("traffic.csv");
+        let good = sample();
+        std::fs::write(p.with_extension("csv.bak"), good.to_text()).unwrap();
+        // cut short: the version line is missing
+        std::fs::write(&p, "d,20000,1,2\n").unwrap();
+        let (st, unread) = load_from(&p);
+        assert!(!unread);
+        assert_eq!(st.total(), good.total());
+        assert!(p.with_extension("csv.bad").exists());
+        // no file at all and no backup: an empty start, nothing marked unread
+        let _ = std::fs::remove_dir_all(&d);
+        let (st, unread) = load_from(&p);
+        assert_eq!((st.total(), unread), ((0, 0), false));
     }
 
     fn sample() -> Store {

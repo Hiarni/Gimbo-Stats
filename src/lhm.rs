@@ -47,6 +47,11 @@ pub fn busy() -> bool {
     matches!(state(), State::Checking | State::Busy(_))
 }
 
+/// Files are being replaced right now (the other updater waits for it: both touch sensors\).
+pub fn installing() -> bool {
+    matches!(state(), State::Busy(_))
+}
+
 pub fn set_window(hwnd: HWND) {
     WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
 }
@@ -102,6 +107,9 @@ pub fn check() {
 /// Install the version the last check found.
 pub fn install() {
     let State::Available(version) = state() else { return };
+    if crate::update::installing() {
+        return;
+    }
     set(State::Busy(Step::Stopping));
     spawn(move || {
         // the helper keeps its libraries open: stopped for the swap, started again after it

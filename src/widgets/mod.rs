@@ -303,31 +303,42 @@ pub trait Widget {
     fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData);
 }
 
+/// The widget a config name stands for; None for a name this version does not know.
+pub fn make(name: &str) -> Option<Box<dyn Widget>> {
+    let w: Box<dyn Widget> = match name {
+        "cpu_bars" => Box::new(CpuBars),
+        "cpu_line" => Box::new(Line(Kind::Cpu)),
+        "cpu_mini" => Box::new(Mini(Kind::Cpu)),
+        "cpu_ring" => Box::new(Ring(Kind::Cpu)),
+        "gpu_ring" => Box::new(Ring(Kind::Gpu)),
+        "mem_ring" => Box::new(Ring(Kind::Mem)),
+        "gpu" => Box::new(Mini(Kind::Gpu)),
+        "gpu_line" => Box::new(Line(Kind::Gpu)),
+        "mem" => Box::new(Mini(Kind::Mem)),
+        "mem_line" => Box::new(Line(Kind::Mem)),
+        "mem_text" => Box::new(MemText),
+        "disk" => Box::new(Speed(Kind::Disk)),
+        "disk_chart" => Box::new(DualChart(Kind::Disk)),
+        "net" => Box::new(Speed(Kind::Net)),
+        "net_chart" => Box::new(DualChart(Kind::Net)),
+        "battery" => Box::new(BatteryWidget),
+        "temp" => Box::new(TempWidget),
+        _ => return None,
+    };
+    Some(w)
+}
+
 pub fn build(names: &[String]) -> Vec<Box<dyn Widget>> {
-    let mut out: Vec<Box<dyn Widget>> = Vec::new();
-    for n in names {
-        match n.as_str() {
-            "cpu_bars" => out.push(Box::new(CpuBars)),
-            "cpu_line" => out.push(Box::new(Line(Kind::Cpu))),
-            "cpu_mini" => out.push(Box::new(Mini(Kind::Cpu))),
-            "cpu_ring" => out.push(Box::new(Ring(Kind::Cpu))),
-            "gpu_ring" => out.push(Box::new(Ring(Kind::Gpu))),
-            "mem_ring" => out.push(Box::new(Ring(Kind::Mem))),
-            "gpu" => out.push(Box::new(Mini(Kind::Gpu))),
-            "gpu_line" => out.push(Box::new(Line(Kind::Gpu))),
-            "mem" => out.push(Box::new(Mini(Kind::Mem))),
-            "mem_line" => out.push(Box::new(Line(Kind::Mem))),
-            "mem_text" => out.push(Box::new(MemText)),
-            "disk" => out.push(Box::new(Speed(Kind::Disk))),
-            "disk_chart" => out.push(Box::new(DualChart(Kind::Disk))),
-            "net" => out.push(Box::new(Speed(Kind::Net))),
-            "net_chart" => out.push(Box::new(DualChart(Kind::Net))),
-            "battery" => out.push(Box::new(BatteryWidget)),
-            "temp" => out.push(Box::new(TempWidget)),
-            other => crate::log!("unknown widget '{other}' in config"),
-        }
-    }
-    out
+    names
+        .iter()
+        .filter_map(|n| {
+            let w = make(n);
+            if w.is_none() {
+                crate::log!("unknown widget '{n}' in config");
+            }
+            w
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------- label column

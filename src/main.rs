@@ -51,7 +51,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -435,6 +435,7 @@ fn main() {
     // what an update left behind: the old program files, the unpacked download (only the one
     // instance: a second start must not take the download of an update in progress)
     update::cleanup();
+    metrics::netproc::stop_stale();
 
     let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).expect("module handle").into() };
 
@@ -1188,7 +1189,7 @@ impl App {
         }
         let today = traffic::now_local().0;
         let start = traffic::cycle_start(today, self.cfg.traffic_cap_day);
-        let cap = self.cfg.traffic_cap_gb as u64 * 1024 * 1024 * 1024;
+        let cap = traffic::cap_bytes(self.cfg.traffic_cap_gb);
         let (used, warned) = traffic::with(|st| {
             let (rx, tx) = st.sum(start, today, &|_| true);
             (rx + tx, st.warned)
@@ -1207,7 +1208,7 @@ impl App {
         traffic::changed();
         let body = i18n::tf(
             if level >= 100 { "traffic.cap_reached" } else { "traffic.cap_80" },
-            &[("used", &util::format_bytes(used)), ("cap", &self.cfg.traffic_cap_gb.to_string()), ("date", &traffic::date_text(start))],
+            &[("used", &traffic::cap_gb_text(used)), ("cap", &self.cfg.traffic_cap_gb.to_string()), ("date", &traffic::date_text(start))],
         );
         log!("traffic: {}", body.replace('\n', " "));
         self.notify(&t("traffic.cap_title_toast"), &body, ClickAction::Panel(Kind::Net));
@@ -1341,7 +1342,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.visible && !self.drives.visible && !self.fullscreen_hidden;
+                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.visible && !self.drives.visible && !self.fullscreen_hidden && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
@@ -1358,6 +1359,10 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
+        if let Some(e) = config::take_broken() {
+            let body = i18n::tf("settings.config_error_start_body", &[("err", &parse_error_detail(&e))]);
+            self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
+        }
         if config::changed_on_disk() {
             self.reload_changed_file();
         }
@@ -2055,13 +2060,7 @@ impl App {
                 self.apply_config(c, false);
             }
             Err(e) => {
-                let msg = e.to_string();
-                let lines: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('|') && !l.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
-                let detail = match (lines.first(), lines.last()) {
-                    (Some(a), Some(b)) if a != b => format!("{a}: {b}"),
-                    (Some(a), _) => a.to_string(),
-                    _ => String::new(),
-                };
+                let detail = parse_error_detail(&e.to_string());
                 log!("config.toml changed on disk but does not parse, kept the settings: {detail}");
                 // the next save writes the settings in use over the file: the edited version
                 // stays as config.toml.bad so nothing typed is lost
@@ -2475,7 +2474,8 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         }
         WM_LBUTTONUP => {
             let (captured, moved) = with_app(|app| (app.popup.bar_dragging() || app.popup.item_dragging(), app.popup.release_item())).unwrap_or((false, None));
-            if captured {
+            // also when the window was hidden mid-drag (the drag is gone, the capture is not)
+            if captured || unsafe { GetCapture() } == hwnd {
                 let _ = ReleaseCapture();
             }
             with_app(|app| match moved {
@@ -2658,7 +2658,7 @@ fn config_export(owner: HWND) {
 /// administrator option stays as it is: it belongs to the logon task, not to the file.
 fn config_import(owner: HWND) {
     let Some(path) = config_dialog(owner, false) else { return };
-    let parsed = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| {
+    let parsed = config::read_text(&path).map_err(|e| e.to_string()).and_then(|s| {
         // any TOML file parses (missing keys get their defaults): one of ours has the widget list
         let ours = toml::from_str::<toml::Table>(&s).map(|t| t.contains_key("widgets") || t.contains_key("config_version")).unwrap_or(true);
         if !ours {
@@ -3070,8 +3070,7 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                             let text = wide(&question);
                             let title = wide(&t("traffic.title"));
                             if MessageBoxW(hwnd, pcwstr(&text), pcwstr(&title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES {
-                                traffic::with(|st| st.reset(range));
-                                traffic::changed();
+                                traffic::reset(range);
                                 log!("traffic: reset {range:?}");
                                 with_app(|app| {
                                     app.metrics.traffic = traffic::summary();
@@ -3459,5 +3458,16 @@ mod tests {
         assert_eq!(font_step_max(1.5, 1, 1.5), 1.5);
         assert_eq!(font_step_max(1.4, 1, 1.5), 1.5);
         assert_eq!(font_step_max(1.0, -1, 1.5), 0.9);
+    }
+}
+
+/// The gist of a TOML parse error for a notification: its first and last line, without the
+/// quoted source lines.
+fn parse_error_detail(msg: &str) -> String {
+    let lines: Vec<&str> = msg.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('|') && !l.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
+    match (lines.first(), lines.last()) {
+        (Some(a), Some(b)) if a != b => format!("{a}: {b}"),
+        (Some(a), _) => a.to_string(),
+        _ => String::new(),
     }
 }

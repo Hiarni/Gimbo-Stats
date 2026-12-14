@@ -5,7 +5,7 @@
 //! Traffic to the machine itself (127.0.0.1, ::1) is left out, as the adapters do not see it.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use windows::core::{GUID, PCWSTR, PWSTR};
 use windows::Win32::System::Diagnostics::Etw::{
@@ -22,6 +22,23 @@ const KEYWORDS: u64 = 0x10 | 0x20;
 /// pid -> (bytes received, bytes sent) since the session started
 static TOTALS: Mutex<Option<HashMap<u32, (u64, u64)>>> = Mutex::new(None);
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Which start the reader thread belongs to: an old reader ending must not touch a newer session.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// After a failure the next try waits a minute (no attempt and log line every second).
+static RETRY_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn failed(what: &str) {
+    crate::log!("network per process: {what}; trying again in a minute");
+    *RETRY_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+}
+
+/// At start, with admin rights: a session left running by an instance that crashed or was
+/// killed (it would go on collecting every packet until the next reboot).
+pub fn stop_stale() {
+    if crate::admin::is_elevated() {
+        stop_session(&session_name());
+    }
+}
 
 fn session_name() -> Vec<u16> {
     let name = match crate::util::instance_tag() {
@@ -65,6 +82,9 @@ pub fn set_active(on: bool) {
     if on == RUNNING.load(Ordering::Relaxed) {
         return;
     }
+    if on && RETRY_AT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| std::time::Instant::now() < t) {
+        return;
+    }
     let name = session_name();
     if !on {
         // ProcessTrace on the reader thread returns once the session is gone
@@ -79,18 +99,27 @@ pub fn set_active(on: bool) {
     let mut handle = CONTROLTRACE_HANDLE::default();
     let err = unsafe { StartTraceW(&mut handle, PCWSTR(name.as_ptr()), props.as_mut_ptr() as *mut _) };
     if err.is_err() {
-        crate::log!("network per process: no trace session ({})", err.0);
+        failed(&format!("no trace session ({})", err.0));
         return;
     }
     let err = unsafe { EnableTraceEx2(handle, &PROVIDER, EVENT_CONTROL_CODE_ENABLE_PROVIDER.0, TRACE_LEVEL_INFORMATION as u8, KEYWORDS, 0, 0, None) };
     if err.is_err() {
-        crate::log!("network per process: provider not enabled ({})", err.0);
+        failed(&format!("provider not enabled ({})", err.0));
         stop_session(&name);
         return;
     }
     *TOTALS.lock().unwrap_or_else(|e| e.into_inner()) = Some(HashMap::new());
     RUNNING.store(true, Ordering::Relaxed);
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
+        // the reader ended while the session should still run (opening failed, stopped from
+        // outside): marked as stopped, tried again a minute later
+        let ended = |what: &str| {
+            if GENERATION.load(Ordering::SeqCst) == generation && RUNNING.swap(false, Ordering::Relaxed) {
+                *TOTALS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                failed(what);
+            }
+        };
         let mut name = name;
         let mut log = EVENT_TRACE_LOGFILEW { LoggerName: PWSTR(name.as_mut_ptr()), ..Default::default() };
         log.Anonymous1.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
@@ -98,11 +127,12 @@ pub fn set_active(on: bool) {
         unsafe {
             let h = OpenTraceW(&mut log);
             if h.Value == u64::MAX {
-                crate::log!("network per process: session not opened");
+                ended("session not opened");
                 return;
             }
             let _ = ProcessTrace(&[h], None, None);
             let _ = CloseTrace(h);
+            ended("session ended");
         }
     });
 }

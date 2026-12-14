@@ -82,7 +82,8 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
         if e.file_type()?.is_dir() {
             size += copy_dir(&e.path(), &target)?;
         } else {
-            size += std::fs::copy(e.path(), &target)?;
+            // the old sensor helper may still hold its libraries for a moment after the app ended
+            size += copy_retry(&e.path(), &target)?;
         }
     }
     Ok(size)
@@ -334,6 +335,14 @@ pub fn uninstall(quiet: bool) {
     // the Run entry, and the logon task of the administrator option (Windows asks once)
     crate::admin::refresh_task();
     crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
+    // the admin prompt was declined: the task would start whatever is put at this path later,
+    // with administrator rights; the user has to know it is still there
+    if crate::admin::task_present() {
+        crate::log!("uninstall: the logon task GimboStats is still there");
+        if !quiet {
+            message(&t("install.task_left"), MB_OK | MB_ICONWARNING);
+        }
+    }
     // the folder before the Apps entry that names it goes
     let dir = installed_dir();
     let _ = std::fs::remove_file(shortcut_path());
@@ -358,7 +367,7 @@ pub fn uninstall(quiet: bool) {
         let script = format!(
             "Wait-Process -Id {} -Timeout 60 -ErrorAction SilentlyContinue; Remove-Item -LiteralPath '{}' -Recurse -Force -ErrorAction SilentlyContinue",
             std::process::id(),
-            dir.display().to_string().replace('\'', "''")
+            ps_quote(&dir.display().to_string())
         );
         let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         let ps = system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
@@ -369,4 +378,25 @@ pub fn uninstall(quiet: bool) {
             .spawn();
     }
     let _ = PCWSTR::null();
+}
+
+/// Text for a single-quoted PowerShell string: PowerShell also takes the typographic quotes
+/// (‘ ’ ‚ ‛) as quotes, so they are doubled like '.
+fn ps_quote(s: &str) -> String {
+    s.chars().fold(String::new(), |mut out, c| {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+        out
+    })
+}
+
+#[cfg(test)]
+mod ps_quote_tests {
+    #[test]
+    fn every_kind_of_single_quote_is_doubled() {
+        assert_eq!(super::ps_quote(r"C:\Users\O’Neill\it's"), r"C:\Users\O’’Neill\it''s");
+        assert_eq!(super::ps_quote("a‘b‚c‛d"), "a‘‘b‚‚c‛‛d");
+    }
 }

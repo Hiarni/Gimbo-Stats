@@ -146,6 +146,9 @@ pub struct Popup {
     native: crate::backdrop::Mode,
     /// the background in use: `native`, or the accent policy for "more transparent"
     backdrop: crate::backdrop::Mode,
+    /// the background the window was made for (Windows may have refused it: `backdrop` is the
+    /// one it got); a new window only when the wish changes, not on every frame
+    wanted: crate::backdrop::Mode,
     /// what the DWM background was last set up for: mode, dark theme, opacity
     applied: Option<(crate::backdrop::Mode, bool, crate::backdrop::Opacity)>,
     /// background opacity from the menu
@@ -266,6 +269,7 @@ impl Popup {
             anim_halo: None,
             native,
             backdrop,
+            wanted: crate::backdrop::mode_for(native, opacity),
             applied: None,
             opacity,
             canvas: Canvas::new(),
@@ -465,6 +469,8 @@ impl Popup {
             }
             self.visible = false;
             self.editing = false;
+            // a part being dragged when the window went (Esc, a click elsewhere) stays put
+            self.drag = None;
             self.hidden_at = Some(Instant::now());
             // the "copied" tick ends with the window, and its timer with it
             self.copied = None;
@@ -652,7 +658,8 @@ impl Popup {
         let sh = if layered { blur + sh_dy } else { 0 };
         if !layered {
             // system material <-> accent policy: only a new window takes the other one
-            if crate::backdrop::mode_for(self.native, self.opacity) != self.backdrop {
+            if crate::backdrop::mode_for(self.native, self.opacity) != self.wanted {
+                self.wanted = crate::backdrop::mode_for(self.native, self.opacity);
                 if let Some((hwnd, backdrop, native)) = create_window(self.hinstance, &self.class, self.native, self.opacity) {
                     unsafe {
                         let _ = DestroyWindow(self.hwnd);
@@ -734,6 +741,7 @@ impl Popup {
             indent: 0,
             locks: &mut self.locks,
             // the measuring pass leaves the frozen process list alone and sees no mouse
+            measuring,
             frozen: if measuring { &mut scratch } else { &mut self.frozen },
             mouse: if measuring { None } else { self.mouse },
             copied: copied.clone(),
@@ -969,6 +977,8 @@ struct Ui<'a> {
     /// left offset of row labels (room for an icon in the process lists)
     indent: i32,
     locks: &'a mut Vec<Lock>,
+    /// the first of two passes (it only measures): leaves the icon cache alone
+    measuring: bool,
     frozen: &'a mut Option<Vec<crate::metrics::processes::ProcInfo>>,
     /// mouse position in content coords, when over the popup
     mouse: Option<(i32, i32)>,
@@ -1326,6 +1336,10 @@ impl Ui<'_> {
     fn finish(&mut self, m: Mark) -> bool {
         let hidden = self.is_hidden(&m.key);
         if self.editing {
+            // nothing drawn (a table without rows): no controls, they would sit on the next part's
+            if self.y == m.y {
+                return false;
+            }
             if hidden {
                 self.c.fade_rect(0, m.y, self.full_w - self.edit_w, self.y - m.y, 0.3);
             }
@@ -1957,7 +1971,9 @@ impl Ui<'_> {
         };
         let list = &shown[..];
         let pinned: Vec<u32> = self.locks.iter().map(|l| l.snap.pid).collect();
-        if local {
+        // the measuring pass sees the live list, not the frozen one shown: trimming the icons to
+        // it would open the processes of the frozen rows again on every frame
+        if local && !self.measuring {
             let alive: Vec<u32> = list.iter().map(|p| p.pid).chain(pinned.iter().cloned()).collect();
             self.icons.retain_pids(&alive);
         }

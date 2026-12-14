@@ -1107,11 +1107,11 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let start = traffic::cycle_start(today, cfg.traffic_cap_day);
             let (rx, tx) = st.sum(start, today, &|_| true);
             let used = rx + tx;
-            let cap = cfg.traffic_cap_gb as u64 * 1024 * 1024 * 1024;
+            let cap = traffic::cap_bytes(cfg.traffic_cap_gb);
             let frac = (used as f64 / cap as f64) as f32;
             let head = tf("traffic.cap_period", &[("date", &traffic::date_text(start))]);
             ui.c.draw_text(&head, x + p, ty, f, ui.t.text);
-            let value = format!("{} / {} GB", format_bytes(used), cfg.traffic_cap_gb);
+            let value = format!("{} / {} GB", traffic::cap_gb_text(used), cfg.traffic_cap_gb);
             let vw = ui.c.measure_text(&value, f).0;
             ui.c.draw_text(&value, x + cw - p - vw, ty, f, ui.t.text);
             let hw = ui.c.measure_text(&head, f).0;

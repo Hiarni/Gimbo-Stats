@@ -340,6 +340,18 @@ pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
     }))
 }
 
+/// The parse error of a config.toml that did not parse at start (the defaults are in use).
+static BROKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Once: the error of a config.toml that did not parse at start; saving is allowed from now on
+/// (the user's text stays as config.toml.bad).
+pub fn take_broken() -> Option<String> {
+    let e = BROKEN.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    read_ok();
+    remember_stamp();
+    Some(e)
+}
+
 /// The file was read (and taken over or found faulty): saving may write it again.
 pub fn read_ok() {
     UNREAD.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -395,12 +407,14 @@ impl Config {
             Ok(s) => match Self::parse(&s) {
                 Ok(c) => c,
                 Err(e) => {
-                    crate::log!("config parse error: {e}; keeping the file as config.toml.bad, using defaults");
+                    crate::log!("config parse error: {e}; keeping a copy as config.toml.bad, using defaults");
                     // a copy of the text already read: works even when the file cannot be
                     // renamed (opened elsewhere without delete sharing)
-                    if std::fs::write(path.with_extension("toml.bad"), &s).is_ok() {
-                        Config::default().save();
-                    }
+                    let _ = std::fs::write(path.with_extension("toml.bad"), &s);
+                    // the file stays as it is until the user has been told (first tick), and
+                    // no restart with admin rights comes from the defaults meanwhile
+                    UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                    *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
                     Config::default()
                 }
             },
@@ -461,6 +475,9 @@ impl Config {
 
     /// Clamp values a hand-edited file may have put out of range.
     pub fn sanitize(&mut self) {
+        // names this version does not know (a typo, a newer version's widget) would shift every
+        // place after them: the taskbar counts only the widgets it built
+        self.widgets.retain(|w| crate::widgets::make(w).is_some());
         if self.config_version < CONFIG_VERSION {
             // version 0 = winstats-era files: the ping went to 1.1.1.1 by default; Gimbo Stats
             // only pings when the user sets a host

@@ -230,6 +230,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
             Ok(Cmd::WatchProcesses(on)) => metrics.watch_processes(on, details),
             Ok(Cmd::BeginDetails) => {
                 details = true;
+                RESCAN.store(true, std::sync::atomic::Ordering::Relaxed);
+                DRIVES_WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
                 crate::metrics::netproc::set_active(popup == Some(crate::widgets::Kind::Net));
                 next = next.min(Instant::now() + Duration::from_millis(500));
                 metrics.begin_details();
@@ -250,6 +252,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     // without publishing it, the next tick measures from here
                     suspended = false;
                     metrics.update(false);
+                    // growth over the sleep is no growth: measured afresh
+                    growth.clear();
+                    growth_at = Instant::now();
+                    metrics.data.mem_growth = None;
                     next = Instant::now() + interval(&settings);
                     crate::log!("collector: resumed");
                 }
@@ -261,8 +267,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         match c {
                             Chore::Disks(found) => metrics.set_disks(found),
                             Chore::LowDrive(d) => metrics.data.low_drive = d,
+                            Chore::Drives(list, letters) => metrics.set_drives(list, &letters),
                         }
                     }
+                    DRIVES_WANTED.store(details, std::sync::atomic::Ordering::Relaxed);
                     // the network trace runs only while the network window shows its list
                     crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
                     metrics.update(details);
@@ -353,25 +361,42 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
 enum Chore {
     Disks(Vec<crate::metrics::disks::PhysicalDisk>),
     LowDrive(Option<crate::metrics::drives::Drive>),
+    Drives(Vec<crate::metrics::drives::Drive>, Vec<(String, u32)>),
 }
 
-/// A thread for the slow jobs: the traffic file every 15 s if due, the drives once a minute.
-/// It ends when the collector is gone.
+/// A detail window is open: the chores thread lists the drives every second.
+static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A window opened: the physical disks are looked for again at once (one plugged in since).
+static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A thread for the slow jobs: the traffic file every 15 s if due, the lowest drive and the
+/// physical disks once a minute, the drive list every second while a window shows it. It ends
+/// when the collector is gone.
 fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
+    use std::sync::atomic::Ordering::Relaxed;
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().name("chores".into()).spawn(move || {
         for n in 0u64.. {
-            crate::traffic::save_if_due();
-            if n % 4 == 0 {
-                if tx.send(Chore::LowDrive(crate::metrics::drives::lowest_fixed())).is_err() {
-                    return;
-                }
-                // the disks were found at the start
-                if n > 0 && tx.send(Chore::Disks(crate::metrics::disks::enumerate())).is_err() {
+            if n % 15 == 0 {
+                crate::traffic::save_if_due();
+            }
+            let mut out = Vec::new();
+            if n % 60 == 0 {
+                out.push(Chore::LowDrive(crate::metrics::drives::lowest_fixed()));
+            }
+            // the disks were found at the start
+            if RESCAN.swap(false, Relaxed) || (n > 0 && n % 60 == 0) {
+                out.push(Chore::Disks(crate::metrics::disks::enumerate()));
+            }
+            if DRIVES_WANTED.load(Relaxed) {
+                out.push(Chore::Drives(crate::metrics::drives::list(), crate::metrics::drives::letters_by_disk()));
+            }
+            for c in out {
+                if tx.send(c).is_err() {
                     return;
                 }
             }
-            std::thread::sleep(Duration::from_secs(15));
+            std::thread::sleep(Duration::from_secs(1));
         }
     });
     rx

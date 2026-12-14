@@ -284,6 +284,9 @@ pub struct Metrics {
     net: net::Net,
     pdh: Option<pdh::Pdh>,
     gpu_dev: gpu::Gpu,
+    /// when the adapter may be looked for again (its counters vanished: a driver update gives it
+    /// a new LUID)
+    gpu_retry: std::time::Instant,
     procs: processes::Processes,
     disk_letter: String,
     /// Display order: hardware index of each displayed core (P-cores first, then E-cores).
@@ -376,6 +379,7 @@ impl Metrics {
             net: net::Net::new(net_disabled),
             pdh,
             gpu_dev,
+            gpu_retry: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             disk_letter: disk_letter.to_string(),
             cpu_order,
@@ -415,14 +419,9 @@ impl Metrics {
         self.data.disks = disks::with_disabled(std::mem::take(&mut self.data.disks), disabled);
     }
 
-    /// The physical disks again: a USB drive plugged in since the start appears (in the popup,
-    /// the drives window and the sum when some disks are off), one unplugged goes. What is known
-    /// of a disk that stays (its temperature, SSD or not) stays with it.
-    fn rescan_disks(&mut self) {
-        self.set_disks(disks::enumerate());
-    }
-
-    /// The physical disks found now (a drive plugged in or out since), their readings kept.
+    /// The physical disks found now: a USB drive plugged in since the start appears (in the
+    /// popup, the drives window and the sum when some disks are off), one unplugged goes. What is
+    /// known of a disk that stays (its temperature, SSD or not) stays with it.
     pub fn set_disks(&mut self, found: Vec<disks::PhysicalDisk>) {
         let mut fresh = disks::with_disabled(found, &self.disks_disabled);
         for n in fresh.iter_mut() {
@@ -463,8 +462,14 @@ impl Metrics {
     }
 
     /// Called when the popup opens so the first per-process sample is not garbage.
+    /// The drives and their letters, as the chores thread found them (on a busy or sleeping
+    /// disk that can take a while, never here).
+    pub fn set_drives(&mut self, list: Vec<drives::Drive>, letters: &[(String, u32)]) {
+        self.data.drives = list;
+        disks::apply_letters(&mut self.data.disks, letters);
+    }
+
     pub fn begin_details(&mut self) {
-        self.rescan_disks();
         self.procs.reset();
         self.procs.update();
         // memory needs no second sample: shown at once (CPU, disk and network follow shortly)
@@ -497,10 +502,15 @@ impl Metrics {
         self.gpu_dev.update();
         // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
         // only this program's own, which is next to nothing
-        d.vram_used = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid)).unwrap_or(self.gpu_dev.vram_used);
+        let dedicated = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid));
+        if dedicated.is_none() && !self.gpu_dev.luid.is_empty() && std::time::Instant::now() >= self.gpu_retry {
+            // the adapter was restarted (driver update): found again, at most once a minute
+            self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            self.gpu_dev = gpu::Gpu::new();
+            self.gpu_dev.update();
+        }
+        d.vram_used = dedicated.unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;
-        d.drives = drives::list();
-        disks::set_letters(&mut d.disks);
         d.battery_detail = battery::detail();
         d.battery_packs = if d.battery.is_some() { battery::packs() } else { Vec::new() };
         if let Some(p) = self.pdh.as_ref() {

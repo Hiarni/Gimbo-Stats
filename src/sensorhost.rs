@@ -322,9 +322,11 @@ impl Supervisor {
 impl Drop for SensorHost {
     fn drop(&mut self) {
         let _ = self.child.kill();
-        // a helper stuck in a driver call may not end at once: never block the collector on
-        // it (closing the job below ends it anyway)
-        self.wait_exit(std::time::Duration::from_secs(2));
+        // a helper stuck in a driver call may not end at once: the collector waits for it only
+        // when an update is about to replace its files (closing the job below ends it anyway)
+        if PAUSED.load(std::sync::atomic::Ordering::SeqCst) {
+            self.wait_exit(std::time::Duration::from_secs(2));
+        }
         if let Some(job) = self.job.take() {
             unsafe {
                 let _ = windows::Win32::Foundation::CloseHandle(job);

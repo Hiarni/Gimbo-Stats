@@ -108,7 +108,11 @@ static class LhmUpdate
 
             // the DLLs for .NET Framework 4.8 x64 of the final versions
             Line("P", "verify");
-            staging = Path.Combine(Path.GetTempPath(), "GimboStats-lhm-" + Guid.NewGuid().ToString("N"));
+            // next to the libraries, not in %TEMP%: a folder any program of the user can write
+            // to would let one swap a DLL between the check and the copy into a folder that
+            // runs with administrator rights
+            staging = Path.Combine(Dir, "lhm-staging");
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
             Directory.CreateDirectory(staging);
             foreach (var w in want)
             {
