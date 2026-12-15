@@ -64,7 +64,7 @@ pub fn secondary_trays() -> Vec<HWND> {
 /// Windows shows a taskbar on every display (Settings > Personalization > Taskbar > Taskbar
 /// behaviors); missing value: Windows' default, on.
 pub fn all_displays_enabled() -> bool {
-    crate::util::reg_dword_hkcu(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MMTaskbarEnabled") != Some(0)
+    crate::util::reg_dword(windows::Win32::System::Registry::HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MMTaskbarEnabled") != Some(0)
 }
 
 /// Rect of `child` expressed in `parent` client coordinates.

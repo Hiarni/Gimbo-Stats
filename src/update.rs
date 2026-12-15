@@ -200,8 +200,8 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
 /// `portable`: a copy that may sit in Downloads or on the desktop, so in this folder (not its
-/// subfolders, which are the program's) only program files replace one of the same name: a
-/// README.md of the user's own there stays.
+/// subfolders, which are the program's) a README of the user's own stays; the program's other
+/// files (Install.cmd, licenses) are replaced as usual.
 fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -212,8 +212,8 @@ fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>,
             swap_into(&src, &dst, done, false)?;
             continue;
         }
-        let program = src.extension().and_then(|x| x.to_str()).is_some_and(|x| ["exe", "dll", "config"].iter().any(|p| x.eq_ignore_ascii_case(p)));
-        if portable && !program && dst.exists() {
+        let readme = entry.file_name().to_str().is_some_and(|n| n.to_ascii_lowercase().starts_with("readme") && n.to_ascii_lowercase().ends_with(".md"));
+        if portable && readme && dst.exists() {
             continue;
         }
         let old = if dst.exists() {

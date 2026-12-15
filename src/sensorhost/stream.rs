@@ -50,6 +50,8 @@ pub struct SmartDrive {
     pub temp_crit: Option<i32>,
     pub nvme: bool,
     pub firmware: String,
+    /// the drive's name as the helper knows it; empty from older helpers and the fallbacks
+    pub model: String,
     pub attrs: Vec<SmartAttr>,
 }
 
@@ -82,6 +84,7 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
                 temp_crit: int(10).filter(|v| *v > 0),
                 nvme: f[11] == "1",
                 firmware: f.get(12).map(|s| s.to_string()).unwrap_or_default(),
+                model: f.get(13).map(|s| s.to_string()).unwrap_or_default(),
                 attrs: Vec::new(),
             });
         }

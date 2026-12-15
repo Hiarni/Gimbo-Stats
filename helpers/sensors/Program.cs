@@ -413,7 +413,10 @@ static class Program
         ulong hours = sm.MeasuredPowerOnHours > 0 ? sm.MeasuredPowerOnHours : sm.DetectedPowerOnHours;
         int d = st.DriveNumber;
         o.WriteLine(string.Join("\t", "D", n(d), sm.DiskStatus.ToString(), life, n(hours), n(sm.PowerOnCount), n(sm.HostReads), n(sm.HostWrites),
-            n(sm.Temperature), n(sm.TemperatureWarning), n(sm.TemperatureCritical), st.IsNVMe ? "1" : "0", Clean(st.FirmwareRev ?? st.Firmware)));
+            n(sm.Temperature), n(sm.TemperatureWarning), n(sm.TemperatureCritical), st.IsNVMe ? "1" : "0", Clean(st.FirmwareRev ?? st.Firmware),
+            // the name the app matches against Windows' model: a drive plugged in under the
+            // number of one just pulled must not get its SMART values
+            Clean(hw.Name)));
         if (sm.SmartAttributes == null) return;
         foreach (var a in sm.SmartAttributes)
         {

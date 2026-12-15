@@ -1190,10 +1190,9 @@ impl App {
                 Ok("toast") => {
                     // a sample notification (the card saves itself as toast.bmp; with Windows
                     // notifications on, Windows shows it)
-                    let mut body = i18n::tf("alerts.fired_charged", &[("value", "80 %"), ("limit", "80 %")]);
-                    body.push('\n');
-                    body.push_str(&t("alerts.click_battery"));
-                    self.notify(&t("alerts.title"), &body, ClickAction::Panel(Kind::Battery));
+                    let rule = alerts::Rule { enabled: true, metric: alerts::Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 };
+                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0 });
+                    self.notify(&t("alerts.title"), &body, click);
                     None
                 }
                 _ => None,
@@ -1262,68 +1261,15 @@ impl App {
         let most = (self.cfg.update_ms.max(250) as f32 * 2.0) / 1000.0;
         let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
         self.alerts_at = now;
-        let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt);
+        // a topmost card over a full-screen game or a presentation would disturb it (and may cost
+        // the game its fast presentation path); Windows keeps quiet too: the card waits
+        let quiet = self.fullscreen_hidden || (self.cfg.alerts.iter().any(|r| r.enabled) && notifications_quiet());
+        let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
         // one rule fires per sample (the others follow with the next ones): every card is seen
         if let Some(f) = fired.first() {
-            let metric = t(f.rule.metric.key());
-            let (value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
-            let secs = f.rule.seconds.to_string();
-            let key = if f.rule.above { "alerts.fired_above" } else { "alerts.fired_below" };
-            let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("seconds", &secs)]);
-            let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
-            if f.rule.metric.is_capture() {
-                // "The microphone has been in use for 34 min" / "In use by: Zoom"
-                let names = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
-                body = i18n::tf("alerts.fired_capture", &[("metric", &metric), ("minutes", &format!("{:.0}", f.value))]);
-                if !names.is_empty() {
-                    body.push('\n');
-                    body.push_str(&i18n::tf("alerts.used_by", &[("name", &names)]));
-                }
-                body.push('\n');
-                body.push_str(&t("alerts.click_privacy"));
-            } else if f.rule.metric == alerts::Metric::DiskFree {
-                // "Only 4.2 GB free left on C: (limit 10 GB)"
-                if let Some((drive, free)) = alerts::culprit(f.rule.metric, &self.metrics) {
-                    body = i18n::tf("alerts.fired_disk", &[("drive", &drive), ("free", &free), ("limit", &limit)]);
-                }
-                body.push('\n');
-                body.push_str(&t("alerts.click_storage"));
-            } else if f.rule.metric == alerts::Metric::BatteryCharged {
-                // "The battery is charged to 80 % … unplug now"
-                body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
-                body.push('\n');
-                body.push_str(&t("alerts.click_battery"));
-                click = ClickAction::Panel(Kind::Battery);
-            } else if f.rule.metric == alerts::Metric::MemGrowth {
-                // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
-                if let Some(g) = self.metrics.mem_growth.clone() {
-                    let hours = g.secs as f64 / 3600.0;
-                    let hours = if hours < 10.0 { util::format_decimal(hours, 1) } else { format!("{hours:.0}") };
-                    body = i18n::tf(
-                        "alerts.fired_growth",
-                        &[("name", &g.name), ("grown", &util::format_bytes(g.grown)), ("hours", &hours), ("now", &util::format_bytes(g.now))],
-                    );
-                }
-                body.push('\n');
-                body.push_str(&t("alerts.click_details"));
-                click = ClickAction::Panel(Kind::Mem);
-            } else if f.rule.metric.names_culprit() {
-                if let Some((name, amount)) = alerts::culprit(f.rule.metric, &self.metrics) {
-                    body.push('\n');
-                    body.push_str(&i18n::tf("alerts.culprit", &[("name", &name), ("value", &amount)]));
-                }
-                body.push('\n');
-                body.push_str(&t("alerts.click_details"));
-                click = ClickAction::Panel(if f.rule.metric == alerts::Metric::CpuLoad { Kind::Cpu } else { Kind::Mem });
-            }
+            let (body, click) = self.alert_card(f);
             log!("alert: {}", body.replace('\n', " "));
-            if self.fullscreen_hidden || notifications_quiet() {
-                // a topmost card over a full-screen game or a presentation would disturb it
-                // (and may cost the game its fast presentation path); Windows keeps quiet too
-                log!("alert not shown: full screen, presentation or Focus");
-            } else {
-                self.notify(&t("alerts.title"), &body, click);
-            }
+            self.notify(&t("alerts.title"), &body, click);
         }
         // sample the process lists only while a CPU / memory rule is counting towards firing
         let want = self.alerts.wants_processes(&self.cfg.alerts);
@@ -1331,6 +1277,62 @@ impl App {
             self.watching_processes = want;
             self.send(Cmd::WatchProcesses(want));
         }
+    }
+
+    /// The text of an alert's card and what a click on it opens.
+    fn alert_card(&self, f: &alerts::Fired) -> (String, ClickAction) {
+        let metric = t(f.rule.metric.key());
+        let (value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
+        let secs = f.rule.seconds.to_string();
+        let key = if f.rule.above { "alerts.fired_above" } else { "alerts.fired_below" };
+        let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("seconds", &secs)]);
+        let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
+        if f.rule.metric.is_capture() {
+            // "The microphone has been in use for 34 min" / "In use by: Zoom"
+            let names = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
+            body = i18n::tf("alerts.fired_capture", &[("metric", &metric), ("minutes", &format!("{:.0}", f.value))]);
+            if !names.is_empty() {
+                body.push('\n');
+                body.push_str(&i18n::tf("alerts.used_by", &[("name", &names)]));
+            }
+            body.push('\n');
+            body.push_str(&t("alerts.click_privacy"));
+        } else if f.rule.metric == alerts::Metric::DiskFree {
+            // "Only 4.2 GB free left on C: (limit 10 GB)"
+            if let Some((drive, free)) = alerts::culprit(f.rule.metric, &self.metrics) {
+                body = i18n::tf("alerts.fired_disk", &[("drive", &drive), ("free", &free), ("limit", &limit)]);
+            }
+            body.push('\n');
+            body.push_str(&t("alerts.click_storage"));
+        } else if f.rule.metric == alerts::Metric::BatteryCharged {
+            // "The battery is charged to 80 % … unplug now"
+            body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
+            body.push('\n');
+            body.push_str(&t("alerts.click_battery"));
+            click = ClickAction::Panel(Kind::Battery);
+        } else if f.rule.metric == alerts::Metric::MemGrowth {
+            // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
+            if let Some(g) = self.metrics.mem_growth.clone() {
+                let hours = g.secs as f64 / 3600.0;
+                let hours = if hours < 10.0 { util::format_decimal(hours, 1) } else { format!("{hours:.0}") };
+                body = i18n::tf(
+                    "alerts.fired_growth",
+                    &[("name", &g.name), ("grown", &util::format_bytes(g.grown)), ("hours", &hours), ("now", &util::format_bytes(g.now))],
+                );
+            }
+            body.push('\n');
+            body.push_str(&t("alerts.click_details"));
+            click = ClickAction::Panel(Kind::Mem);
+        } else if f.rule.metric.names_culprit() {
+            if let Some((name, amount)) = alerts::culprit(f.rule.metric, &self.metrics) {
+                body.push('\n');
+                body.push_str(&i18n::tf("alerts.culprit", &[("name", &name), ("value", &amount)]));
+            }
+            body.push('\n');
+            body.push_str(&t("alerts.click_details"));
+            click = ClickAction::Panel(if f.rule.metric == alerts::Metric::CpuLoad { Kind::Cpu } else { Kind::Mem });
+        }
+        (body, click)
     }
 
     /// Latency rows: the ping thread's last readings go into the snapshot the popup draws.
@@ -1737,19 +1739,29 @@ impl App {
             Effect::Autostart(on) => {
                 // with the admin option this asks through UAC: the prompt may stay open for long,
                 // and the taskbar must not stand still meanwhile
+                // one change at a time: while the prompt is open the switch still shows the old
+                // state, and a second click would ask a second time
+                static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
                 let (admin_on, owner) = (self.cfg.run_as_admin, self.settings.hwnd.0 as isize);
-                let _ = std::thread::Builder::new().name("autostart".into()).spawn(move || {
+                let started = std::thread::Builder::new().name("autostart".into()).spawn(move || {
                     unsafe {
                         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
                     }
                     if !admin::set_autostart(on, admin_on, None, HWND(owner as _)) {
                         log!("autostart change failed");
                     }
+                    BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
                     // the switch shows the state that came out of it
                     unsafe {
                         let _ = windows::Win32::Graphics::Gdi::InvalidateRect(HWND(owner as _), None, false);
                     }
                 });
+                if started.is_err() {
+                    BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
             }
             Effect::RunAsAdmin(on) => self.set_run_as_admin(on),
             Effect::Open(target) => shell_open(&target),
@@ -2057,6 +2069,13 @@ impl App {
         self.zburst = ZBURST_TICKS;
     }
 
+    /// Read the taskbar buttons again now (every strip), not at the next 30-second round.
+    fn poke_items(&self) {
+        for w in self.items.iter().chain(self.others.iter().filter_map(|s| s.items.as_ref())) {
+            w.poke();
+        }
+    }
+
     /// floating mode: put the strip back on top, but only when the taskbar actually covers it
     /// (an unconditional SetWindowPos would generate reorder events and feed the hook forever).
     fn raise_bar(&mut self) {
@@ -2183,7 +2202,9 @@ unsafe extern "system" fn shell_event_proc(
     if event == EVENT_OBJECT_LOCATIONCHANGE {
         // only the taskbar itself moving (sliding in or out): the strip follows at once
         with_app(|app| {
-            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd) {
+            // (not while it changes size or edge: the Windows 10 task list would be shrunk with
+            // the old measures; the next tick finds the taskbar afresh)
+            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd && t.alive()) {
                 app.render();
             }
         });
@@ -2316,7 +2337,11 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
         }
         // light / dark switch, accent colour, taskbar size or a monitor change: redraw now
         WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED | WM_DISPLAYCHANGE => {
-            with_app(|app| app.tick());
+            // (the task buttons move with a new resolution or scaling: read them again now)
+            with_app(|app| {
+                app.poke_items();
+                app.tick();
+            });
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
         WM_QUERYENDSESSION => LRESULT(1),
@@ -2353,14 +2378,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 // HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, HSHELL_WINDOWREPLACED: the task list
                 // gains or loses a button
                 if matches!(wparam.0, 1 | 2 | 13) {
-                    with_app(|app| {
-                        if let Some(w) = &app.items {
-                            w.poke();
-                        }
-                        for w in app.others.iter().filter_map(|s| s.items.as_ref()) {
-                            w.poke();
-                        }
-                    });
+                    with_app(|app| app.poke_items());
                 }
                 return LRESULT(0);
             }
@@ -2795,6 +2813,10 @@ fn run_as_admin_on() {
     let asked = admin::restart_elevated(&["--wait-pid", &pid, "--settings"], owner);
     unsafe {
         let _ = EnableWindow(owner, true);
+        // disabling took the keyboard focus away; the arrow keys and Esc work again at once
+        if GetForegroundWindow() == owner {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(owner);
+        }
     }
     match asked {
         Ok(()) => {

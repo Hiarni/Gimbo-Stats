@@ -19,15 +19,7 @@ pub fn pcwstr(buf: &[u16]) -> PCWSTR {
     PCWSTR::from_raw(buf.as_ptr())
 }
 
-pub fn reg_dword_hkcu(subkey: &str, value: &str) -> Option<u32> {
-    reg_dword(HKEY_CURRENT_USER, subkey, value)
-}
-
-pub fn reg_dword_hklm(subkey: &str, value: &str) -> Option<u32> {
-    reg_dword(HKEY_LOCAL_MACHINE, subkey, value)
-}
-
-fn reg_dword(root: windows::Win32::System::Registry::HKEY, subkey: &str, value: &str) -> Option<u32> {
+pub fn reg_dword(root: windows::Win32::System::Registry::HKEY, subkey: &str, value: &str) -> Option<u32> {
     let k = wide(subkey);
     let v = wide(value);
     let mut data: u32 = 0;
@@ -91,7 +83,8 @@ pub fn is_windows11() -> bool {
 
 /// True when the system (taskbar) theme is light.
 pub fn system_light_theme() -> bool {
-    reg_dword_hkcu(
+    reg_dword(
+        HKEY_CURRENT_USER,
         r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
         "SystemUsesLightTheme",
     ) == Some(1)

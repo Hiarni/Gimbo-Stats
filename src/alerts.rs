@@ -193,7 +193,9 @@ impl Alerts {
     /// Advance every rule by `dt` seconds with the new sample; returns the rule that fires now.
     /// At most one fires per sample: two rules passing their limit together (microphone and
     /// camera in a call) give two cards one sample apart instead of one hiding the other.
-    pub fn evaluate(&mut self, rules: &[Rule], m: &MetricsData, dt: f32) -> Vec<Fired> {
+    /// `quiet`: no card may show now (a full-screen game, a presentation, Focus); a rule past its
+    /// limit waits instead of firing, so its card comes as soon as it may.
+    pub fn evaluate(&mut self, rules: &[Rule], m: &MetricsData, dt: f32, quiet: bool) -> Vec<Fired> {
         self.states.resize(rules.len(), State::default());
         let mut out = Vec::new();
         for (rule, st) in rules.iter().zip(self.states.iter_mut()) {
@@ -229,7 +231,7 @@ impl Alerts {
             };
             if bad {
                 st.held += dt.max(0.0);
-                if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() {
+                if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
                     out.push(Fired { rule: rule.clone(), value: v });
                 }
@@ -279,9 +281,9 @@ pub fn culprit(metric: Metric, m: &MetricsData) -> Option<(String, String)> {
         Metric::MemUsage => m.top_mem.first().filter(|p| p.mem >= 64 * 1024 * 1024).map(|p| (p.name.clone(), crate::util::format_bytes(p.mem))),
         Metric::MicInUse | Metric::CameraInUse => {
             let list = if metric == Metric::MicInUse { &m.mic_use } else { &m.camera_use };
-            let first = list.first()?;
+            list.first()?;
             let names: Vec<&str> = list.iter().take(3).map(|u| u.app.as_str()).collect();
-            Some((names.join(", "), format!("{}", first.secs / 60)))
+            Some((names.join(", "), String::new()))
         }
         Metric::DiskFree => m.low_drive.as_ref().map(|d| (d.name.clone(), crate::util::format_bytes(d.free))),
         _ => None,
@@ -297,6 +299,17 @@ mod tests {
     }
 
     #[test]
+    fn a_card_held_back_while_quiet_comes_afterwards() {
+        let rules = vec![Rule { enabled: true, metric: Metric::CpuTemp, above: true, threshold: 50.0, seconds: 0 }];
+        let mut m = MetricsData::default();
+        m.cpu_temp = Some(70.0);
+        let mut a = Alerts::default();
+        // a game in full screen: no card, and the rule does not count as fired
+        assert!(a.evaluate(&rules, &m, 1.0, true).is_empty());
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+    }
+
+    #[test]
     fn processes_are_sampled_only_while_a_load_rule_counts() {
         let rules = vec![
             Rule { enabled: true, metric: Metric::CpuLoad, above: true, threshold: 90.0, seconds: 3 },
@@ -304,14 +317,14 @@ mod tests {
         ];
         let mut a = Alerts::default();
         let mut m = MetricsData { cpu_cores: vec![0.0], cpu_total: 0.2, cpu_temp: Some(80.0), ..Default::default() };
-        a.evaluate(&rules, &m, 1.0);
+        a.evaluate(&rules, &m, 1.0, false);
         // a hot CPU alone does not need the process list
         assert!(!a.wants_processes(&rules));
         m.cpu_total = 0.95;
-        a.evaluate(&rules, &m, 1.0);
+        a.evaluate(&rules, &m, 1.0, false);
         assert!(a.wants_processes(&rules));
-        a.evaluate(&rules, &m, 1.0);
-        let fired = a.evaluate(&rules, &m, 1.0);
+        a.evaluate(&rules, &m, 1.0, false);
+        let fired = a.evaluate(&rules, &m, 1.0, false);
         assert!(fired.iter().any(|f| f.rule.metric == Metric::CpuLoad));
         // fired: the card is shown, sampling stops until the load drops and rises again
         assert!(!a.wants_processes(&rules));
@@ -325,9 +338,9 @@ mod tests {
         let rules = vec![Rule { enabled: true, metric: Metric::CpuTemp, above: true, threshold: 50.0, seconds: 0 }];
         let mut a = Alerts::default();
         let m = MetricsData { cpu_temp: Some(80.0), ..Default::default() };
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         a.reset();
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
     }
 
     #[test]
@@ -340,23 +353,23 @@ mod tests {
         assert_eq!(Metric::DiskFree.value(&m), None);
         let drive = |gb: f32| Drive { name: "C:".into(), label: String::new(), kind: "", fs: String::new(), readonly: false, free: (gb * GIB) as u64, total: 500 << 30 };
         m.low_drive = Some(drive(25.0));
-        assert!(a.evaluate(&rules, &m, 60.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
         m.low_drive = Some(drive(4.2));
         // a minute below the limit: one card, naming the drive
-        assert!(a.evaluate(&rules, &m, 30.0).is_empty());
-        assert_eq!(a.evaluate(&rules, &m, 30.0).len(), 1);
+        assert!(a.evaluate(&rules, &m, 30.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &m, 30.0, false).len(), 1);
         assert_eq!(culprit(Metric::DiskFree, &m).map(|c| c.0), Some("C:".into()));
-        assert!(a.evaluate(&rules, &m, 60.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
         // a little room back (within the 2 GB margin) does not re-arm it
         m.low_drive = Some(drive(11.0));
-        a.evaluate(&rules, &m, 60.0);
+        a.evaluate(&rules, &m, 60.0, false);
         m.low_drive = Some(drive(4.0));
-        assert!(a.evaluate(&rules, &m, 60.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
         // freed for real, then filled again: a new card
         m.low_drive = Some(drive(30.0));
-        a.evaluate(&rules, &m, 60.0);
+        a.evaluate(&rules, &m, 60.0, false);
         m.low_drive = Some(drive(3.0));
-        assert_eq!(a.evaluate(&rules, &m, 60.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 60.0, false).len(), 1);
         assert_eq!(Metric::DiskFree.format(10.0), "10 GB");
         assert_eq!(Metric::DiskFree.settings_uri(), Some("ms-settings:storagesense"));
     }
@@ -370,17 +383,17 @@ mod tests {
         assert_eq!(Metric::MemGrowth.value(&m), Some(0.0));
         let g = |gb: f32| Grower { pid: 7, name: "leaky.exe".into(), grown: (gb * GIB) as u64, now: 3 * GIB as u64, secs: 7200 };
         m.mem_growth = Some(g(0.8));
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         m.mem_growth = Some(g(1.2));
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         // still growing: one card, not one per sample
         m.mem_growth = Some(g(1.6));
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // gave the memory back, leaked again later: a new card
         m.mem_growth = None;
-        a.evaluate(&rules, &m, 1.0);
+        a.evaluate(&rules, &m, 1.0, false);
         m.mem_growth = Some(g(1.1));
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
     }
 
     #[test]
@@ -390,20 +403,20 @@ mod tests {
         let mut a = Alerts::default();
         let mut m = MetricsData::default();
         assert_eq!(Metric::MicInUse.value(&m), Some(0.0));
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         m.mic_use = vec![CaptureUse { app: "Zoom".into(), secs: 29 * 60 }];
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         m.mic_use = vec![CaptureUse { app: "Zoom".into(), secs: 31 * 60 }, CaptureUse { app: "Discord".into(), secs: 60 }];
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
-        assert_eq!(culprit(Metric::MicInUse, &m), Some(("Zoom, Discord".into(), "31".into())));
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        assert_eq!(culprit(Metric::MicInUse, &m).map(|c| c.0), Some("Zoom, Discord".into()));
         // still in use: no second card
         m.mic_use[0].secs = 50 * 60;
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // released and used again for long: a new card
         m.mic_use.clear();
-        a.evaluate(&rules, &m, 1.0);
+        a.evaluate(&rules, &m, 1.0, false);
         m.mic_use = vec![CaptureUse { app: "Zoom".into(), secs: 40 * 60 }];
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         // no records on this Windows: never measured, never fires
         assert_eq!(Metric::CameraInUse.value(&MetricsData::default()), None);
     }
@@ -434,14 +447,14 @@ mod tests {
         let mut a = Alerts::default();
         let rules = [rule()];
         for _ in 0..29 {
-            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0).is_empty());
+            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0, false).is_empty());
         }
-        let f = a.evaluate(&rules, &data(Some(91.0)), 1.0);
+        let f = a.evaluate(&rules, &data(Some(91.0)), 1.0, false);
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].value, 91.0);
         // still hot: no repeat
         for _ in 0..100 {
-            assert!(a.evaluate(&rules, &data(Some(95.0)), 1.0).is_empty());
+            assert!(a.evaluate(&rules, &data(Some(95.0)), 1.0, false).is_empty());
         }
     }
 
@@ -450,26 +463,26 @@ mod tests {
         let mut a = Alerts::default();
         let rules = [rule()];
         for _ in 0..20 {
-            a.evaluate(&rules, &data(Some(90.0)), 1.0);
+            a.evaluate(&rules, &data(Some(90.0)), 1.0, false);
         }
-        a.evaluate(&rules, &data(Some(80.0)), 1.0);
+        a.evaluate(&rules, &data(Some(80.0)), 1.0, false);
         for _ in 0..29 {
-            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0).is_empty());
+            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0, false).is_empty());
         }
-        assert_eq!(a.evaluate(&rules, &data(Some(90.0)), 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &data(Some(90.0)), 1.0, false).len(), 1);
     }
 
     #[test]
     fn rearms_only_past_the_hysteresis() {
         let mut a = Alerts::default();
         let rules = [Rule { seconds: 0, ..rule() }];
-        assert_eq!(a.evaluate(&rules, &data(Some(86.0)), 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &data(Some(86.0)), 1.0, false).len(), 1);
         // 84 is below the threshold but within the margin: stays fired
-        a.evaluate(&rules, &data(Some(84.0)), 1.0);
-        assert!(a.evaluate(&rules, &data(Some(86.0)), 1.0).is_empty());
+        a.evaluate(&rules, &data(Some(84.0)), 1.0, false);
+        assert!(a.evaluate(&rules, &data(Some(86.0)), 1.0, false).is_empty());
         // 81 is past it: the next excursion notifies again
-        a.evaluate(&rules, &data(Some(81.0)), 1.0);
-        assert_eq!(a.evaluate(&rules, &data(Some(86.0)), 1.0).len(), 1);
+        a.evaluate(&rules, &data(Some(81.0)), 1.0, false);
+        assert_eq!(a.evaluate(&rules, &data(Some(86.0)), 1.0, false).len(), 1);
     }
 
     #[test]
@@ -477,16 +490,16 @@ mod tests {
         let mut a = Alerts::default();
         let rules = [Rule { seconds: 0, ..rule() }];
         for _ in 0..1000 {
-            assert!(a.evaluate(&rules, &data(None), 1.0).is_empty());
+            assert!(a.evaluate(&rules, &data(None), 1.0, false).is_empty());
         }
         // and a reading that drops out resets the timer
         let rules = [rule()];
         for _ in 0..25 {
-            a.evaluate(&rules, &data(Some(90.0)), 1.0);
+            a.evaluate(&rules, &data(Some(90.0)), 1.0, false);
         }
-        a.evaluate(&rules, &data(None), 1.0);
+        a.evaluate(&rules, &data(None), 1.0, false);
         for _ in 0..29 {
-            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0).is_empty());
+            assert!(a.evaluate(&rules, &data(Some(90.0)), 1.0, false).is_empty());
         }
     }
 
@@ -498,13 +511,13 @@ mod tests {
         let mut a = Alerts::default();
         m.apply_helper(readings.clone(), HelperInfo { running: true, elevated: false, pawnio: true });
         assert_eq!(m.cpu_temp, Some(95.0));
-        assert!(a.evaluate(&[rule()], &m, 29.0).is_empty());
+        assert!(a.evaluate(&[rule()], &m, 29.0, false).is_empty());
 
         // Even if a caller retains the last batch, a stopped helper is not a live source.
         m.apply_helper(readings, HelperInfo::default());
         assert!(m.cpu_temp.is_none());
         assert!(m.ext_sensors.is_empty());
-        assert!(a.evaluate(&[rule()], &m, 60.0).is_empty());
+        assert!(a.evaluate(&[rule()], &m, 60.0, false).is_empty());
     }
 
     #[test]
@@ -515,12 +528,12 @@ mod tests {
             ..Default::default()
         };
         let rules = [Rule { enabled: true, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 0 }];
-        assert!(a.evaluate(&rules, &battery(0.5), 1.0).is_empty());
-        assert_eq!(a.evaluate(&rules, &battery(0.1), 1.0).len(), 1);
+        assert!(a.evaluate(&rules, &battery(0.5), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &battery(0.1), 1.0, false).len(), 1);
         let off = [Rule { enabled: false, ..rules[0].clone() }];
-        assert!(Alerts::default().evaluate(&off, &battery(0.05), 1.0).is_empty());
+        assert!(Alerts::default().evaluate(&off, &battery(0.05), 1.0, false).is_empty());
         // a desktop without a battery: nothing
-        assert!(Alerts::default().evaluate(&rules, &MetricsData::default(), 1.0).is_empty());
+        assert!(Alerts::default().evaluate(&rules, &MetricsData::default(), 1.0, false).is_empty());
     }
 
     #[test]
@@ -532,15 +545,15 @@ mod tests {
         };
         let rules = [Rule { enabled: true, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 }];
         // on battery at 90 %: not charging, nothing
-        assert!(a.evaluate(&rules, &bat(0.9, false), 1.0).is_empty());
-        assert!(a.evaluate(&rules, &bat(0.79, true), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.9, false), 1.0, false).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.79, true), 1.0, false).is_empty());
         // reaching the limit is enough
-        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
-        assert!(a.evaluate(&rules, &bat(0.85, true), 1.0).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0, false).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.85, true), 1.0, false).is_empty());
         // unplugged, used, plugged in again below the limit: it can fire again
-        assert!(a.evaluate(&rules, &bat(0.6, false), 1.0).is_empty());
-        assert!(a.evaluate(&rules, &bat(0.6, true), 1.0).is_empty());
-        assert_eq!(a.evaluate(&rules, &bat(0.8, true), 1.0).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.6, false), 1.0, false).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.6, true), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.8, true), 1.0, false).len(), 1);
     }
 
     #[test]
@@ -551,11 +564,11 @@ mod tests {
             ..Default::default()
         };
         let rules = [Rule { enabled: true, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 }];
-        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0, false).len(), 1);
         // unplugged at 80 %, used a little, plugged in at 77 %: charging past 80 % warns again
-        assert!(a.evaluate(&rules, &bat(0.79, false), 1.0).is_empty());
-        assert!(a.evaluate(&rules, &bat(0.77, true), 1.0).is_empty());
-        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.79, false), 1.0, false).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.77, true), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.80, true), 1.0, false).len(), 1);
     }
 
     #[test]
@@ -566,13 +579,13 @@ mod tests {
             ..Default::default()
         };
         let rules = [Rule { enabled: true, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 0 }];
-        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0, false).len(), 1);
         // plugged in at 14 %: no card while charging
-        assert!(a.evaluate(&rules, &bat(0.14, true), 1.0).is_empty());
-        assert!(a.evaluate(&rules, &bat(0.18, true), 1.0).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.14, true), 1.0, false).is_empty());
+        assert!(a.evaluate(&rules, &bat(0.18, true), 1.0, false).is_empty());
         // unplugged at 18 %, down to 14 % again
-        assert!(a.evaluate(&rules, &bat(0.18, false), 1.0).is_empty());
-        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.18, false), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.14, false), 1.0, false).len(), 1);
     }
 
     #[test]
@@ -585,13 +598,13 @@ mod tests {
         let rules = [r, g];
         let mut m = data(Some(95.0));
         m.gpu_temp = Some(95.0);
-        let first = a.evaluate(&rules, &m, 1.0);
+        let first = a.evaluate(&rules, &m, 1.0, false);
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].rule.metric, Metric::CpuTemp);
-        let second = a.evaluate(&rules, &m, 1.0);
+        let second = a.evaluate(&rules, &m, 1.0, false);
         assert_eq!(second.len(), 1);
         assert_eq!(second[0].rule.metric, Metric::GpuTemp);
-        assert!(a.evaluate(&rules, &m, 1.0).is_empty());
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
     }
 
     #[test]
@@ -604,16 +617,16 @@ mod tests {
         let rules = vec![r, g];
         let mut m = data(Some(95.0));
         m.gpu_temp = Some(95.0);
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
-        assert_eq!(a.evaluate(&rules, &m, 1.0).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         let mut edited = rules.clone();
         edited[1].threshold += 1.0;
         a.reset_changed(&rules, &edited);
         // only the edited GPU rule starts over (and fires again, still past its new limit)
-        let again = a.evaluate(&edited, &m, 1.0);
+        let again = a.evaluate(&edited, &m, 1.0, false);
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].rule.metric, Metric::GpuTemp);
-        assert!(a.evaluate(&edited, &m, 1.0).is_empty());
+        assert!(a.evaluate(&edited, &m, 1.0, false).is_empty());
     }
 
     #[test]

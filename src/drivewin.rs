@@ -397,7 +397,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
     let mut ly = y;
     let inner = ui.t.s(14.0);
     for d in &m.disks {
-        let smart = m.smart.iter().find(|s| s.index == d.index);
+        let smart = m.smart_of(d);
         let f1 = ui.f(12.5, FW_SEMIBOLD);
         let f2 = ui.f(11.0, FW_NORMAL);
         let l1 = ui.c.measure_text("X", f1).1;
@@ -445,7 +445,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
     let mf = ui.f(16.0, FW_SEMIBOLD);
     let (_, mh) = ui.c.draw_text_clipped(&sel.model, rx, ry, rw, mf, ui.t.text);
     ry += mh;
-    let smart = m.smart.iter().find(|s| s.index == sel.index);
+    let smart = m.smart_of(sel);
     let mut line = disk_kind(sel);
     if let Some(s) = smart.filter(|s| !s.firmware.is_empty()) {
         line.push_str(&format!(" \u{00B7} {} {}", t("smart.firmware"), s.firmware));

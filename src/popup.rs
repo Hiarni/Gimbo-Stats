@@ -684,7 +684,7 @@ impl Popup {
 
         // the window grows (up to MAX_EXTRA_DIP and the screen width) instead of cutting text off
         // several drives make the disk window a wide table
-        let shown = m.disks.iter().filter(|d| !self.disks_hidden.contains(&d.key)).count();
+        let shown = disks_shown(m, &self.disks_hidden, |d| !self.editing && hidden.contains(&table_row_key(kind.key(), d)));
         let base = if kind == Kind::Disk && shown >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
         let max_w = (t.s(base + MAX_EXTRA_DIP)).min(mon.right - mon.left - margin * 2).max(t.s(WIDTH_DIP));
         let mut w = t.s(base + self.extra_dip).min(max_w);
@@ -1241,6 +1241,11 @@ impl Ui<'_> {
     /// A part named `part`, drawn once here, is hidden (not while customising).
     fn hides(&self, part: &str) -> bool {
         !self.editing && self.is_hidden(&self.base_key(&key_part(part)))
+    }
+
+    /// `hides` for a part of the section `scope`, asked before that section is drawn.
+    fn hides_in(&self, scope: &str, part: &str) -> bool {
+        !self.editing && self.is_hidden(&format!("{}/{}/{}", self.kind, scope, key_part(part)))
     }
 
     fn mark(&mut self, key: String) -> Mark {
@@ -2501,15 +2506,17 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     let groups = crate::metrics::sensorview::build(m);
-    // the sensors of this GPU: by name, else the only card the helper reports (as in the sensors
-    // window, whatever Windows counts), else only the driver's own readings
+    // the sensors of this GPU: by name, else the only card the helper reports when it can be
+    // this one (Windows sees one card, or that card is of the same maker: the helper names a
+    // card differently at times), else only the driver's own readings (an Intel GPU shown
+    // here, the helper reporting only the NVIDIA card next to it)
     let named = format!("gpu|{}|", m.gpu_name);
     let mut cards: Vec<&str> = groups.iter().flat_map(|g| g.rows.iter()).filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next()).filter(|n| *n != "builtin").collect();
     cards.sort_unstable();
     cards.dedup();
     let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) {
         named.as_str()
-    } else if cards.len() == 1 {
+    } else if cards.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(cards[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name))) {
         "gpu|"
     } else {
         "gpu|builtin|"
@@ -2780,7 +2787,8 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     ui.row_colored(&read, &format_bytes_rate(m.disk_read), READ);
     ui.row_colored(&write, &format_bytes_rate(m.disk_write), WRITE);
     // several drives: one table row each; a single drive keeps its card
-    let shown = m.disks.iter().filter(|d| !ui.disks_hidden.contains(&d.key)).count();
+    // (rows hidden while customising count too: one left keeps its card)
+    let shown = disks_shown(m, ui.disks_hidden, |d| ui.hides_in("smart.drives_heading", &d.key));
     if shown >= 2 {
         ui.group(&t("smart.drives_heading"));
         disk_table(ui, m);
@@ -2847,7 +2855,7 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
 /// The SMART part of a drive card: health and use at a glance; everything else in the drives
 /// window.
 fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalDisk) {
-    let Some(s) = m.smart.iter().find(|s| s.index == d.index) else {
+    let Some(s) = m.smart_of(d) else {
         // without administrator rights the drives' SMART data cannot be read
         if m.helper_enabled && m.helper.running && !m.helper.elevated {
             ui.row_lv(&t("smart.title"), &t("popup.needs_admin"), ui.t.dim, ui.t.dim);
@@ -2957,7 +2965,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
                 temp,
                 read: format_bytes_rate(d.read_bps),
                 write: format_bytes_rate(d.write_bps),
-                smart: m.smart.iter().find(|s| s.index == d.index),
+                smart: m.smart_of(d),
             }
         })
         .collect();
@@ -3318,19 +3326,7 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
 
 fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     use crate::metrics::sensorview::{Style, Value};
-    let status = if !m.helper_enabled {
-        t("popup.helper_off")
-    } else if m.helper_restarting {
-        t("popup.helper_restarting")
-    } else if !m.helper.running {
-        t("popup.helper_starting")
-    } else if m.helper.elevated && m.helper.pawnio {
-        t("popup.helper_full")
-    } else if m.helper.elevated {
-        t("popup.helper_no_driver")
-    } else {
-        t("popup.helper_limited")
-    };
+    let status = helper_status(m, m.helper_enabled);
     ui.title(&t("popup.sensors"), &status);
     // per hardware: translated rows with their average and peak since the start
     let groups = crate::metrics::sensorview::build(m);
@@ -3415,9 +3411,50 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     ui.group_end();
 }
 
+/// What the sensor helper is doing, for the sensors window and the settings; `on`: the option.
+pub fn helper_status(m: &MetricsData, on: bool) -> String {
+    if !on {
+        t("popup.helper_off")
+    } else if m.helper_restarting {
+        t("popup.helper_restarting")
+    } else if !m.helper.running {
+        t("popup.helper_starting")
+    } else if m.helper.elevated && m.helper.pawnio {
+        t("popup.helper_full")
+    } else if m.helper.elevated {
+        t("popup.helper_no_driver")
+    } else {
+        t("popup.helper_limited")
+    }
+}
+
+/// Drives the disk window lists: not hidden in the settings nor (`row_hidden`) as a table row.
+fn disks_shown(m: &MetricsData, disks_hidden: &[String], row_hidden: impl Fn(&crate::metrics::disks::PhysicalDisk) -> bool) -> usize {
+    m.disks.iter().filter(|d| !disks_hidden.contains(&d.key) && !row_hidden(d)).count()
+}
+
+/// The key of a drive's row in the disk window's table (as `Ui::hides_in` builds it).
+fn table_row_key(kind: &str, d: &crate::metrics::disks::PhysicalDisk) -> String {
+    format!("{kind}/smart.drives_heading/{}", key_part(&d.key))
+}
+
+/// The maker of a GPU by its name ("NVIDIA GeForce RTX 4070", "AMD Radeon RX 7800 XT").
+fn gpu_maker(name: &str) -> Option<&'static str> {
+    let n = name.to_ascii_lowercase();
+    [("nvidia", "nvidia"), ("geforce", "nvidia"), ("quadro", "nvidia"), ("amd", "amd"), ("radeon", "amd"), ("intel", "intel"), ("arc", "intel")].into_iter().find(|(k, _)| n.contains(k)).map(|(_, v)| v)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{arranged, move_item, Band, Layout};
+    use super::{arranged, gpu_maker, move_item, Band, Layout};
+
+    #[test]
+    fn gpu_makers_by_name() {
+        assert_eq!(gpu_maker("NVIDIA GeForce RTX 4070 SUPER"), Some("nvidia"));
+        assert_eq!(gpu_maker("AMD Radeon(TM) Graphics"), Some("amd"));
+        assert_eq!(gpu_maker("Intel(R) UHD Graphics 770"), Some("intel"));
+        assert_eq!(gpu_maker("Microsoft Basic Render Driver"), None);
+    }
 
     fn keys(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()

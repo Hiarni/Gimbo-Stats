@@ -137,8 +137,13 @@ pub fn occupied(items: &[Item]) -> Occupied {
             Some((a, b)) => (a.min(it.rect.left), b.max(it.rect.right)),
         });
     }
-    let left_end = items.iter().filter(|it| visible(&it.rect) && is_widgets(it)).map(|it| it.rect.right).max();
-    let right_start = items.iter().filter(|it| visible(&it.rect) && it.id == TRAY_ID).map(|it| it.rect.left).min();
+    // the widgets button sits left of Start on a centred taskbar, right of the task buttons
+    // (before the tray) on a left-aligned one
+    let widgets: Vec<RECT> = items.iter().filter(|it| visible(&it.rect) && is_widgets(it)).map(|it| it.rect).collect();
+    let right_of = |r: &RECT| mid.is_some_and(|(_, b)| r.left >= b);
+    let left_end = widgets.iter().filter(|r| !right_of(r)).map(|r| r.right).max();
+    let tray = items.iter().filter(|it| visible(&it.rect) && it.id == TRAY_ID).map(|it| it.rect.left);
+    let right_start = tray.chain(widgets.iter().filter(|r| right_of(r)).map(|r| r.left)).min();
     Occupied { left_end, middle: mid, right_start }
 }
 
@@ -248,5 +253,13 @@ mod tests {
         let o = occupied(&items);
         assert_eq!(o.left_end, Some(170));
         assert_eq!(o.middle, Some((680, 1240)));
+        // left-aligned: the widgets button right of the task buttons ends the free space there
+        let left = vec![
+            Item { class: "ToggleButton".into(), name: String::new(), id: "StartButton".into(), rect: RECT { left: 0, top: 1032, right: 44, bottom: 1080 } },
+            item("Taskbar.TaskListButtonAutomationPeer", 44, 400),
+            item("Taskbar.WidgetsButtonAutomationPeer", 1400, 1560),
+        ];
+        let o = occupied(&left);
+        assert_eq!((o.left_end, o.right_start), (None, Some(1400)));
     }
 }

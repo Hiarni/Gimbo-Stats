@@ -173,7 +173,10 @@ impl Store {
 
     /// Count `rx` / `tx` bytes of `adapter` at `day`, `hour`.
     pub fn add(&mut self, day: Day, hour: u32, adapter: &str, rx: u64, tx: u64) {
-        if rx == 0 && tx == 0 {
+        // a day before counting began is a clock set back for a moment (an empty BIOS battery,
+        // before the time sync): counted, it would stay in the charts and in "since" for good
+        // (a time zone change moves the day by one at most)
+        if (rx == 0 && tx == 0) || self.since.is_some_and(|s| day < s - 1) {
             return;
         }
         let id = self.adapter_id(adapter);
@@ -820,6 +823,10 @@ mod tests {
         // a clock a year ahead for a moment: nothing of the days before it, so nothing goes
         s.prune(today + 365);
         assert!(!s.hours.is_empty());
+        // a clock set back to 2000 for a moment: not counted, "since" stays
+        let since = s.since;
+        s.add(day_of(2000, 1, 1), 0, "Realtek PCIe GbE", 5, 5);
+        assert_eq!((s.since, s.days.keys().next().copied()), (since, since));
         // seventy days later with yesterday counted: the old hours go, the days stay
         s.add(today - 1, 10, "Realtek PCIe GbE", 7, 0);
         s.prune(today);

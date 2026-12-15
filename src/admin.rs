@@ -490,18 +490,4 @@ mod tests {
         assert!(x.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
         assert_eq!(x.matches("<UserId>S-1-5-21-1</UserId>").count(), 2);
     }
-
-    /// Manual check: writes the task for this user to GIMBO_STATS_TASK_XML, for
-    /// `schtasks /Create /XML` (run with `--ignored`).
-    #[test]
-    #[ignore]
-    fn write_task_xml_for_a_manual_check() {
-        let Some(path) = std::env::var_os("GIMBO_STATS_TASK_XML") else { return };
-        let xml = task_xml(&std::env::current_exe().unwrap(), &user_sid().expect("sid"), &["--home".into(), r"C:\t m".into()]);
-        let mut bytes = vec![0xFF, 0xFE];
-        for u in xml.encode_utf16() {
-            bytes.extend_from_slice(&u.to_le_bytes());
-        }
-        std::fs::write(path, bytes).unwrap();
-    }
 }

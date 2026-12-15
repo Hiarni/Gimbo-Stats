@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis achte Prüfung des ganzen Programms**: 65 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis neunte Prüfung des ganzen Programms**: 75 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-65.svg" alt="65 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-75.svg" alt="75 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -87,9 +87,19 @@
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Die tägliche Update-Prüfung läuft weiter, auch wenn die Uhr einmal in der Zukunft stand |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Nach einem Update oder dem Neustart mit Adminrechten wartet die neue Version bis zu einer Minute auf die alte, statt sich nach 15 Sekunden auch zu beenden |
 | <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Sensor-Update, das während seines Tests unterbrochen wurde (Abmelden, Herunterfahren), wird wieder angeboten und beim Installieren zuerst zurückgenommen |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Update einer portablen Kopie ersetzt daneben nur noch Programmdateien: eine eigene README.md oder LICENSE im selben Ordner bleibt |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Update einer portablen Kopie lässt eine eigene README.md im selben Ordner stehen |
 | <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine kurz falsch gehende Uhr verschiebt „gezählt seit“ nicht mehr dauerhaft und löscht keine Stundenwerte mehr |
 | <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Laufwerk- und Statistikfenster zeigen nach einem Ziehen bis außerhalb oder nach dem Schließen keine alte Hervorhebung mehr |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine Warnung, die während eines Vollbildspiels, einer Präsentation oder im Fokus-Modus fällig wird, kommt danach, statt verloren zu gehen |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die Dauer einer Warnung lässt sich nicht mehr unter 10 Sekunden stellen (die Karte sagte sonst „seit 0 s“ und nannte kein Programm) |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Kamera- und Mikrofon-Warnungen sind sprachlich glatter |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Bei links ausgerichteter Taskleiste legt sich die Leiste nicht mehr über den Wetter- bzw. Widgets-Knopf |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Nach einem Wechsel von Auflösung, Skalierung oder Monitor liest die Leiste die Taskleistenknöpfe sofort neu statt bis zu 30 Sekunden später |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Der Autostart-Schalter fragt bei einem zweiten Klick während der UAC-Abfrage nicht ein zweites Mal |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ist eines von zwei Laufwerken im Anpassen-Modus ausgeblendet, zeigt das Datenträger-Fenster wieder die Karte des anderen statt einer Tabelle mit einer Zeile |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein USB-Laufwerk, das die Nummer eines eben abgezogenen bekommt, zeigt nicht mehr dessen SMART-Werte |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Ein von Hand riesig eingetragenes Datenlimit löst die Warnung nicht mehr zu früh aus |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ab dem 501. ausgeblendeten Teil bleibt der neueste ausgeblendet, statt nach dem Neustart wieder aufzutauchen |
 
 </details>
 

@@ -538,12 +538,14 @@ impl Config {
         self.chart_width = self.chart_width.clamp(20, 200);
         let keys = |list: &[String]| {
             let mut out: Vec<String> = Vec::new();
-            for h in list {
+            // the newest 500 (new ones are added at the end)
+            for h in list.iter().rev() {
                 let h: String = h.trim().chars().take(200).collect();
                 if !h.is_empty() && !out.contains(&h) && out.len() < 500 {
                     out.push(h);
                 }
             }
+            out.reverse();
             out
         };
         self.hidden_items = keys(&self.hidden_items);
@@ -580,6 +582,8 @@ impl Config {
             self.language = if self.language.to_ascii_lowercase().starts_with("de") { "de" } else { "en" }.into();
         }
         self.traffic_cap_day = self.traffic_cap_day.clamp(1, 28);
+        // a million GB: past that the warning's sums would overflow
+        self.traffic_cap_gb = self.traffic_cap_gb.min(1_000_000);
         if !self.net_chart_rx && !self.net_chart_tx {
             self.net_chart_rx = true;
         }

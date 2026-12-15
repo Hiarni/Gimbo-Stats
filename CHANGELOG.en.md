@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to eighth review of the whole program**: 65 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to ninth review of the whole program**: 75 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-65.svg" alt="65 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-75.svg" alt="75 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -87,9 +87,19 @@
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The daily update check keeps running even if the clock was once set in the future |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | After an update or a restart with administrator rights, the new version waits up to a minute for the old one instead of quitting as well after 15 seconds |
 | <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A sensor update cut off during its test (sign-out, shutdown) is offered again and undone first when installing |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update of a portable copy only replaces program files beside it: a README.md or LICENSE of your own in the same folder stays |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update of a portable copy leaves a README.md of your own in the same folder alone |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A clock that is wrong for a moment no longer moves “counted since” for good and no longer deletes hourly values |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The drives and statistics windows no longer show an old highlight after a drag that ends outside or after closing |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert due during a full-screen game, a presentation or Focus comes afterwards instead of being lost |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert’s duration can no longer be set below 10 seconds (the card said “for 0 s” and named no program) |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Camera and microphone alerts read more naturally |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | With a left-aligned taskbar the strip no longer covers the weather / widgets button |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | After a change of resolution, scaling or monitor the strip reads the taskbar buttons again at once instead of up to 30 seconds later |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The autostart switch no longer asks a second time when clicked again during the UAC prompt |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | With one of two drives hidden while customising, the disk window shows the other one’s card again instead of a one-row table |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A USB drive that gets the number of one just pulled no longer shows that one’s SMART values |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A huge data cap entered by hand no longer triggers the warning too early |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | From the 501st hidden part on, the newest one stays hidden instead of coming back after a restart |
 
 </details>
 

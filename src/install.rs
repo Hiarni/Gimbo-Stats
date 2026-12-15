@@ -52,8 +52,10 @@ fn installed_dir() -> PathBuf {
 
 /// This copy is the installed one.
 pub fn installed_here() -> bool {
+    // Windows paths: the same folder whatever the case ("C:\Users\…\programs" from a shortcut)
+    let same = |a: &Path, b: &Path| a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();
     let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    here.is_some_and(|h| h == install_dir() || h == installed_dir())
+    here.is_some_and(|h| same(&h, &install_dir()) || same(&h, &installed_dir()))
 }
 
 /// This copy is the installed one and its Start menu shortcut is there: Windows shows the

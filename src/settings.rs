@@ -2282,7 +2282,7 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 r,
                 off2,
                 &format!("{} {}", rule.seconds, t("settings.seconds_short")),
-                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = x.seconds.saturating_sub(10) }),
+                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = x.seconds.saturating_sub(10).max(10) }),
                 cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = step_up(x.seconds as f32, 10.0, 600.0) as u32 }),
             );
         }
@@ -2363,19 +2363,7 @@ fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     if available || on {
         ui.toggle(r, on, cfg_fx(move |c| c.lhm_sensors = !on));
     }
-    let status = if !on {
-        t("popup.helper_off")
-    } else if m.helper_restarting {
-        t("popup.helper_restarting")
-    } else if !m.helper.running {
-        t("popup.helper_starting")
-    } else if m.helper.elevated && m.helper.pawnio {
-        t("popup.helper_full")
-    } else if m.helper.elevated {
-        t("popup.helper_no_driver")
-    } else {
-        t("popup.helper_limited")
-    };
+    let status = crate::popup::helper_status(m, on);
     // the driver state is only known while the helper runs
     let text = if m.helper.running {
         let pawn = if m.helper.pawnio { t("settings.pawnio_yes") } else { t("settings.pawnio_no") };

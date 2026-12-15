@@ -77,7 +77,7 @@ fn kill_on_close_job(child: &Child) -> Option<windows::Win32::Foundation::HANDLE
 /// .NET Framework 4.8 is installed (the helper is built for it). Older Windows 10 releases
 /// ship 4.7.2: the helper would only make Windows offer a .NET download on every start.
 fn dotnet48() -> bool {
-    crate::util::reg_dword_hklm(r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release").is_some_and(|r| r >= 528_040)
+    crate::util::reg_dword(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release").is_some_and(|r| r >= 528_040)
 }
 
 /// Production builds use only the packaged helper. Development builds can also use the

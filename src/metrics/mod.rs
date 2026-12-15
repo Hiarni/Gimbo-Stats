@@ -182,6 +182,12 @@ impl MetricsData {
     /// sensors panel shows both, so the disk panel must too). The helper's reading belongs to the
     /// drive with its drive number and name, else to the only drive of that name, else to the
     /// drive with its number.
+    /// The SMART data of drive `d`: by its number, and by its name when the helper sent one
+    /// (another drive plugged in under that number until the helper reads the drives again).
+    pub fn smart_of(&self, d: &disks::PhysicalDisk) -> Option<&crate::sensorhost::SmartDrive> {
+        self.smart.iter().find(|s| s.index == d.index && (s.model.trim().is_empty() || s.model.trim().eq_ignore_ascii_case(d.model.trim())))
+    }
+
     pub fn disk_temp(&self, d: &disks::PhysicalDisk) -> Option<f32> {
         if let Some(t) = d.temp_c {
             return Some(t);
@@ -199,7 +205,7 @@ impl MetricsData {
             .or_else(|| temps.iter().find(|r| number(r) == Some(d.index)))
             .map(|r| r.value)
             // a drive read only through Windows has no sensor readings, only its SMART values
-            .or_else(|| self.smart.iter().find(|s| s.index == d.index).and_then(|s| s.temp).map(|t| t as f32).filter(|t| sensorview::temp_ok(*t)))
+            .or_else(|| self.smart_of(d).and_then(|s| s.temp).map(|t| t as f32).filter(|t| sensorview::temp_ok(*t)))
     }
 
     /// What the strip's temperature widget shows, left to right: the CPU and the GPU when each
@@ -682,6 +688,18 @@ pub fn push<T>(q: &mut VecDeque<T>, v: T) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smart_follows_the_drive_not_only_its_number() {
+        let disk = |model: &str| disks::PhysicalDisk { index: 2, model: model.into(), key: model.into(), bus: "USB", size: 0, read_bps: 0.0, write_bps: 0.0, enabled: true, temp_c: None, temp_misses: 0, ssd: None, letters: Vec::new() };
+        let m = MetricsData { smart: vec![crate::sensorhost::SmartDrive { index: 2, model: "SanDisk Extreme ".into(), hours: 7, ..Default::default() }], ..Default::default() };
+        assert_eq!(m.smart_of(&disk("SanDisk Extreme")).map(|s| s.hours), Some(7));
+        // another stick under the same number until the helper reads the drives again
+        assert!(m.smart_of(&disk("Kingston DataTraveler")).is_none());
+        // an older helper or a fallback without a name: by the number as before
+        let m = MetricsData { smart: vec![crate::sensorhost::SmartDrive { index: 2, ..Default::default() }], ..Default::default() };
+        assert!(m.smart_of(&disk("Kingston DataTraveler")).is_some());
+    }
 
     #[test]
     fn hybrid_cores_count_cores_not_threads() {
