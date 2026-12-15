@@ -1358,7 +1358,16 @@ impl App {
     /// The text of an alert's card and what a click on it opens.
     fn alert_card(&self, f: &alerts::Fired) -> (String, ClickAction) {
         let metric = t(f.rule.metric.key());
-        let (value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
+        let (mut value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
+        // "over 85 °C (now 85 °C)": one decimal, rounded away from the limit, shows it is past it
+        // (not the battery's whole percent, which fires at the limit itself)
+        let tied = value == limit && f.rule.metric != alerts::Metric::BatteryCharged;
+        if tied {
+            let unit = limit.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '.');
+            let v = f.value as f64 * 10.0;
+            let v = if f.rule.above { v.ceil() } else { v.floor() } / 10.0;
+            value = format!("{}{unit}", crate::util::format_decimal(v, 1));
+        }
         // "45 s", "12 Min.": how long it really held, not the rule's minimum
         let held = f.held.max(f.rule.seconds as f32).round() as u32;
         let time = if held < 120 { format!("{held} s") } else { crate::util::format_duration(held) };
@@ -1378,6 +1387,8 @@ impl App {
         } else if f.rule.metric == alerts::Metric::DiskFree {
             // "Only 4.2 GB free left on C: (limit 10 GB)"
             if let Some((drive, free)) = alerts::culprit(f.rule.metric, &self.metrics) {
+                // ("10,0 GB" left of a 10 GB limit reads as no alert: then the limit's rounding)
+                let free = if tied { value.clone() } else { free };
                 body = i18n::tf("alerts.fired_disk", &[("drive", &drive), ("free", &free), ("limit", &limit)]);
             }
             body.push('\n');
@@ -1675,7 +1686,9 @@ impl App {
             if let Some(spans) = spans {
                 let prefer = if self.cfg.position == "left" { 0 } else { 1 };
                 let ws: Vec<i32> = visible.iter().map(|v| v.1).collect();
-                let (n, span) = taskbar::fit(&ws, (edge_l, edge_r), gap, spans, prefer);
+                // (the offset from the anchor takes room from the span too)
+                let off = theme.s(self.cfg.offset as f32);
+                let (n, span) = taskbar::fit(&ws, (edge_l + off, edge_r), gap, spans, prefer);
                 let sig = format!("{n}/{} in {:?}", ws.len(), spans[span]);
                 if sig != self.fit_sig {
                     log!("fit: {n} of {} widgets, span {:?} ({})", ws.len(), spans[span], if span == 0 { "left" } else { "right" });

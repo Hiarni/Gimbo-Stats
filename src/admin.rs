@@ -106,6 +106,17 @@ pub fn refresh_task() {
     TASK.store(run_schtasks(&["/Query", "/TN", &task_name()]), Ordering::Relaxed);
 }
 
+/// Whether the logon task starts `exe` itself (false when unsure: no task, unreadable command).
+pub fn task_starts(exe: &Path) -> bool {
+    task_command().is_some_and(|c| c.eq_ignore_ascii_case(&exe.to_string_lossy()))
+}
+
+/// Start the logon task now (it runs with administrator rights without asking); false when
+/// there is none or Task Scheduler refused.
+pub fn run_task() -> bool {
+    run_schtasks(&["/Run", "/TN", &task_name()])
+}
+
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }

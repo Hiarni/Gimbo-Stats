@@ -2111,6 +2111,16 @@ fn link_speed(bps: u64) -> String {
 
 use crate::widgets::{disk_temp_color, load_color, temp_color};
 
+/// A sensor row's temperature colour: a drive's by the drive limits (60/70 °C, as in the drives
+/// window), everything else's by the CPU and GPU ones.
+fn sensor_temp_color(key: &str, v: f32, base: crate::canvas::Color) -> crate::canvas::Color {
+    if key.starts_with("storage|") || key.starts_with("builtin|") {
+        disk_temp_color(v, base)
+    } else {
+        temp_color(v, base)
+    }
+}
+
 fn pct(v: f32) -> String {
     format!("{}%", (v * 100.0).round() as i32)
 }
@@ -2379,7 +2389,7 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
             let v = r.number()?;
             // a hot temperature keeps its warning colour
             let col = match r.value {
-                crate::metrics::sensorview::Value::Temp(v) => temp_color(v, ui.t.minor),
+                crate::metrics::sensorview::Value::Temp(v) => sensor_temp_color(&r.key, v, ui.t.minor),
                 _ => ui.t.minor,
             };
             let (a, lo, hi) = match m.sensor_stats.get(&r.key) {
@@ -3380,7 +3390,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
                         None => (r.label.clone(), None),
                     };
                     let col = match r.value {
-                        Value::Temp(v) => temp_color(v, ui.t.minor),
+                        Value::Temp(v) => sensor_temp_color(&r.key, v, ui.t.minor),
                         // module details (type, speed) are no measurement
                         Value::Text(_) if !(r.key.ends_with("|temp") || own_tag.is_some()) => ui.t.text,
                         _ => ui.t.minor,

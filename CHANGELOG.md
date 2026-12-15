@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis vierzehnte Prüfung des ganzen Programms**: 147 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis fünfzehnte Prüfung des ganzen Programms**: 152 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-147.svg" alt="147 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-152.svg" alt="152 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -172,6 +172,11 @@
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ändert man die Deckkraft in config.toml bei offenem Detailfenster, schließt ein Klick daneben es weiterhin |
 | <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Meldet der Akku beim Windows-Start kurz „unbekannt“, lässt sich das Akku-Widget trotzdem hinzufügen und wird beim ersten Start nicht entfernt |
 | <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Im ganz schmalen Laufwerkfenster mit großer Schrift rutschen die Zeilen nicht mehr übereinander |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Mainboards mit zwei Sensor-Chips (viele Gigabyte-Boards): gleich benannte Temperaturen und Lüfter beider Chips vermischen nicht mehr Durchschnitt, Höchstwert und Lüftersteuerung |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Laufwerkstemperaturen werden im Sensorfenster und in der Taskleiste mit den Grenzen für Laufwerke (60/70 °C) eingefärbt statt mit denen der CPU |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine Warnung knapp über dem Grenzwert zeigt den Wert mit Nachkommastelle („jetzt 85,3 °C“ statt „jetzt 85 °C“ bei Grenzwert 85 °C) |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Ein stilles Update (winget) mit der Option „Als Administrator starten“ startet das Programm über die Startaufgabe neu, ohne UAC-Abfrage und mit Adminrechten |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein von Hand gesetzter Abstand (offset in config.toml) zählt beim Einpassen in die Taskleiste mit; die Leiste ragt nicht mehr über die Programmknöpfe |
 
 </details>
 

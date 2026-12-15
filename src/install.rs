@@ -307,7 +307,7 @@ pub fn install(quiet: bool) -> bool {
             }
             if was_running {
                 // bring back whatever is installed rather than leave the user without it
-                let _ = std::process::Command::new(dir.join("GimboStats.exe")).current_dir(&dir).spawn();
+                start_again(&dir.join("GimboStats.exe"), &dir);
             }
             return false;
         }
@@ -331,7 +331,7 @@ pub fn install(quiet: bool) -> bool {
         // winget waits for this process only; a caller that waits for every process it
         // started (PowerShell's Start-Process -Wait) keeps waiting while the app runs.
         if was_running {
-            let _ = std::process::Command::new(&installed).current_dir(&dir).spawn();
+            start_again(&installed, &dir);
         }
         return true;
     }
@@ -475,6 +475,16 @@ fn ps_quote(s: &str) -> String {
         out.push(c);
         out
     })
+}
+
+
+/// Start the copy that was running again: through the logon task when it starts this copy (the
+/// administrator option: with its rights, no question in a scripted upgrade), else directly.
+fn start_again(exe: &Path, dir: &Path) {
+    if crate::admin::task_starts(exe) && crate::admin::run_task() {
+        return;
+    }
+    let _ = std::process::Command::new(exe).current_dir(dir).spawn();
 }
 
 #[cfg(test)]

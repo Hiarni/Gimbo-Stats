@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to fourteenth review of the whole program**: 147 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to fifteenth review of the whole program**: 152 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-147.svg" alt="147 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-152.svg" alt="152 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -172,6 +172,11 @@
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Changing the opacity in config.toml while a detail window is open, a click beside it still closes it |
 | <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | When the battery reports “unknown” for a moment as Windows starts, the battery widget can still be added and is not removed at the first start |
 | <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | In a very narrow drives window with large text the lines no longer slide over each other |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Mainboards with two sensor chips (many Gigabyte boards): alike-named temperatures and fans of both chips no longer mix average, peak and fan control |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Drive temperatures in the sensors window and the taskbar are coloured by the drive limits (60/70 °C) instead of the CPU's |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert just past its limit shows the value with a decimal (“now 85.3 °C” instead of “now 85 °C” at a limit of 85 °C) |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | A silent update (winget) with the administrator option starts the program again through the logon task, without a UAC prompt and with administrator rights |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | An offset set by hand in config.toml counts when fitting into the taskbar; the strip no longer reaches over the program buttons |
 
 </details>
 

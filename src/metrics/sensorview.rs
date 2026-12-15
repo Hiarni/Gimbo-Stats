@@ -521,14 +521,29 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
 
     // mainboard: Super I/O and embedded controller temperatures and fans; the CPU's own probe
     // and "distance to TjMax" are in the CPU group already
-    let mut board = Vec::new();
-    for r in boards.iter().filter(|r| r.kind == "Temperature" && temp_ok(r.value)) {
-        if r.name.contains("Distance") || r.name == "CPU" || r.name == "CPU Core" {
-            continue;
+    let mut board: Vec<Row> = Vec::new();
+    let mut bases: Vec<String> = Vec::new();
+    // chip by chip: a board with two Super I/O chips the library names alike ("Temperature #1",
+    // "Fan #1" on both) keeps each sensor's own average and peak, each fan its own control
+    for (_, rs) in hardware(readings, &is_board) {
+        let mut chip = Vec::new();
+        for r in rs.iter().filter(|r| r.kind == "Temperature" && temp_ok(r.value)) {
+            if r.name.contains("Distance") || r.name == "CPU" || r.name == "CPU Core" {
+                continue;
+            }
+            chip.push(Row::new(format!("board|{}", r.name), r.name.clone(), Value::Temp(r.value), Track::AvgPeak));
         }
-        board.push(Row::new(format!("board|{}", r.name), r.name.clone(), Value::Temp(r.value), Track::AvgPeak));
+        fans(&mut chip, &rs, "board", false);
+        for mut row in chip {
+            // (the first chip's keys stay as they were: hidden and moved rows keep their place)
+            let taken = bases.iter().filter(|b| **b == row.key).count();
+            bases.push(row.key.clone());
+            if taken > 0 {
+                row.key = format!("{} #{}", row.key, taken + 1);
+            }
+            board.push(row);
+        }
     }
-    fans(&mut board, &boards, "board", false);
     if !board.is_empty() {
         groups.push(Group { title: t("popup.mainboard"), rows: board });
     }
@@ -672,6 +687,25 @@ mod tests {
         rs.push(r("GpuAmd", "AMD Radeon(TM) Graphics", "Power", "GPU Package", 20.0));
         let g = build(&data(rs));
         assert_eq!(g[0].rows[0].value, Value::Power(46.7 + 13.0));
+    }
+
+    #[test]
+    fn two_board_chips_keep_their_own_sensors() {
+        let r = |hw: &str, id: &str, kind: &str, name: &str, value: f32| Reading { hw_type: "SuperIO".into(), hw: hw.into(), kind: kind.into(), name: name.into(), value, id: id.into() };
+        let readings = vec![
+            r("ITE IT8689E", "/lpc/it8689e/0/temperature/0", "Temperature", "Temperature #1", 40.0),
+            r("ITE IT8689E", "/lpc/it8689e/0/fan/0", "Fan", "Fan #1", 900.0),
+            r("ITE IT8689E", "/lpc/it8689e/0/control/0", "Control", "Fan #1", 30.0),
+            r("ITE IT87952E", "/lpc/it87952e/1/temperature/0", "Temperature", "Temperature #1", 55.0),
+            r("ITE IT87952E", "/lpc/it87952e/1/fan/0", "Fan", "Fan #1", 1500.0),
+            r("ITE IT87952E", "/lpc/it87952e/1/control/0", "Control", "Fan #1", 70.0),
+        ];
+        let groups = build(&data(readings));
+        let board = &groups.iter().find(|g| g.title == t("popup.mainboard")).unwrap().rows;
+        let keys: Vec<&str> = board.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["board|Temperature #1", "board|fan|Fan #1", "board|Temperature #1 #2", "board|fan|Fan #1 #2"]);
+        // the second chip's fan has its own control
+        assert!(matches!(board[3].value, Value::Fan { control: Some(c), .. } if c == 70.0));
     }
 
     #[test]

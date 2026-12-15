@@ -866,6 +866,8 @@ impl Widget for TempWidget {
             let col = match t.mode(Kind::Sensors) {
                 ColorMode::Mono => t.text,
                 ColorMode::Fixed(f) => f,
+                // a drive standing in for the CPU and GPU: the drive limits, as in its windows
+                _ if src == "SSD" => disk_temp_color(v, t.text),
                 _ => temp_color(v, t.text),
             };
             c.draw_text(&text, cx + (w - vw) / 2, vy, vf, col);
