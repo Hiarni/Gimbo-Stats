@@ -240,10 +240,11 @@ impl SensorHost {
     }
 
     /// The helper crashed (not: ended itself on purpose, was ended, or hangs). Its own ends have
-    /// exit codes 0 (Gimbo Stats gone), 2 (an error it logged) and 4 (its output failed); only
-    /// after a real crash may a drive it was reading be blamed (`--after-crash`).
+    /// exit codes 0 (Gimbo Stats gone), 2 (an error it logged) and 4 (its output failed); 1 is
+    /// "End task" in Task Manager or the end button of the process list. Only after a real crash
+    /// may a drive it was reading be blamed (`--after-crash`).
     fn crashed(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(Some(st)) if !matches!(st.code(), Some(0 | 2 | 4)))
+        matches!(self.child.try_wait(), Ok(Some(st)) if !matches!(st.code(), Some(0 | 1 | 2 | 4)))
     }
 
     /// How the process ended, for the log: its exit code, or that it still ran (hung).

@@ -201,11 +201,11 @@ impl MetricsData {
             return Some(t);
         }
         let temps: Vec<&crate::sensorhost::Reading> =
-            self.ext_sensors.iter().filter(|r| r.hw_type == "Storage" && r.kind == "Temperature" && sensorview::temp_ok(r.value)).collect();
+            self.ext_sensors.iter().filter(|r| r.hw_type == "Storage" && sensorview::drive_temp(r)).collect();
         // "/ssd/2/temperature/0" -> 2, the PhysicalDrive number
         let number = |r: &crate::sensorhost::Reading| r.id.split('/').nth(2).and_then(|s| s.parse::<u32>().ok());
-        let named = |r: &crate::sensorhost::Reading| r.hw.trim().eq_ignore_ascii_case(d.model.trim());
-        let unique_name = self.disks.iter().filter(|o| o.model.trim().eq_ignore_ascii_case(d.model.trim())).count() == 1;
+        let named = |r: &crate::sensorhost::Reading| same_drive_name(&r.hw, &d.model);
+        let unique_name = self.disks.iter().filter(|o| same_drive_name(&o.model, &d.model)).count() == 1;
         temps
             .iter()
             .find(|r| number(r) == Some(d.index) && named(r))
@@ -301,6 +301,11 @@ pub struct Metrics {
     gpu_retry: std::time::Instant,
     /// Re-detections since the adapter was lost that found only a smaller one.
     gpu_misses: u8,
+    /// Every graphics adapter seen since the start (a driver update adds one).
+    gpu_luids: Vec<(u32, i32)>,
+    /// They changed: the sensor helper's GPU readings stand still on the old driver, it has to
+    /// start anew (the collector takes this).
+    pub gpu_changed: bool,
     /// next read of the battery packs (makers, wear: a device listing and several driver calls)
     packs_due: std::time::Instant,
     procs: processes::Processes,
@@ -346,7 +351,8 @@ impl Metrics {
         let gpu_dev = gpu::Gpu::new();
         let pdh = pdh::Pdh::new();
         let gpu_available = pdh.as_ref().map(|p| p.gpu_available()).unwrap_or(false);
-        let battery_available = battery::read().is_some();
+        // (the driver may say "unknown" for a moment, as Windows starts: the battery device counts too)
+        let battery_available = battery::read().is_some() || !battery::packs().is_empty();
         let cpu_order: Vec<usize> = (0..cores).collect();
         let mem_modules = smbios::memory_modules();
         let mem_summary = smbios::summary(&mem_modules);
@@ -380,6 +386,8 @@ impl Metrics {
             gpu_dev,
             gpu_retry: std::time::Instant::now(),
             gpu_misses: 0,
+            gpu_luids: Vec::new(),
+            gpu_changed: false,
             packs_due: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             cpu_order,
@@ -564,14 +572,7 @@ impl Metrics {
             self.packs_due = std::time::Instant::now() + std::time::Duration::from_secs(30);
             d.battery_packs = battery::packs();
         }
-        if let Some(p) = self.pdh.as_ref() {
-            for (index, r, w) in p.per_disk() {
-                if let Some(disk) = d.disks.iter_mut().find(|disk| disk.index == index) {
-                    disk.read_bps = r;
-                    disk.write_bps = w;
-                }
-            }
-        }
+        // (the rate of each disk comes with every sample, in `update`)
     }
 
     pub fn update(&mut self, details: bool) {
@@ -579,6 +580,7 @@ impl Metrics {
         self.cpu.update();
         // one PDH collection per tick feeds CPU utility, clocks, disk and GPU
         if let Some(p) = self.pdh.as_mut() {
+            p.gpu_luid.clone_from(&self.gpu_dev.luid);
             p.update();
         }
         let utility = if self.cpu_utility { self.pdh.as_ref().and_then(|p| p.cpu_utility()) } else { None };
@@ -633,10 +635,18 @@ impl Metrics {
                     d.sensor_stats.add(CPU_CLOCK_E, c as f32);
                 }
             }
-            if d.disks.iter().any(|disk| !disk.enabled) {
-                // some disks are switched off: sum the per-disk counters instead of _Total
+            // (an unplugged disk has no counter any more: not its last rate until it goes)
+            for disk in d.disks.iter_mut() {
+                disk.read_bps = 0.0;
+                disk.write_bps = 0.0;
+            }
+            let per = p.per_disk();
+            if !d.disks.is_empty() && !per.is_empty() {
+                // the listed disks that are on: _Total counts a mounted VHD(X) or Dev Drive and
+                // the disk its file is on, the same bytes twice (shortcut: a USB disk plugged in
+                // counts from the next search for disks, within a minute)
                 let (mut r, mut w) = (0.0, 0.0);
-                for (index, dr, dw) in p.per_disk() {
+                for (index, dr, dw) in per {
                     if let Some(disk) = d.disks.iter_mut().find(|disk| disk.index == index) {
                         disk.read_bps = dr;
                         disk.write_bps = dw;
@@ -657,6 +667,7 @@ impl Metrics {
         push(&mut d.gpu_history, d.gpu.unwrap_or(0.0));
 
         d.battery = battery::read();
+        d.battery_available |= d.battery.is_some();
         // (a short "unknown" from the driver, after waking: the history stays)
         if d.battery.is_some() {
             let det = battery::detail();
@@ -665,7 +676,21 @@ impl Metrics {
         }
 
         // driver-reported GPU temperature: a cheap kernel query, every sample
-        let gpus = sensors::gpus();
+        // only the card the GPU windows name (an integrated GPU's temperature is not the card's);
+        // none of them that card (a VM, a driver without a LUID): all
+        let mut gpus = sensors::gpus();
+        // an adapter never seen before (a driver update gives the card a new one; a powered-down
+        // card of a laptop leaves the list and comes back with its old one: no change)
+        for g in &gpus {
+            if !self.gpu_luids.contains(&g.luid) {
+                self.gpu_changed |= !self.gpu_luids.is_empty();
+                self.gpu_luids.push(g.luid);
+            }
+        }
+        let luid = |g: &sensors::GpuSensor| format!("luid_0x{:08X}_0x{:08X}", g.luid.1 as u32, g.luid.0);
+        if gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
+            gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
+        }
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
         // disk temperatures change slowly: every 10th sample (and once right away for the popup),
@@ -825,6 +850,17 @@ mod tests {
         assert_eq!(m.disk_temp(&c), Some(29.0));
         m.ext_sensors.clear();
         assert_eq!(m.disk_temp(&a), None);
+        // an NVMe drive: Windows says "NVMe MSI M450 1TB", the helper "MSI M450 1TB"; with the
+        // reading itself at 0 its warning limit is no temperature
+        let mut n = disk(None);
+        n.index = 4;
+        n.model = "NVMe MSI M450 1TB".into();
+        m.disks.push(n.clone());
+        let limit = crate::sensorhost::Reading { name: "Warning Temperature".into(), ..storage("MSI M450 1TB", "/nvme/4/temperature/9", 84.0) };
+        m.ext_sensors = vec![storage("MSI M450 1TB", "/nvme/4/temperature/0", 0.0), limit];
+        assert_eq!(m.disk_temp(&n), None);
+        m.ext_sensors.push(storage("MSI M450 1TB", "/nvme/4/temperature/1", 41.0));
+        assert_eq!(m.disk_temp(&n), Some(41.0));
     }
 
     #[test]

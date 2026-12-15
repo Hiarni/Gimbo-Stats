@@ -634,6 +634,16 @@ fn main() {
             admin::refresh_task();
             if move_run_entry && admin::task_present() {
                 admin::repair_task();
+                // this copy sits where only administrators can change it (as the README advises)
+                // and the task still starts another one, which any program can swap: this one
+                if admin::unsafe_location().is_none() {
+                    if let Ok(exe) = std::env::current_exe() {
+                        if admin::task_starts_other(&exe) {
+                            let ok = admin::create_task(&exe);
+                            log!("autostart task: started another copy; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
+                        }
+                    }
+                }
             }
             if move_run_entry && util::run_entry_exists() && !admin::set_autostart(true, true, None, HWND::default()) {
                 log!("autostart: moving to the logon task failed");

@@ -636,7 +636,7 @@ impl Popup {
         }
     }
 
-    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, first: bool, hidden: &[String], order: &[String]) {
+    pub fn render(&mut self, t: &Theme, light: bool, m: &MetricsData, mut first: bool, hidden: &[String], order: &[String]) {
         let Some(kind) = self.kind else { return };
         if !self.visible {
             return;
@@ -658,6 +658,8 @@ impl Popup {
                     }
                     (self.hwnd, self.backdrop, self.native) = (hwnd, backdrop, native);
                     self.applied = None;
+                    // shown and activated like a popup just opened: a click beside it closes it again
+                    first = true;
                 }
             }
             let key = (self.backdrop, !light, self.opacity);

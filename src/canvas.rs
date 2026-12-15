@@ -642,8 +642,10 @@ impl Canvas {
 
     /// Draw text truncated with an ellipsis to fit `max_w`.
     pub fn draw_text_clipped(&mut self, text: &str, x: i32, y: i32, max_w: i32, font: FontSpec, c: Color) -> (i32, i32) {
+        // nothing fits: no text, but a line's height, or the lines after it move up onto it
+        let empty = |c: &mut Self| (0, c.measure_text("X", font).1);
         if max_w <= 0 {
-            return (0, 0);
+            return empty(self);
         }
         if self.measure_text(text, font).0 <= max_w {
             return self.draw_text(text, x, y, font, c);
@@ -662,7 +664,7 @@ impl Canvas {
             }
         }
         if lo == 0 {
-            return (0, 0);
+            return empty(self);
         }
         let s = clip(lo);
         self.draw_text(&s, x, y, font, c)

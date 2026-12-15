@@ -213,6 +213,13 @@ fn copy_retry(from: &Path, to: &Path) -> std::io::Result<u64> {
             _ => break,
         }
     }
+    if last.is_ok() {
+        // on the disk before the old version's files are gone: a power cut right after the
+        // install must not leave a program file full of zeros
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(to) {
+            let _ = f.sync_all();
+        }
+    }
     last
 }
 
@@ -288,7 +295,11 @@ pub fn install(quiet: bool) -> bool {
     crate::migrate::before_install();
     let was_running = close_running();
     let size = match copy_files(&exe, &dir) {
-        Ok(size) => size,
+        Ok(size) => {
+            // a newer version is in place: an in-app update still waiting would put an older one over it
+            crate::update::discard_pending(&dir);
+            size
+        }
         Err(e) => {
             crate::log!("install failed: {e}");
             if !quiet {

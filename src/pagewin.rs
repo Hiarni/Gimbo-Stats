@@ -181,6 +181,13 @@ impl PageWin {
                 let hdc = BeginPaint(self.hwnd, &mut ps);
                 f.canvas.paint_dc(hdc);
                 let _ = EndPaint(self.hwnd, &ps);
+                // it grew in this paint (text size raised): the strip it gained is painted too.
+                // (its WM_SIZE came while the app was busy painting and could not ask for that)
+                let mut rc = RECT::default();
+                let _ = GetClientRect(self.hwnd, &mut rc);
+                if (rc.bottom - rc.top).max(1) != f.h {
+                    let _ = InvalidateRect(self.hwnd, None, false);
+                }
             }
         }
         self.canvas = Some(f.canvas);

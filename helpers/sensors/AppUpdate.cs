@@ -90,7 +90,14 @@ static class AppUpdate
                     // nothing outside the target folder
                     if (!dest.StartsWith(full.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) throw new Fail("other", "bad path " + rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    entry.ExtractToFile(dest, true);
+                    // written through to the disk: the swap that follows renames these files and the
+                    // next start deletes the old ones; after a power cut neither may be lost
+                    using (var input = entry.Open())
+                    using (var output = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        input.CopyTo(output);
+                        output.Flush(true);
+                    }
                 }
             }
             if (!File.Exists(Path.Combine(full, "GimboStats.exe"))) throw new Fail("other", "no GimboStats.exe in the zip");

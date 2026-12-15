@@ -31,6 +31,9 @@ pub struct Pdh {
     pub disk_write_bps: f64,
     /// None when GPU counters are unavailable (VMs, old drivers).
     pub gpu_pct: Option<f32>,
+    /// The card the GPU windows name ("luid_0x…_0x…"): its load only, not an integrated GPU's
+    /// playing a video beside it. Empty: every adapter.
+    pub gpu_luid: String,
 }
 
 impl Pdh {
@@ -66,7 +69,7 @@ impl Pdh {
                 return None;
             }
             let _ = PdhCollectQueryData(query);
-            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None })
+            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None, gpu_luid: String::new() })
         }
     }
 
@@ -185,24 +188,11 @@ impl Pdh {
 
     /// Task Manager style: utilisation summed over the processes per engine (adapter, physical
     /// GPU, engine), the busiest engine is the GPU's load. Instances look like
-    /// "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D". Two adapters (integrated
-    /// and dedicated) or several engines of one type (copy, video decode) are not added up.
+    /// "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D". Only the adapter `luid`
+    /// (the card shown); several engines of one type (copy, video decode) are not added up.
     /// None when the counter cannot be read; 0 when it reads but nothing runs.
-    fn gpu_value(counter: isize) -> Option<f32> {
-        let items = Self::items(counter)?;
-        let mut per_engine: HashMap<String, f64> = HashMap::new();
-        for (name, v) in items {
-            let engine = name.find("luid_").map(|i| &name[i..]).unwrap_or(&name);
-            let engine = engine.split("_engtype_").next().unwrap_or(engine);
-            match per_engine.get_mut(engine) {
-                Some(e) => *e += v,
-                None => {
-                    per_engine.insert(engine.to_string(), v);
-                }
-            }
-        }
-        let busiest = per_engine.values().copied().fold(0.0f64, f64::max);
-        Some((busiest / 100.0).clamp(0.0, 1.0) as f32)
+    fn gpu_value(counter: isize, luid: &str) -> Option<f32> {
+        Some(busiest_engine(Self::items(counter)?, luid))
     }
 
     pub fn update(&mut self) {
@@ -218,9 +208,32 @@ impl Pdh {
             self.disk_write_bps = v;
         }
         if let Some(g) = self.gpu {
-            self.gpu_pct = Self::gpu_value(g).or(self.gpu_pct);
+            // the card is there when its memory counter is: asleep (a laptop's dedicated GPU)
+            // it has no engine instances, and then its load is 0, not the integrated GPU's
+            let luid = if self.gpu_dedicated(&self.gpu_luid).is_some() { self.gpu_luid.clone() } else { String::new() };
+            self.gpu_pct = Self::gpu_value(g, &luid).or(self.gpu_pct);
         }
     }
+}
+
+/// The busiest engine's load of the adapter `luid` ("luid_0x…_0x…", any case), 0..1; empty:
+/// every adapter's.
+fn busiest_engine(items: Vec<(String, f64)>, luid: &str) -> f32 {
+    let luid = luid.to_ascii_lowercase();
+    let mine = !luid.is_empty();
+    let mut per_engine: HashMap<String, f64> = HashMap::new();
+    for (name, v) in items.into_iter().filter(|(n, _)| !mine || n.to_ascii_lowercase().contains(&luid)) {
+        let engine = name.find("luid_").map(|i| &name[i..]).unwrap_or(&name);
+        let engine = engine.split("_engtype_").next().unwrap_or(engine);
+        match per_engine.get_mut(engine) {
+            Some(e) => *e += v,
+            None => {
+                per_engine.insert(engine.to_string(), v);
+            }
+        }
+    }
+    let busiest = per_engine.values().copied().fold(0.0f64, f64::max);
+    (busiest / 100.0).clamp(0.0, 1.0) as f32
 }
 
 impl Drop for Pdh {
@@ -239,6 +252,22 @@ fn cpu_index(name: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gpu_load_is_the_named_cards_own() {
+        let items = || {
+            vec![
+                ("pid_1_luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_VideoDecode".to_string(), 40.0),
+                ("pid_2_luid_0x00000000_0x0000BBBB_phys_0_eng_0_engtype_3D".to_string(), 5.0),
+                ("pid_3_luid_0x00000000_0x0000BBBB_phys_0_eng_0_engtype_3D".to_string(), 2.0),
+            ]
+        };
+        // the integrated GPU decoding a video does not count for the dedicated card
+        assert!((super::busiest_engine(items(), "LUID_0x00000000_0x0000bbbb") - 0.07).abs() < 1e-6);
+        // no card known: every adapter; the card asleep (no engine of it in use): 0
+        assert!((super::busiest_engine(items(), "") - 0.40).abs() < 1e-6);
+        assert_eq!(super::busiest_engine(items(), "luid_0x00000000_0x0000CCCC"), 0.0);
+    }
+
     #[test]
     fn processor_instances_map_to_os_indexes_and_totals_to_none() {
         assert_eq!(super::cpu_index("0,5"), Some(5));

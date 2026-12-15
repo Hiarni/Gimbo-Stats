@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to thirteenth review of the whole program**: 133 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to fourteenth review of the whole program**: 147 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-133.svg" alt="133 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-147.svg" alt="147 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -158,6 +158,20 @@
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The external IP no longer stays at “asking” for good |
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | After a driver update, the GPU window no longer takes a stand-in adapter (Microsoft Basic Display Adapter, integrated GPU) |
 | <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | The privacy policy now names the daily update check, the automatic install and the external IP lookup |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A power cut right after an update or install no longer leaves an empty program file: the new files are written through before the old ones go |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Copying the program to C:\Program Files for the administrator option now moves the logon task to that copy; it kept starting the unprotected one in the user folder |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A hanging drive no longer freezes the other drives' temperatures: after 30 s without an answer the old values go |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A USB drive unplugged and plugged in again gets its temperature and SMART values back without a restart of the sensor helper |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | An NVMe SSD's warning and critical limit is no longer shown as its temperature (a false “too hot” alert) |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | After a graphics driver update the sensor helper starts anew instead of reporting frozen GPU hotspot, power, clocks and fans |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | GPU load, temperature and fans belong to the card shown: a video on the integrated graphics no longer counts as load of the NVIDIA or AMD card |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | An NVMe SSD no longer appears twice in the sensors window, and its temperature from the sensor helper is found even when the name is written differently |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | “End task” on the sensor helper no longer counts as a crash and blocks no drives for a week |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A mounted virtual drive (VHDX, Dev Drive) no longer counts twice in the disk rate |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | An unplugged drive no longer shows its last rate for up to a minute |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Changing the opacity in config.toml while a detail window is open, a click beside it still closes it |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | When the battery reports “unknown” for a moment as Windows starts, the battery widget can still be added and is not removed at the first start |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | In a very narrow drives window with large text the lines no longer slide over each other |
 
 </details>
 

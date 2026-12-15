@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis dreizehnte Prüfung des ganzen Programms**: 133 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis vierzehnte Prüfung des ganzen Programms**: 147 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-133.svg" alt="133 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-147.svg" alt="147 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -158,6 +158,20 @@
 | <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP bleibt nicht mehr dauerhaft bei „wird abgefragt“ hängen |
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Nach einem Treiber-Update übernimmt das GPU-Fenster keine Ersatz-Grafikkarte (Microsoft Basic Display Adapter, integrierte GPU) mehr |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Datenschutzerklärung nennt jetzt die tägliche Update-Prüfung, die automatische Installation und die Abfrage der externen IP |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Stromausfall direkt nach einem Update oder einer Installation lässt keine leere Programmdatei mehr zurück: die neuen Dateien werden fest geschrieben, bevor die alten verschwinden |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Wer das Programm für die Adminrechte nach C:\Program Files kopiert, bekommt die Startaufgabe auf diese Kopie umgestellt; bisher startete sie weiter die ungeschützte im Benutzerordner |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Hängt ein Laufwerk, frieren die Temperaturen der anderen nicht mehr ein: nach 30 s ohne Antwort verschwinden die alten Werte |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein ab- und wieder angestecktes USB-Laufwerk bekommt wieder Temperatur und SMART-Werte, ohne Neustart des Sensor-Helfers |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Die Warn- und Grenztemperatur einer NVMe-SSD wird nicht mehr als ihre Temperatur angezeigt (falscher Alarm „zu heiß“) |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Nach einem Grafiktreiber-Update startet der Sensor-Helfer neu, statt GPU-Hotspot, Leistung, Takt und Lüfter eingefroren weiterzumelden |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | GPU-Last, Temperatur und Lüfter gehören zur angezeigten Grafikkarte: ein Video auf der Prozessorgrafik zählt nicht mehr als Last der NVIDIA- oder AMD-Karte |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Eine NVMe-SSD steht nicht mehr doppelt im Sensorfenster, und ihre Temperatur vom Sensor-Helfer wird auch bei anders geschriebenem Namen gefunden |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | „Task beenden“ am Sensor-Helfer gilt nicht mehr als Absturz und sperrt keine Laufwerke für eine Woche |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein eingebundenes virtuelles Laufwerk (VHDX, Dev Drive) zählt in der Datenträger-Rate nicht mehr doppelt |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein abgezogener Datenträger zeigt nicht mehr bis zu einer Minute seine letzte Rate |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ändert man die Deckkraft in config.toml bei offenem Detailfenster, schließt ein Klick daneben es weiterhin |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Meldet der Akku beim Windows-Start kurz „unbekannt“, lässt sich das Akku-Widget trotzdem hinzufügen und wird beim ersten Start nicht entfernt |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Im ganz schmalen Laufwerkfenster mit großer Schrift rutschen die Zeilen nicht mehr übereinander |
 
 </details>
 

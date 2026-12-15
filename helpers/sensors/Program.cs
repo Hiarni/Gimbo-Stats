@@ -186,8 +186,19 @@ static class Program
             var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
             while (true)
             {
-                if (drives == null && storageOpen)
-                    drives = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).Select(h => new DriveWorker(h)).ToList();
+                if (storageOpen)
+                {
+                    // the library adds and removes a drive plugged in or out by itself (a new
+                    // object each time): every drive it has gets its worker, a gone one's ends
+                    try
+                    {
+                        var now = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).ToList();
+                        drives = drives ?? new List<DriveWorker>();
+                        foreach (var gone in drives.Where(w => !now.Contains(w.Hardware)).ToList()) { gone.Stop(); drives.Remove(gone); }
+                        foreach (var h in now) if (!drives.Any(w => w.Hardware == h)) drives.Add(new DriveWorker(h));
+                    }
+                    catch (Exception) { } // the library changed the list meanwhile: next round
+                }
                 else if (drives == null && Environment.TickCount - opening > 30000)
                     Log.Once("open drives slow", "opening the drives takes over 30 s (a drive that does not answer); the other sensors go on without them");
                 string needs = Needs;
@@ -715,11 +726,21 @@ sealed class DriveWorker
         return lines;
     }
 
+    /// The drive is gone (unplugged): its thread ends at its next turn.
+    public void Stop()
+    {
+        stopped = true;
+        go.Set();
+    }
+
+    volatile bool stopped;
+
     void Run()
     {
         while (true)
         {
             go.WaitOne();
+            if (stopped) return;
             string[] got = null;
             // another drive hanging in the library: this read is skipped (last values stay)
             bool gate = !avoid && Gate.Wait(HungMs);

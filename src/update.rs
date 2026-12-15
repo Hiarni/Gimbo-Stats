@@ -224,6 +224,13 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     result
 }
 
+/// A newer version installed over this folder (setup, winget): an in-app update still waiting to
+/// be finished is older than it and is dropped, or the next start would put it over the new files.
+pub fn discard_pending(dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir.join(STAGING));
+    let _ = std::fs::remove_file(swap_marker(dir));
+}
+
 /// Written before the files are swapped, removed after: still there at a start, the swap was cut
 /// off (power, shutdown, a file that could not go back) and is finished then.
 fn swap_marker(dir: &Path) -> PathBuf {
@@ -369,7 +376,9 @@ fn cleanup_in(dir: &Path, portable: bool) {
             while root.extension().is_some_and(|x| x == "old") {
                 root = root.with_extension("");
             }
-            let ours = n > 0 || !portable || program_file(&root);
+            // beside a portable copy (Downloads) only our program's: "tool.exe.old" next to
+            // "tool.exe" is someone else's backup
+            let ours = n > 0 || !portable || root.file_name().is_some_and(|f| f.eq_ignore_ascii_case("GimboStats.exe"));
             if ours && root != p && e.file_type().is_ok_and(|t| t.is_file()) && root.is_file() {
                 let _ = std::fs::remove_file(&p);
             }
@@ -401,7 +410,7 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         };
-        for f in ["GimboStats.exe", "GimboStats.exe.old", "GimboStats.exe.old.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old"] {
+        for f in ["GimboStats.exe", "GimboStats.exe.old", "GimboStats.exe.old.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old", "tool.exe", "tool.exe.old"] {
             put(f);
         }
         super::cleanup_in(&d, true);
@@ -409,7 +418,7 @@ mod tests {
         assert!(!d.join("GimboStats-update").exists());
         // a folder "update" of the user's, files in other folders and the user's ".old" beside
         // a portable copy stay
-        assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists() && d.join("Brief.docx.old").exists());
+        assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists() && d.join("Brief.docx.old").exists() && d.join("tool.exe.old").exists());
         put("update/GimboStats.exe");
         super::cleanup_in(&d, true);
         assert!(!d.join("update").exists());

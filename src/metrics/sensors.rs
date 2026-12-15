@@ -46,13 +46,13 @@ pub fn gpus() -> Vec<GpuSensor> {
                 pPrivateDriverData: &mut perf as *mut _ as *mut _,
                 PrivateDriverDataSize: std::mem::size_of::<D3DKMT_ADAPTER_PERFDATA>() as u32,
             };
-            if D3DKMTQueryAdapterInfo(&mut q).is_ok() {
-                // tenths of a degree; 0 = not reported
-                let temp = (perf.Temperature > 0 && perf.Temperature < 1500).then(|| perf.Temperature as f32 / 10.0);
-                let fan = (perf.FanRPM > 0).then_some(perf.FanRPM);
-                let LUID { LowPart, HighPart } = a.AdapterLuid;
-                out.push(GpuSensor { luid: (LowPart, HighPart), temp_c: temp, fan_rpm: fan });
-            }
+            // (listed also when its data cannot be read, a card asleep: it is no new adapter later)
+            let ok = D3DKMTQueryAdapterInfo(&mut q).is_ok();
+            // tenths of a degree; 0 = not reported
+            let temp = (ok && perf.Temperature > 0 && perf.Temperature < 1500).then(|| perf.Temperature as f32 / 10.0);
+            let fan = (ok && perf.FanRPM > 0).then_some(perf.FanRPM);
+            let LUID { LowPart, HighPart } = a.AdapterLuid;
+            out.push(GpuSensor { luid: (LowPart, HighPart), temp_c: temp, fan_rpm: fan });
             let c = D3DKMT_CLOSEADAPTER { hAdapter: a.hAdapter };
             let _ = D3DKMTCloseAdapter(&c);
         }

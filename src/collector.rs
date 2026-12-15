@@ -284,8 +284,18 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     // the network trace runs only while the network window shows its list
                     crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
                     metrics.update(details);
+                    if std::mem::take(&mut metrics.gpu_changed) {
+                        // a graphics driver updated or restarted: the library keeps the old
+                        // values of a GPU it can no longer read
+                        crate::log!("graphics adapters changed: restarting the sensor helper");
+                        helper.restart();
+                    }
                     if let Some(req) = metrics.take_temp_request() {
-                        *TEMPS.lock().unwrap_or_else(|e| e.into_inner()) = Some(req);
+                        // the last request still waits: the chores thread hangs on a drive. Every
+                        // drive's reading counts as missed, so none stands frozen (after 3, 30 s)
+                        if let Some(old) = TEMPS.lock().unwrap_or_else(|e| e.into_inner()).replace(req) {
+                            metrics.set_disk_temps(old.iter().map(|&(i, _)| (i, None, None)).collect());
+                        }
                     }
                     helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
                     match helper.host() {

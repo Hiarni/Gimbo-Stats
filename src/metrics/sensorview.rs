@@ -150,6 +150,12 @@ pub(crate) fn temp_ok(v: f32) -> bool {
     v > 0.0 && v < 150.0
 }
 
+/// A drive's measured temperature: an NVMe drive also reports its "Warning" and "Critical"
+/// limits as temperatures (70-85 °C), the first usable one when the reading itself is 0.
+pub(crate) fn drive_temp(r: &crate::sensorhost::Reading) -> bool {
+    r.kind == "Temperature" && temp_ok(r.value) && !r.name.contains("Warning") && !r.name.contains("Critical")
+}
+
 fn find<'a>(rs: &[&'a Reading], kind: &str, names: &[&str]) -> Option<&'a Reading> {
     names.iter().find_map(|n| rs.iter().copied().find(|r| r.kind == kind && r.name == *n))
 }
@@ -545,10 +551,11 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         let n = seen.iter().filter(|s| **s == name).count();
         seen.push(name);
         // (as many of this model as Windows already shows with a temperature are left out)
-        if n < m.disks.iter().filter(|d| d.temp_c.is_some() && d.model.trim() == name.trim()).count() {
+        // ("NVMe MSI M450 1TB" in Windows is "MSI M450 1TB" in the helper)
+        if n < m.disks.iter().filter(|d| d.temp_c.is_some() && super::same_drive_name(&d.model, name)).count() {
             continue;
         }
-        if let Some(r) = rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)) {
+        if let Some(r) = rs.iter().find(|r| drive_temp(r)) {
             let key = if n == 0 { format!("storage|{name}") } else { format!("storage|{name} #{}", n + 1) };
             drives.push(Row::new(key, name.to_string(), Value::Temp(r.value), Track::AvgPeak));
         }
