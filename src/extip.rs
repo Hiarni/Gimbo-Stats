@@ -82,7 +82,7 @@ pub fn refresh(done: impl FnOnce() + Send + 'static) {
         s.status.fetching = true;
         s.gen
     };
-    let _ = std::thread::Builder::new().name("extip".into()).spawn(move || {
+    let started = std::thread::Builder::new().name("extip".into()).spawn(move || {
         let ip = fetch();
         if let Ok(mut s) = STATE.lock() {
             s.status.fetching = false;
@@ -98,6 +98,12 @@ pub fn refresh(done: impl FnOnce() + Send + 'static) {
         }
         done();
     });
+    if started.is_err() {
+        // no thread, no answer: "fetching" would stay on for the whole session
+        if let Ok(mut s) = STATE.lock() {
+            s.status.fetching = false;
+        }
+    }
 }
 
 /// The `ip=` line of Cloudflare's trace page.
@@ -147,7 +153,13 @@ fn fetch() -> Option<String> {
             return None;
         }
         let mut body = Vec::new();
+        // the 5 s limits hold per call: a server that sends a byte every few seconds would keep
+        // the address at "asking" for hours
+        let until = Instant::now() + std::time::Duration::from_secs(20);
         loop {
+            if Instant::now() > until {
+                return None;
+            }
             let mut avail = 0u32;
             WinHttpQueryDataAvailable(request.0, &mut avail).ok()?;
             if avail == 0 || body.len() > 64 * 1024 {

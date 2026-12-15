@@ -28,7 +28,7 @@ using System.Xml.Linq;
 
 static class LhmUpdate
 {
-    const string Root = "LibreHardwareMonitorLib";
+    internal const string Root = "LibreHardwareMonitorLib";
     const string Flat = "https://api.nuget.org/v3-flatcontainer/";
     const string Registration = "https://api.nuget.org/v3/registration5-gz-semver2/";
     const int MaxPackage = 32 * 1024 * 1024;
@@ -402,7 +402,16 @@ static class LhmUpdate
             new XElement("configuration",
                 new XElement("startup", new XElement("supportedRuntime", new XAttribute("version", "v4.0"), new XAttribute("sku", ".NETFramework,Version=v4.8"))),
                 new XElement("runtime", binding)));
-        doc.Save(path);
+        // the runtime reads this file before Main: half a file after a power cut would keep the
+        // helper from starting at all, the repair modes too
+        string tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        {
+            doc.Save(fs);
+            fs.Flush(true);
+        }
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
     }
 
     /// The helper with the new files: it must start and deliver a complete batch.
@@ -463,6 +472,9 @@ static class LhmUpdate
                 if (!saved.Contains(Path.GetFileName(f))) { try { File.Delete(f); } catch { } }
             foreach (var f in Directory.GetFiles(backup))
                 CopyRetry(f, Path.Combine(Dir, Path.GetFileName(f)));
+            // all back: without its library the folder is only a rest, even when it cannot be
+            // deleted now (opened in Explorer)
+            File.Delete(Path.Combine(backup, Root + ".dll"));
             Directory.Delete(backup, true);
         }
         catch { }
@@ -525,6 +537,8 @@ static class LhmUpdate
             using (var s = resp.GetResponseStream())
             using (var ms = new MemoryStream())
             {
+                // the address check covers the first address only: a redirect must stay encrypted
+                if (resp.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Fail("net", "redirect to " + resp.ResponseUri.Scheme);
                 var buf = new byte[81920];
                 int n;
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)

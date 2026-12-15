@@ -481,6 +481,15 @@ struct Shared {
     unread: bool,
     /// resets made while `unread`: applied to the file's history before the count is added
     resets: Vec<Option<(Day, Day)>>,
+    /// time and size of traffic.csv as last read or written here: another one at the next write
+    /// was put there by someone else (a sync tool, a restored copy)
+    stamp: Option<Stamp>,
+}
+
+type Stamp = (std::time::SystemTime, u64);
+
+fn stamp(p: &std::path::Path) -> Option<Stamp> {
+    std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -541,7 +550,8 @@ fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     let sh = g.get_or_insert_with(|| {
         let (store, unread) = if cfg!(test) { (Store::default(), false) } else { load() };
-        Shared { store, dirty: false, saved: Instant::now(), due: false, unread, resets: Vec::new() }
+        let stamp = if cfg!(test) || unread { None } else { stamp(&path()) };
+        Shared { store, dirty: false, saved: Instant::now(), due: false, unread, resets: Vec::new(), stamp }
     });
     f(sh)
 }
@@ -629,10 +639,11 @@ fn save_inner(force: bool) {
     // the file could not be read at start: read it now (outside the lock) and add the count so
     // far to it; still locked, nothing is written
     let unread = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| sh.unread && due(sh))).unwrap_or(false);
+    // read as at start: a damaged file falls back to traffic.csv.bak (and is kept as .bad)
     let earlier = if unread {
-        match read_store(&p) {
-            Ok(st) => Some(st.map(|s| s.0).unwrap_or_default()),
-            Err(_) => return,
+        match load_from(&p) {
+            (_, true) => return,
+            (st, false) => Some(st),
         }
     } else {
         None
@@ -656,8 +667,32 @@ fn save_inner(force: bool) {
         sh.dirty = false;
         sh.due = false;
         sh.saved = Instant::now();
-        sh.store.to_text()
+        (sh.store.to_text(), sh.stamp)
     };
+    match write_file(&p, &text.0, text.1) {
+        Ok(now) => {
+            if let Ok(mut g) = SHARED.lock() {
+                if let Some(sh) = g.as_mut() {
+                    sh.stamp = now;
+                }
+            }
+        }
+        Err(e) => {
+            crate::log!("traffic: could not write {}: {e}", p.display());
+            // tried again later (or at exit), not forgotten until the next byte is counted
+            if let Ok(mut g) = SHARED.lock() {
+                if let Some(sh) = g.as_mut() {
+                    sh.dirty = true;
+                }
+            }
+        }
+    }
+}
+
+/// Write `text` as traffic.csv; `known`: the file as last read or written here. A file someone
+/// else put there since (a sync tool, a restored copy) is kept as traffic.csv.bad first: adding
+/// it up is no answer (an older copy of this one would count twice). Returns the new stamp.
+fn write_file(p: &std::path::Path, text: &str, known: Option<Stamp>) -> std::io::Result<Option<Stamp>> {
     let tmp = p.with_extension("csv.tmp");
     let _ = std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")));
     // on the disk before it takes the place of the file (a power failure right after a rename
@@ -667,21 +702,18 @@ fn save_inner(force: bool) {
         f.write_all(text.as_bytes())?;
         f.sync_all()
     });
-    let ok = written.and_then(|_| {
-        if p.exists() {
-            let _ = std::fs::rename(&p, p.with_extension("csv.bak"));
+    written.and_then(|_| {
+        let now = stamp(p);
+        if known.is_some() && now.is_some() && known != now {
+            crate::log!("traffic: traffic.csv was changed by another program, kept as traffic.csv.bad");
+            let _ = std::fs::copy(p, p.with_extension("csv.bad"));
         }
-        std::fs::rename(&tmp, &p)
-    });
-    if let Err(e) = ok {
-        crate::log!("traffic: could not write {}: {e}", p.display());
-        // tried again later (or at exit), not forgotten until the next byte is counted
-        if let Ok(mut g) = SHARED.lock() {
-            if let Some(sh) = g.as_mut() {
-                sh.dirty = true;
-            }
+        if now.is_some() {
+            let _ = std::fs::rename(p, p.with_extension("csv.bak"));
         }
-    }
+        std::fs::rename(&tmp, p)
+    })?;
+    Ok(stamp(p))
 }
 
 /// What the network popup shows.
@@ -757,6 +789,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         let (st, unread) = load_from(&p);
         assert_eq!((st.total(), unread), ((0, 0), false));
+    }
+
+    #[test]
+    fn a_file_put_there_by_someone_else_is_kept_before_it_is_written_over() {
+        let d = std::env::temp_dir().join(format!("gs-traffic-foreign-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("traffic.csv");
+        let ours = write_file(&p, "v,1\nours\n", None).unwrap();
+        assert!(ours.is_some() && !p.with_extension("csv.bad").exists());
+        // written again by this program: nothing kept
+        let ours = write_file(&p, "v,1\nours 2\n", ours).unwrap();
+        assert!(!p.with_extension("csv.bad").exists());
+        // a sync tool puts another copy there
+        std::fs::write(&p, "v,1\nfrom the other PC, longer\n").unwrap();
+        write_file(&p, "v,1\nours 3\n", ours).unwrap();
+        assert_eq!(std::fs::read_to_string(p.with_extension("csv.bad")).unwrap(), "v,1\nfrom the other PC, longer\n");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "v,1\nours 3\n");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn sample() -> Store {

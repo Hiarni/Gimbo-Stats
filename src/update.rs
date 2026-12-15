@@ -134,6 +134,12 @@ pub fn install() {
         return;
     }
     let Some(dir) = install_dir() else { return };
+    if swap_marker(&dir).exists() {
+        // the last swap is still unfinished (its download waits for the next start): a new
+        // download would replace it, and the program would stay a mix of two versions
+        set(State::Failed("access".into()));
+        return;
+    }
     set(State::Busy(Step::Stopping));
     spawn(move || {
         // the sensor helper keeps its files open: stopped for the swap (the new version starts
@@ -172,7 +178,10 @@ pub fn install() {
                 }
             }
             Err(code) => {
-                let _ = std::fs::remove_dir_all(&staging);
+                // a swap that could not be undone keeps the download: the next start finishes it
+                if !swap_marker(&dir).exists() {
+                    let _ = std::fs::remove_dir_all(&staging);
+                }
                 crate::sensorhost::PAUSED.store(false, Ordering::SeqCst);
                 set(State::Failed(code));
             }
@@ -185,24 +194,75 @@ pub fn install() {
 /// at the next start). If one fails, every file moved so far goes back: half an update, or a
 /// program file renamed away with nothing in its place, would leave an app that cannot start.
 fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
+    let marker = swap_marker(to);
+    std::fs::write(&marker, b"")?;
     let mut done = Vec::new();
     let result = swap_into(from, to, &mut done, !crate::install::installed_here());
+    let mut back = true;
     if result.is_err() {
-        for (dst, old) in done.into_iter().rev() {
-            let _ = std::fs::remove_file(&dst);
-            if let Some(old) = old {
-                let _ = std::fs::rename(&old, &dst);
+        for (src, dst, old) in done.into_iter().rev() {
+            // into the download again, not deleted: whatever cannot go back is finished from
+            // there at the next start, a whole new version instead of a mix of two
+            let ok = std::fs::rename(&dst, &src).is_ok()
+                && old.is_none_or(|o| {
+                    let back = std::fs::rename(&o, &dst).is_ok();
+                    if !back {
+                        // the old file stays away: the new one goes back, never no file at all
+                        let _ = std::fs::rename(&src, &dst);
+                    }
+                    back
+                });
+            if !ok {
+                crate::log!("update: {} could not be put back, finished at the next start", dst.display());
+                back = false;
             }
         }
     }
+    if back {
+        let _ = std::fs::remove_file(&marker);
+    }
     result
+}
+
+/// Written before the files are swapped, removed after: still there at a start, the swap was cut
+/// off (power, shutdown, a file that could not go back) and is finished then.
+fn swap_marker(dir: &Path) -> PathBuf {
+    dir.join(format!("{STAGING}.swapping"))
+}
+
+/// A swap that was cut off: the rest of the download is put in place. `me`: the running
+/// program's file name; true when this program was among the rest (an old version is running
+/// on new files: it has to start the new one).
+fn finish_swap(dir: &Path, me: Option<&std::ffi::OsStr>, portable: bool) -> bool {
+    let marker = swap_marker(dir);
+    if !marker.exists() {
+        return false;
+    }
+    let staging = dir.join(STAGING);
+    if !staging.is_dir() {
+        let _ = std::fs::remove_file(&marker);
+        return false;
+    }
+    let replaces_me = me.is_some_and(|n| staging.join(n).is_file());
+    match swap_into(&staging, dir, &mut Vec::new(), portable) {
+        Ok(()) => {
+            crate::log!("update: the swap cut off last time is finished");
+            let _ = std::fs::remove_file(&marker);
+            replaces_me
+        }
+        Err(e) => {
+            // download and marker stay: tried again at the next start
+            crate::log!("update: finishing the swap cut off last time failed: {e}");
+            false
+        }
+    }
 }
 
 /// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
 /// `portable`: a copy that may sit in Downloads or on the desktop, so in this folder (not its
 /// subfolders, which are the program's) only program files replace one of the same name: a
 /// README, LICENSE.txt or Install.cmd there may be another program's or the user's.
-fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
+fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let src = entry.path();
@@ -228,11 +288,14 @@ fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>,
         };
         if let Err(e) = std::fs::rename(&src, &dst) {
             if let Some(old) = &old {
-                let _ = std::fs::rename(old, &dst);
+                // a copy when it cannot move back: a program file must never be missing
+                if std::fs::rename(old, &dst).is_err() {
+                    let _ = std::fs::copy(old, &dst);
+                }
             }
             return Err(e);
         }
-        done.push((dst, old));
+        done.push((src, dst, old));
     }
     Ok(())
 }
@@ -274,15 +337,24 @@ const STAGING: &str = "GimboStats-update";
 /// update leaves: "x.old" next to the "x" that replaced it, in the program folder, sensors and
 /// licenses. A portable copy may sit in Downloads or on the desktop: other files and folders
 /// there are never touched.
-pub fn cleanup() {
-    let Some(dir) = install_dir() else { return };
-    cleanup_in(&dir, !crate::install::installed_here());
+/// True when a swap cut off last time was finished with this program among its files: the
+/// caller starts the new version instead of running on.
+pub fn cleanup() -> bool {
+    let Some(dir) = install_dir() else { return false };
+    let portable = !crate::install::installed_here();
+    let me = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_owned()));
+    let restart = finish_swap(&dir, me.as_deref(), portable);
+    cleanup_in(&dir, portable);
+    restart
 }
 
 /// `portable`: in the program folder itself only the program files' "x.old" (beside a portable
 /// copy in Downloads a "Letter.docx.old" is the user's).
 fn cleanup_in(dir: &Path, portable: bool) {
-    let _ = std::fs::remove_dir_all(dir.join(STAGING));
+    // a swap still to finish needs its download
+    if !swap_marker(dir).exists() {
+        let _ = std::fs::remove_dir_all(dir.join(STAGING));
+    }
     // up to 3.0.10 the download was unpacked to "update": only removed when it holds our program
     let legacy = dir.join("update");
     if legacy.join("GimboStats.exe").is_file() {
@@ -393,6 +465,47 @@ mod tests {
         assert!(swap(&from, &to).is_err());
         assert_eq!(std::fs::read_to_string(to.join("a.exe")).unwrap(), "old");
         assert!(!to.join("a.exe.old").exists());
+        // the new file went back into the download, and nothing is left to finish
+        assert_eq!(std::fs::read_to_string(from.join("a.exe")).unwrap(), "new");
+        assert!(!swap_marker(&to).exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_swap_cut_off_is_finished_at_the_next_start() {
+        let d = std::env::temp_dir().join(format!("gs-finish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let staging = d.join(STAGING);
+        std::fs::create_dir_all(staging.join("sensors")).unwrap();
+        std::fs::create_dir_all(d.join("sensors")).unwrap();
+        // the power went off after the first file: the program is new, the helper still old
+        std::fs::write(d.join("GimboStats.exe"), "new").unwrap();
+        std::fs::write(d.join("GimboStats.exe.old"), "old").unwrap();
+        std::fs::write(d.join("sensors/h.exe"), "old").unwrap();
+        std::fs::write(staging.join("sensors/h.exe"), "new").unwrap();
+        std::fs::write(swap_marker(&d), "").unwrap();
+        // the new program runs: no restart needed
+        assert!(!finish_swap(&d, Some(std::ffi::OsStr::new("GimboStats.exe")), false));
+        assert_eq!(std::fs::read_to_string(d.join("sensors/h.exe")).unwrap(), "new");
+        assert!(!swap_marker(&d).exists());
+        cleanup_in(&d, false);
+        assert!(!staging.exists() && !d.join("sensors/h.exe.old").exists());
+
+        // cut off before the program itself: the old one runs and has to start the new one
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(staging.join("GimboStats.exe"), "newer").unwrap();
+        std::fs::write(swap_marker(&d), "").unwrap();
+        assert!(finish_swap(&d, Some(std::ffi::OsStr::new("GimboStats.exe")), false));
+        assert_eq!(std::fs::read_to_string(d.join("GimboStats.exe")).unwrap(), "newer");
+
+        // finishing fails (a file where a folder goes): download and marker stay for next time
+        std::fs::create_dir_all(staging.join("sub")).unwrap();
+        std::fs::write(staging.join("sub/x.dll"), "new").unwrap();
+        std::fs::write(d.join("sub"), "file").unwrap();
+        std::fs::write(swap_marker(&d), "").unwrap();
+        assert!(!finish_swap(&d, None, false));
+        cleanup_in(&d, false);
+        assert!(swap_marker(&d).exists() && staging.join("sub/x.dll").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

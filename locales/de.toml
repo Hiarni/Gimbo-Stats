@@ -245,7 +245,7 @@ minutes = "{m} Min."
 
 [alerts]
 title = "Warnung von Gimbo Stats"
-fired_above = "{metric} liegt seit {seconds} s über {limit} (jetzt {value})."
+fired_above = "{metric} liegt seit {time} über {limit} (jetzt {value})."
 fired_below = "{metric} liegt unter {limit} (jetzt {value})."
 cpu_load = "CPU-Auslastung"
 cpu_temp = "CPU-Temperatur"

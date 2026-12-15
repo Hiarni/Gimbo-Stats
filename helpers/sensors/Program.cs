@@ -1,4 +1,4 @@
-﻿// Gimbo Stats sensor helper.
+// Gimbo Stats sensor helper.
 //
 // Reads hardware sensors with LibreHardwareMonitorLib (MPL-2.0, unmodified) and prints them as
 // tab-separated lines, one batch per interval:

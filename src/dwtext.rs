@@ -178,8 +178,18 @@ pub struct TextEngine {
 
 fn has_family(factory: &IDWriteFactory2, name: &str) -> bool {
     unsafe {
+        // a font installed while the program runs counts too; the check for that is asked at
+        // most every 10 s (the settings page lists the families on every repaint)
+        thread_local!(static CHECKED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+        let check = CHECKED.with(|c| {
+            let due = c.get().is_none_or(|t| t.elapsed().as_secs() >= 10);
+            if due {
+                c.set(Some(std::time::Instant::now()));
+            }
+            due
+        });
         let mut coll: Option<IDWriteFontCollection> = None;
-        if factory.GetSystemFontCollection(&mut coll, false).is_err() {
+        if factory.GetSystemFontCollection(&mut coll, check).is_err() {
             return false;
         }
         let Some(coll) = coll else { return false };

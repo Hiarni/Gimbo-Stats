@@ -306,11 +306,32 @@ fn fullscreen_active(own: HWND, tray: HWND) -> bool {
 }
 
 /// Windows asks apps not to show notifications now: a full-screen Direct3D app, a
-/// presentation, a full-screen app ("busy") or Focus / quiet hours.
+/// presentation, a full-screen app ("busy"), the quiet first hour after Windows was set up, or
+/// Do not disturb / Focus (not part of the shell's state: the notification mode tells).
 fn notifications_quiet() -> bool {
-    unsafe {
-        matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE || s == QUNS_QUIET_TIME)
-    }
+    let shell = unsafe { matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE || s == QUNS_QUIET_TIME) };
+    shell || DO_NOT_DISTURB.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Do not disturb / Focus is on (Windows' notification mode), kept by `watch_do_not_disturb`.
+static DO_NOT_DISTURB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ask Windows for its notification mode every 2 s on a thread of its own: the call goes through
+/// COM, which on the UI thread handles window messages while it waits (paints arriving while
+/// the app is borrowed would be lost).
+fn watch_do_not_disturb() {
+    let _ = std::thread::Builder::new().name("dnd".into()).spawn(|| {
+        use windows::UI::Notifications::{ToastNotificationManager, ToastNotificationMode};
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let Ok(manager) = ToastNotificationManager::GetDefault() else { return };
+        loop {
+            let quiet = manager.NotificationMode().is_ok_and(|m| m != ToastNotificationMode::Unrestricted);
+            DO_NOT_DISTURB.store(quiet, std::sync::atomic::Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
 }
 
 /// A new strip window (layered popup, attached or placed by `Taskbar`).
@@ -446,9 +467,13 @@ fn main() {
     }
     // what an update left behind: the old program files, the unpacked download (only the one
     // instance: a second start must not take the download of an update in progress)
-    update::cleanup();
+    if update::cleanup() && update::start_new_version() {
+        // an update cut off last time is finished now, with this program among its files
+        return;
+    }
     lhm::finish_interrupted();
     metrics::netproc::stop_stale();
+    watch_do_not_disturb();
 
     let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).expect("module handle").into() };
 
@@ -1223,7 +1248,7 @@ impl App {
                     // a sample notification (the card saves itself as toast.bmp; with Windows
                     // notifications on, Windows shows it)
                     let rule = alerts::Rule { enabled: true, metric: alerts::Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 };
-                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0 });
+                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0, held: 0.0 });
                     self.notify(&t("alerts.title"), &body, click);
                     None
                 }
@@ -1250,13 +1275,20 @@ impl App {
             (rx + tx, st.warned)
         });
         let level = if used >= cap { 100 } else if used * 10 >= cap * 8 { 80 } else { 0 };
-        let done = if warned.0 == start { warned.1 } else { 0 };
+        let mut done = if warned.0 == start { warned.1 } else { 0 };
+        if level < done {
+            // the cap was raised (or the count reset): crossing the new marks warns again
+            traffic::with(|st| st.warned = (start, level));
+            traffic::changed();
+            done = level;
+        }
         if level == 0 || level <= done {
             return;
         }
         // once per period: during a game, a presentation or Focus the card waits until it can
         // be seen instead of being counted as given
-        if self.fullscreen_hidden || notifications_quiet() {
+        // (nor over a card still shown: the own card shows one message, a new one replaces it)
+        if self.fullscreen_hidden || notifications_quiet() || self.toast.visible {
             return;
         }
         traffic::with(|st| st.warned = (start, level));
@@ -1295,7 +1327,9 @@ impl App {
         self.alerts_at = now;
         // a topmost card over a full-screen game or a presentation would disturb it (and may cost
         // the game its fast presentation path); Windows keeps quiet too: the card waits
-        let quiet = self.fullscreen_hidden || (self.cfg.alerts.iter().any(|r| r.enabled) && notifications_quiet());
+        // a card still shown waits as well: the own card shows one message, a second rule firing
+        // a moment later would replace it after a second
+        let quiet = self.fullscreen_hidden || self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && notifications_quiet());
         let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
         // one rule fires per sample (the others follow with the next ones): every card is seen
         if let Some(f) = fired.first() {
@@ -1315,9 +1349,11 @@ impl App {
     fn alert_card(&self, f: &alerts::Fired) -> (String, ClickAction) {
         let metric = t(f.rule.metric.key());
         let (value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
-        let secs = f.rule.seconds.to_string();
+        // "45 s", "12 Min.": how long it really held, not the rule's minimum
+        let held = f.held.max(f.rule.seconds as f32).round() as u32;
+        let time = if held < 120 { format!("{held} s") } else { crate::util::format_duration(held) };
         let key = if f.rule.above { "alerts.fired_above" } else { "alerts.fired_below" };
-        let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("seconds", &secs)]);
+        let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("time", &time)]);
         let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
         if f.rule.metric.is_capture() {
             // "The microphone has been in use for 34 min" / "In use by: Zoom"
@@ -1418,7 +1454,6 @@ impl App {
 
     fn tick(&mut self) {
         self.ticks += 1;
-        self.tick_update();
         // the settings lost the focus while the app was busy (a click opened a panel): their
         // WM_KILLFOCUS went unhandled then, and the field would wait to be saved
         if self.settings.editing() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } != self.settings.hwnd {
@@ -1439,6 +1474,8 @@ impl App {
             // typed or dragged in the settings; a save that failed (a held file) tried again now and then
             self.cfg.save();
         }
+        // after the check above: its daily save must not write over a change made by hand
+        self.tick_update();
         if !self.ensure_bar() {
             return;
         }
@@ -2163,7 +2200,12 @@ impl App {
                 log!("config.toml changed on disk but does not parse, kept the settings: {detail}");
                 // the next save writes the settings in use over the file: the edited version
                 // stays as config.toml.bad so nothing typed is lost, or else the file stays
-                let key = if config::faulty_file(&Config::path(), &text) { "settings.config_error_body" } else { "settings.config_error_kept_body" };
+                let kept = config::faulty_file(&Config::path(), &text);
+                if kept {
+                    // at once: a restart before the next save would start with the defaults
+                    self.cfg.save();
+                }
+                let key = if kept { "settings.config_error_body" } else { "settings.config_error_kept_body" };
                 self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
             }
         }
@@ -3563,6 +3605,15 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "asks Windows; run by hand"]
+    fn notification_mode_can_be_read() {
+        use windows::UI::Notifications::ToastNotificationManager;
+        let mode = ToastNotificationManager::GetDefault().and_then(|m| m.NotificationMode());
+        println!("notification mode: {mode:?}");
+        assert!(mode.is_ok());
+    }
+
     use super::*;
 
     #[test]

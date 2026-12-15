@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to twelfth review of the whole program**: 116 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to thirteenth review of the whole program**: 133 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-116.svg" alt="116 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-133.svg" alt="133 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -141,6 +141,23 @@
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Voltages show the same number of decimals in the CPU and the sensors window |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “−” at an alert's duration no longer raises a shorter value set by hand |
 | <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | The time in sensors.log no longer depends on the regional settings |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A typo in a hand edit of config.toml no longer costs every setting after a restart: the settings in use are saved at once, the edited version stays as config.toml.bad |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When a sync tool replaces the settings file while a save fails, its version is taken over instead of written over; so is a hand edit made just as the daily update check runs |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A settings file saved as UTF-16 in Notepad is read, and config.toml.bad keeps the accented letters of an ANSI file |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A font installed while the program runs appears in the settings without a restart |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | When the settings file cannot be read or is broken, the installer and the move from Windows Stats no longer create the administrator logon task |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | After waking up, the microphone alert and the first sample no longer count the night, also when a menu or message box was open as the PC went to sleep |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Two alerts in quick succession: the second card waits until the first is gone instead of replacing it after a second |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | The own card also waits during Do not disturb and gives the real duration, in minutes from 2 minutes on |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | After raising the data cap, the 80 % and 100 % warnings come again within the same billing period |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | When traffic.csv was locked at start and is damaged later, the backup traffic.csv.bak is used instead of a partial count |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A traffic.csv replaced by a sync tool or by hand is kept as traffic.csv.bad before it is written over |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The sensor helper's configuration is written safely: a power cut at that moment no longer leaves a helper that cannot start |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An app update cut off while swapping files (power, shutdown) is finished at the next start instead of staying a mix of two versions |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Library updates refuse a redirect to unencrypted HTTP |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The external IP no longer stays at “asking” for good |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | After a driver update, the GPU window no longer takes a stand-in adapter (Microsoft Basic Display Adapter, integrated GPU) |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | The privacy policy now names the daily update check, the automatic install and the external IP lookup |
 
 </details>
 

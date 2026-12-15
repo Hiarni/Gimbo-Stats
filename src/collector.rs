@@ -238,21 +238,21 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 crate::log!("collector: suspended");
             }
             Ok(Cmd::Resume) => {
-                if suspended {
-                    // the deltas over the sleep would be meaningless: take a fresh baseline
-                    // without publishing it, the next tick measures from here
-                    suspended = false;
-                    metrics.update(false);
-                    // growth over the sleep is no growth: measured afresh
-                    growth.clear();
-                    growth_at = Instant::now();
-                    // the clock ran through the sleep: a voice app would count the night as use
-                    mic.clear();
-                    helper.resumed();
-                    metrics.data.mem_growth = None;
-                    next = Instant::now() + interval(&settings);
-                    crate::log!("collector: resumed");
-                }
+                // also without a Suspend first: that one is lost when the window was busy (a
+                // menu or message box open) as the PC went to sleep, the night is still there
+                // the deltas over the sleep would be meaningless: take a fresh baseline
+                // without publishing it, the next tick measures from here
+                suspended = false;
+                metrics.update(false);
+                // growth over the sleep is no growth: measured afresh
+                growth.clear();
+                growth_at = Instant::now();
+                // the clock ran through the sleep: a voice app would count the night as use
+                mic.clear();
+                helper.resumed();
+                metrics.data.mem_growth = None;
+                next = Instant::now() + interval(&settings);
+                crate::log!("collector: resumed");
             }
             Err(RecvTimeoutError::Timeout) => {
                 if !suspended {

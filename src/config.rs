@@ -325,11 +325,37 @@ pub fn unread() -> bool {
     UNREAD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// `read_text`, tried 3 more times 200 ms apart: a backup or sync tool may hold the file for a
+/// moment just as Windows starts us.
+fn read_retry(path: &std::path::Path) -> std::io::Result<String> {
+    let mut read = read_text(path);
+    for _ in 0..3 {
+        match &read {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                read = read_text(path);
+            }
+            _ => break,
+        }
+    }
+    read
+}
+
 /// The text of config.toml. A file saved again by an editor in the ANSI code page ("für" in
 /// Windows-1252) is no reason to lose it: only those characters turn into replacement marks,
 /// every setting is kept.
 pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
+    // Notepad's "UTF-16 LE" / "UTF-16 BE": read as such instead of failing as a typo
+    let utf16 = match bytes.get(..2) {
+        Some([0xFF, 0xFE]) => Some(u16::from_le_bytes as fn([u8; 2]) -> u16),
+        Some([0xFE, 0xFF]) => Some(u16::from_be_bytes as fn([u8; 2]) -> u16),
+        _ => None,
+    };
+    if let Some(unit) = utf16 {
+        let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect();
+        return Ok(String::from_utf16_lossy(&units));
+    }
     Ok(String::from_utf8(bytes).unwrap_or_else(|e| {
         crate::log!("config: {} is not UTF-8, read with replacement characters", path.display());
         String::from_utf8_lossy(e.as_bytes()).into_owned()
@@ -358,13 +384,20 @@ pub fn take_broken() -> Option<(String, bool)> {
 /// (which writes the settings in use over the file) is allowed only once that copy exists; true
 /// when it does.
 pub fn faulty_file(path: &std::path::Path, text: &str) -> bool {
-    let copied = std::fs::write(path.with_extension("toml.bad"), text).is_ok();
+    let copied = keep_bad(path, text);
     UNREAD.store(!copied, std::sync::atomic::Ordering::Relaxed);
     if !copied {
         // nothing is saved until the file is fixed: no second try every second meanwhile
         SAVE_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
     }
     copied
+}
+
+/// config.toml.bad as the file is on disk (an ANSI or UTF-16 file keeps its letters); the text
+/// read is the fallback when the file cannot be copied (held without read sharing).
+fn keep_bad(path: &std::path::Path, text: &str) -> bool {
+    let bad = path.with_extension("toml.bad");
+    std::fs::copy(path, &bad).is_ok() || std::fs::write(&bad, text).is_ok()
 }
 
 /// The file was read (and taken over or found faulty): saving may write it again.
@@ -407,25 +440,14 @@ impl Config {
 
     fn load_file(path: &std::path::Path) -> Config {
         let path = path.to_path_buf();
-        // a backup or sync tool may hold the file for a moment just as Windows starts us
-        let mut read = read_text(&path);
-        for _ in 0..3 {
-            match &read {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                    read = read_text(&path);
-                }
-                _ => break,
-            }
-        }
-        match read {
+        match read_retry(&path) {
             Ok(s) => match Self::parse(&s) {
                 Ok(c) => c,
                 Err(e) => {
                     crate::log!("config parse error: {e}; keeping a copy as config.toml.bad, using defaults");
                     // a copy of the text already read: works even when the file cannot be
                     // renamed (opened elsewhere without delete sharing)
-                    let copied = std::fs::write(path.with_extension("toml.bad"), &s).is_ok();
+                    let copied = keep_bad(&path, &s);
                     // the file stays as it is until the user has been told (first tick), and
                     // no restart with admin rights comes from the defaults meanwhile
                     UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -449,7 +471,13 @@ impl Config {
 
     /// The stored config, or the defaults; never writes anything (command-line modes).
     pub fn load_readonly() -> Config {
-        read_text(&Self::path()).ok().and_then(|s| Self::parse(&s).ok()).unwrap_or_default()
+        match read_retry(&Self::path()).map(|s| Self::parse(&s)) {
+            Ok(Ok(c)) => c,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            // unreadable or broken: the user's choice is unknown, and no logon task with
+            // administrator rights comes from a guess (the default turns it on)
+            _ => Config { run_as_admin: false, ..Config::default() },
+        }
     }
 
     /// Parse a config document and bring the values into range. Only a syntax error fails: a
@@ -632,7 +660,11 @@ impl Config {
                         f.sync_all()
                     })
                     .and_then(|_| std::fs::rename(&tmp, &path));
-                remember_stamp();
+                // a failed save leaves the file someone else wrote: it must still count as
+                // changed on disk, or the next try writes over it
+                if result.is_ok() {
+                    remember_stamp();
+                }
                 // tried again on the next tick: a file held open by a backup or virus scanner
                 // must not cost the change when nothing else is changed afterwards
                 let was = SAVE_FAILED.swap(result.is_err(), std::sync::atomic::Ordering::Relaxed);
@@ -671,6 +703,25 @@ mod tests {
         assert!(faulty_file(&dir.join("config.toml"), "x ="));
         assert!(!unread());
         assert_eq!(std::fs::read_to_string(dir.join("config.toml.bad")).unwrap(), "x =");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn notepad_utf16_and_the_bad_copy_keep_every_letter() {
+        let dir = std::env::temp_dir().join(format!("gimbo-utf16-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.toml");
+        let text = "language = \"de\"\n# Grüße\n";
+        for (bom, unit) in [([0xFFu8, 0xFE], u16::to_le_bytes as fn(u16) -> [u8; 2]), ([0xFE, 0xFF], u16::to_be_bytes)] {
+            let mut bytes = bom.to_vec();
+            bytes.extend(text.encode_utf16().flat_map(unit));
+            std::fs::write(&p, &bytes).unwrap();
+            assert_eq!(read_text(&p).unwrap(), text);
+            assert_eq!(Config::parse(&read_text(&p).unwrap()).unwrap().language, "de");
+            // the .bad copy is the file itself, not the text as it was read
+            assert!(keep_bad(&p, "lossy"));
+            assert_eq!(std::fs::read(dir.join("config.toml.bad")).unwrap(), bytes);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

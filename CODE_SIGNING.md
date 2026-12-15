@@ -24,7 +24,13 @@ Before any signed release is published, verify the product name, version, signat
 
 ## Privacy policy
 
-Gimbo Stats does not send telemetry and makes no internet connection of its own. It reads local system counters and renders them locally. It has no update check of its own and no automatic download. Only when the user clicks "Check for updates" in Settings > Sensors does the sensor helper ask nuget.org for a newer LibreHardwareMonitorLib; an update is installed only after a second click, every package is checked against the SHA-512 nuget.org publishes, the helper is tested with the new files, and the previous files are restored when that fails.
+Gimbo Stats does not send telemetry. It reads local system counters and renders them locally. It makes only these internet connections, each of them optional:
+
+- **Program updates:** once a day it asks GitHub (api.github.com) for the latest release of Gimbo Stats (Settings > Updates and info, on by default). A newer version is downloaded from github.com and installed automatically unless that option is turned off; the download is checked against the SHA-256 checksum GitHub publishes before anything is unpacked.
+- **Sensor library:** only when the user clicks "Check for updates" in Settings > Sensors does the sensor helper ask nuget.org for a newer LibreHardwareMonitorLib; an update is installed only after a second click, every package is checked against the SHA-512 nuget.org publishes, the helper is tested with the new files, and the previous files are restored when that fails.
+- **External IP address:** while the network panel is open, it asks Cloudflare (https://1.1.1.1/cdn-cgi/trace) for the address the internet sees: when the panel opens, after a change of network, and otherwise at most every 5 minutes (option "External IP in the network popup", on by default).
+
+No personal data, settings or measurements are sent; GitHub, nuget.org and Cloudflare see the request itself (the IP address and the user agent "Gimbo Stats" or "GimboStats").
 
 Optional network latency measurement is disabled by default. When configured, it sends ICMP requests to the selected destination only while the network panel is open. Advanced sensors use a local LibreHardwareMonitor helper that runs with the rights of Gimbo Stats and never asks for elevation itself. PawnIO-backed readings are only available when Gimbo Stats runs elevated, which it asks Windows for only when the user turns on "Run as administrator" (Settings > General); starting with Windows then goes through a logon task in Task Scheduler. The application does not install a driver automatically. These upstream components retain their own licences, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

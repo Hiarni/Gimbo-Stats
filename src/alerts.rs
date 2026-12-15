@@ -182,6 +182,9 @@ struct State {
 pub struct Fired {
     pub rule: Rule,
     pub value: f32,
+    /// seconds the condition held when the card came (longer than the rule's after waiting
+    /// for a game or Do not disturb to end)
+    pub held: f32,
 }
 
 #[derive(Default)]
@@ -233,7 +236,7 @@ impl Alerts {
                 st.held += dt.max(0.0);
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
-                    out.push(Fired { rule: rule.clone(), value: v });
+                    out.push(Fired { rule: rule.clone(), value: v, held: st.held });
                 }
             } else {
                 st.held = 0.0;

@@ -114,7 +114,13 @@ static class AppUpdate
         // a library update whose test never passed (the PC went off) is undone first: kept as
         // "newer", its backup would later put old libraries over the new version's
         string backup = Path.Combine(Dir, "lhm-backup");
-        if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, LhmUpdate.Done))) LhmUpdate.Restore(backup);
+        if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, LhmUpdate.Done)))
+        {
+            LhmUpdate.Restore(backup);
+            // not undone (a file in use): the new version would find the backup at its start and
+            // put these old libraries over its own
+            if (File.Exists(Path.Combine(backup, LhmUpdate.Root + ".dll"))) throw new Fail("access", "an earlier library update could not be undone");
+        }
         var kept = new List<string>();
         foreach (string file in Directory.GetFiles(staged, "*.dll"))
         {

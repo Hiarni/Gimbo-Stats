@@ -172,8 +172,9 @@ impl Page for TrafficWin {
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }
-    /// Mouse moved: repainted when what is under the pointer changes, over the chart (its tip
-    /// follows the pointer), while dragging, or at the scroll bar; not for every move.
+    /// Mouse moved: repainted when what is under the pointer changes (a button, a bar: its tip
+    /// sits over the bar, not at the pointer; the scroll bar) or while dragging; not for every
+    /// move.
     fn mouse_move(&mut self, x: i32, y: i32) {
         let under = |w: &Self, m: Option<(i32, i32)>| m.map(|(mx, my)| (w.hit_index(mx, my), w.slot_at(mx, my, false), w.page.bar.over(mx, my)));
         let before = under(self, self.page.mouse);
@@ -187,7 +188,7 @@ impl Page for TrafficWin {
             }
         }
         let now = under(self, self.page.mouse);
-        if now != before || now.is_some_and(|u| u.1.is_some() || u.2) || self.drag.is_some() || self.page.bar.dragging() {
+        if now != before || self.drag.is_some() || self.page.bar.dragging() {
             self.page.invalidate();
         }
     }

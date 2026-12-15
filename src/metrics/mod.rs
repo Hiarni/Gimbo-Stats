@@ -299,6 +299,8 @@ pub struct Metrics {
     /// when the adapter may be looked for again (its counters vanished: a driver update gives it
     /// a new LUID)
     gpu_retry: std::time::Instant,
+    /// Re-detections since the adapter was lost that found only a smaller one.
+    gpu_misses: u8,
     /// next read of the battery packs (makers, wear: a device listing and several driver calls)
     packs_due: std::time::Instant,
     procs: processes::Processes,
@@ -377,6 +379,7 @@ impl Metrics {
             pdh,
             gpu_dev,
             gpu_retry: std::time::Instant::now(),
+            gpu_misses: 0,
             packs_due: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             cpu_order,
@@ -526,12 +529,23 @@ impl Metrics {
         // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
         // only this program's own, which is next to nothing
         let dedicated = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid));
+        if dedicated.is_some() {
+            self.gpu_misses = 0;
+        }
         if dedicated.is_none() && !self.gpu_dev.luid.is_empty() && std::time::Instant::now() >= self.gpu_retry {
             // the adapter was restarted (driver update): found again, at most once a minute
             self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            // (none found while the driver still installs: the old one stays, asked again later)
+            // (none found while the driver still installs, or only a stand-in with less memory:
+            // Microsoft's basic display adapter, the integrated GPU; the old one stays, asked
+            // again. After 10 minutes the card is gone for good, unplugged or turned off: the
+            // smaller one is taken)
             let g = gpu::Gpu::new();
-            if !g.luid.is_empty() {
+            let smaller = g.vram_total < self.gpu_dev.vram_total;
+            if smaller && !g.luid.is_empty() {
+                self.gpu_misses = self.gpu_misses.saturating_add(1);
+            }
+            if !g.luid.is_empty() && (!smaller || self.gpu_misses >= 10) {
+                self.gpu_misses = 0;
                 self.gpu_dev = g;
                 self.gpu_dev.update();
                 // (the windows show the new driver, as at the start)

@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis zwölfte Prüfung des ganzen Programms**: 116 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis dreizehnte Prüfung des ganzen Programms**: 133 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-116.svg" alt="116 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-133.svg" alt="133 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -141,6 +141,23 @@
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Spannungen zeigen im CPU- und im Sensorfenster gleich viele Nachkommastellen |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „−“ bei der Alarmdauer erhöht einen kürzeren, von Hand eingetragenen Wert nicht mehr |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Zeit in sensors.log hängt nicht mehr von der Ländereinstellung ab |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein Tippfehler bei einer Handänderung an config.toml kostet nach einem Neustart nicht mehr alle Einstellungen: die geltenden werden sofort gespeichert, die Fassung mit dem Tippfehler bleibt als config.toml.bad |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ersetzt ein Sync-Programm die Einstellungsdatei, während das Speichern scheitert, wird seine Fassung übernommen statt überschrieben; ebenso eine Handänderung im Moment der täglichen Update-Prüfung |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine in Notepad als UTF-16 gespeicherte Einstellungsdatei wird gelesen, und config.toml.bad behält Umlaute einer ANSI-Datei |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine während des Betriebs installierte Schrift erscheint in den Einstellungen ohne Neustart |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Ist die Einstellungsdatei unlesbar oder kaputt, legen Installer und Übernahme von Windows Stats keine Admin-Startaufgabe mehr an |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Nach dem Aufwachen zählen Mikrofon-Warnung und erster Messwert die Nacht nicht mehr mit, auch wenn beim Einschlafen ein Menü oder eine Meldung offen war |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Zwei Warnungen kurz nacheinander: die zweite Karte wartet, bis die erste weg ist, statt sie nach einer Sekunde zu ersetzen |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die eigene Karte wartet auch bei „Nicht stören“ und nennt die echte Dauer, ab 2 Minuten in Minuten |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Nach dem Erhöhen des Datenlimits kommen die Warnungen bei 80 % und 100 % im selben Abrechnungszeitraum wieder |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | War traffic.csv beim Start gesperrt und ist danach beschädigt, wird die Sicherung traffic.csv.bak genommen statt eines Teilstands |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine von einem Sync-Programm oder von Hand ersetzte traffic.csv bleibt als traffic.csv.bad erhalten, bevor sie überschrieben wird |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Die Konfiguration des Sensor-Helfers wird sicher geschrieben: ein Stromausfall genau dabei lässt den Helfer nicht mehr ohne Start zurück |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein beim Dateitausch unterbrochenes App-Update (Strom, Herunterfahren) wird beim nächsten Start zu Ende geführt, statt als Mischung zweier Versionen zu bleiben |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Bibliotheks-Updates lehnen eine Weiterleitung auf unverschlüsseltes HTTP ab |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP bleibt nicht mehr dauerhaft bei „wird abgefragt“ hängen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Nach einem Treiber-Update übernimmt das GPU-Fenster keine Ersatz-Grafikkarte (Microsoft Basic Display Adapter, integrierte GPU) mehr |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Datenschutzerklärung nennt jetzt die tägliche Update-Prüfung, die automatische Installation und die Abfrage der externen IP |
 
 </details>
 

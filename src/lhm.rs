@@ -163,8 +163,10 @@ pub fn finish_interrupted() {
     let Some(dir) = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
     let backup = dir.join("lhm-backup");
     // tried once and failed (a folder only administrators can change, a file in use): not on
-    // every start again, the library update offered as before does it
-    let tried = crate::util::config_dir().join("lhm-undo-tried");
+    // every start again, the library update offered as before does it. Beside the backup, not
+    // in the settings: a portable and an installed copy each have their own (and not inside it,
+    // where undoing would copy it to the libraries)
+    let tried = dir.join("lhm-backup.undo-tried");
     if !backup.is_dir() || backup.join("done").exists() {
         let _ = std::fs::remove_file(&tried);
         return;
