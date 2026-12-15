@@ -5,6 +5,11 @@
 use crate::canvas::{Canvas, Color};
 use windows::Win32::Foundation::RECT;
 
+/// Pixels a wheel `delta` scrolls (120 per notch, 48 DIP each; touchpads send many small ones).
+pub fn wheel_px(delta: i32, dpi: u32) -> i32 {
+    (delta as f32 * 48.0 * dpi as f32 / 96.0 / 120.0).round() as i32
+}
+
 #[derive(Default)]
 pub struct ScrollBar {
     /// where the bar is (window coords) when the page needs one

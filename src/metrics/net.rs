@@ -166,7 +166,11 @@ impl Net {
 
     pub fn update(&mut self) {
         let Some(cur) = Self::sample() else { return };
-        let now = Instant::now();
+        self.apply(cur, Instant::now());
+    }
+
+    /// Rates, totals and statistics deltas from the counters read at `now`.
+    fn apply(&mut self, cur: HashMap<u64, IfaceSample>, now: Instant) {
         // an extra pass right after a sample (interfaces changed, often several notices in a
         // row): its bytes count, but a rate over a few milliseconds would be a wild spike (64 KB
         // in 2 ms reads 32 MB/s), so the rates of the last sample stay
@@ -453,5 +457,34 @@ pub fn watch(hwnd: HWND) {
     let r = unsafe { NotifyIpInterfaceChange(AF_UNSPEC, Some(changed), None, true, &mut handle) };
     if r != ERROR_SUCCESS {
         crate::util::log(&format!("net: NotifyIpInterfaceChange failed: {}", r.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn one(rx: u64) -> HashMap<u64, IfaceSample> {
+        let s = IfaceSample { guid: GUID::zeroed(), alias: "eth".into(), description: "NIC".into(), kind: "Ethernet", up: true, rx, tx: 0, mac: String::new(), speed: 0 };
+        HashMap::from([(7, s)])
+    }
+
+    #[test]
+    fn a_new_or_restarted_counter_adds_nothing() {
+        let mut n = Net::new(&[]);
+        (n.prev, n.total_rx) = (None, 0);
+        let t0 = Instant::now();
+        // first seen with a huge count (up for days): only the baseline
+        n.apply(one(1_000_000_000_000), t0);
+        assert_eq!(n.total_rx, 0);
+        n.apply(one(1_000_000_003_000), t0 + Duration::from_secs(1));
+        assert_eq!(n.total_rx, 3000);
+        assert!((n.rx_bps - 3000.0).abs() < 1.0);
+        assert_eq!(n.deltas, vec![("NIC".to_string(), 3000, 0)]);
+        // the adapter restarted its counter (after waking): no wrap to 18 EB
+        n.apply(one(500), t0 + Duration::from_secs(2));
+        assert_eq!(n.total_rx, 3000);
+        assert!(n.deltas.is_empty());
     }
 }

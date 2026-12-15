@@ -347,7 +347,6 @@ cargo test --release                                                   # Unit-Te
 powershell -ExecutionPolicy Bypass -File scripts\compare-taskmgr.ps1   # Vergleich mit den Zählern von Windows
 ```
 
-`tools\uitest` hilft mit Bildschirmaufnahmen und Maus bei UI-Tests (nicht Teil des Releases).
 Taskleisten-Einbindung und echte Sensoren lassen sich nur auf Windows-10/11-Hardware prüfen.
 
 ## Fragen und bekannte Grenzen

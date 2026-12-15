@@ -149,7 +149,14 @@ static class LhmUpdate
             // done: a backup folder a virus scanner holds for a moment must not undo the update
             // (marked done first, so the next update does not take it for one to undo)
             swapped = false;
-            try { File.WriteAllText(Path.Combine(backup, Done), ""); Directory.Delete(backup, true); } catch { }
+            try
+            {
+                File.WriteAllText(Path.Combine(backup, Done), "");
+                // the mark goes last: a file a virus scanner holds must not leave a backup without it
+                foreach (var f in Directory.GetFiles(backup)) if (Path.GetFileName(f) != Done) File.Delete(f);
+                Directory.Delete(backup, true);
+            }
+            catch { }
             Line("OK", target);
             return 0;
         }
@@ -425,6 +432,8 @@ static class LhmUpdate
             }) { IsBackground = true };
             reader.Start();
             done.WaitOne(TimeSpan.FromSeconds(120));
+            // the drives are opened after the first batch: a library that crashes on them must fail too
+            if (batch && p.WaitForExit(15000)) batch = false;
             try { if (!p.HasExited) p.Kill(); } catch { }
             try { p.WaitForExit(5000); } catch { }
             return batch;
@@ -437,6 +446,12 @@ static class LhmUpdate
         try
         {
             if (!Directory.Exists(backup)) return;
+            // without the library it is only a rest that could not be deleted, not a copy to put back
+            if (!File.Exists(Path.Combine(backup, Root + ".dll")))
+            {
+                Directory.Delete(backup, true);
+                return;
+            }
             var saved = new HashSet<string>(Directory.GetFiles(backup).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
             foreach (var f in Directory.GetFiles(Dir, "*.dll"))
                 if (!saved.Contains(Path.GetFileName(f))) { try { File.Delete(f); } catch { } }

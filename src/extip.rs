@@ -41,6 +41,8 @@ pub fn invalidate() {
     if let Ok(mut s) = STATE.lock() {
         s.at = None;
         s.gen = s.gen.wrapping_add(1);
+        // the address of the network before must not stay on screen as the current one
+        s.status.ip = None;
     }
 }
 

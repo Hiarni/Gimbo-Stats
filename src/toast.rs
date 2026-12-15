@@ -59,7 +59,7 @@ impl Toast {
         self.canvas.fill_round_rect(0, 0, w, h, r, bg);
         self.canvas.stroke_round_rect_r(0, 0, w, h, r, t.dim.alpha(0.35));
         // accent mark on the left
-        self.canvas.fill_round_rect(pad, pad + t.s(2.0), t.s(4.0), h - pad * 2 - t.s(4.0), t.s(2.0) as f32, Color::rgb(0xFF, 0x98, 0x00));
+        self.canvas.fill_round_rect(pad, pad + t.s(2.0), t.s(4.0), h - pad * 2 - t.s(4.0), t.s(2.0) as f32, crate::canvas::ORANGE);
         let x = pad + t.s(14.0);
         self.canvas.draw_text(title, x, pad, tf, t.text);
         let mut y = pad + th + t.s(4.0);

@@ -12,6 +12,36 @@
 
 </div>
 
+## 3.0.16
+
+- **Vierte Prüfung des ganzen Programms**: 15 Fehlerbehebungen, vor allem für Sensor-Updates, Installation und das Speichern der Einstellungen
+- **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-15.svg" alt="15 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Sensor-Update, dessen Aufräumen ein Virenscanner störte, kann beim nächsten Update die Sensor-Bibliothek nicht mehr löschen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Der Probelauf nach einem Sensor-Update prüft auch das Öffnen der Laufwerke: eine neue Bibliothek, die dabei abstürzt, wird zurückgenommen |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Scheitert eine Installation oder ein Upgrade, startet die bisherige Version wieder, statt die Taskleiste leer zu lassen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Wiederherstellen und Werkseinstellungen werden auch gespeichert, wenn die alte Einstellungsdatei kaputt oder gesperrt war |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP zeigt nach einem Netzwerk- oder VPN-Wechsel nicht mehr die alte Adresse, wenn die neue nicht abgefragt werden kann |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Zwei gleiche Laufwerke teilen sich den Absturzschutz nicht mehr: ein Absturz bei dem einen sperrt nicht auch das andere |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Helfers lange nach dem Öffnen der Laufwerke schaltet die Laufwerke nicht mehr für eine Woche ab |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Tippen in den Textfeldern der Einstellungen schreibt die Datei nicht mehr bei jedem Zeichen, die Taskleiste stockt dabei nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Kann die Einstellungsdatei gar nicht gespeichert werden (schreibgeschützt, Platte voll), wird es alle 30 Sekunden statt jede Sekunde neu versucht |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren mit „Einstellungen löschen“ lässt keinen Einstellungsordner mit Protokoll mehr zurück |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-8B5CF6?style=flat-square" alt="Laufwerke"></picture> | Das Laufwerk-Fenster folgt einer Änderung der Textgröße sofort und zeichnet nicht mehr bei jeder Mausbewegung neu |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Eine ausgeblendete Prozessliste öffnet keine Prozesse mehr für Icons |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-8B5CF6?style=flat-square" alt="Laufwerke"></picture> | Beim Start wird kein Laufwerk mehr nach seiner Temperatur gefragt, wenn nichts sie anzeigt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Meldung bei einer fehlerhaften Handänderung sagt nicht mehr, es gälten die Standardeinstellungen, wenn die bisherigen bleiben |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | `--dump` meldet wieder SSD und Laufwerkstemperatur |
+
+</details>
+
 ## 3.0.15
 
 - **Eintrag unter Apps ohne Kommentar**: 3.0.14 schrieb dort statt der Beschreibung „install.comments“; das Feld ist wieder weg, wie bei den übrigen Gimbo-Apps außer Gimbo Wall

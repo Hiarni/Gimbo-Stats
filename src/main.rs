@@ -30,6 +30,7 @@ mod toast;
 mod traffic;
 mod update;
 mod drivewin;
+mod pagewin;
 mod scrollbar;
 mod trafficwin;
 mod extip;
@@ -979,7 +980,7 @@ impl App {
         let stat = Color::from_hex(&self.cfg.stats_text_color).unwrap_or(dim);
         let mut modes = [ColorMode::Accent; 7];
         for (i, k) in widgets::MODULES.iter().enumerate() {
-            modes[i] = match self.cfg.colors.get(module_key(*k)) {
+            modes[i] = match self.cfg.colors.get(k.key()) {
                 Some(v) => ColorMode::parse(v),
                 None if self.cfg.utilization_colors && *k == Kind::Cpu => ColorMode::Utilization,
                 None => ColorMode::Accent,
@@ -1125,8 +1126,8 @@ impl App {
             self.last_data = std::time::Instant::now();
             self.check_alerts();
             self.check_traffic_cap();
-            self.traffic.invalidate();
-            self.drives.invalidate();
+            self.traffic.page.invalidate();
+            self.drives.page.invalidate();
             self.debug_samples += 1;
             // the settings show the helper's state: redraw them when it changes
             if self.settings.visible && helper_state(&self.metrics) != before {
@@ -1215,7 +1216,7 @@ impl App {
         self.popup.hide("drives");
         let light = self.is_light();
         let th = self.theme();
-        self.drives.show(light, self.cfg.traffic_font_scale, &th, &self.cfg, &self.metrics, select);
+        self.drives.show(light, &th, &self.cfg, &self.metrics, select);
     }
 
     /// Open the traffic statistics window.
@@ -1223,7 +1224,7 @@ impl App {
         self.popup.hide("traffic");
         let light = self.is_light();
         let th = self.theme();
-        self.traffic.show(light, self.cfg.traffic_font_scale, &th, &self.cfg);
+        self.traffic.show(light, &th, &self.cfg);
     }
 
     /// Advance the threshold rules by one sample; a rule that fires shows the card.
@@ -1338,7 +1339,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.visible && !self.drives.visible && !self.fullscreen_hidden && !lhm::installing();
+                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
@@ -1362,7 +1363,8 @@ impl App {
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
-        } else if Config::save_pending() {
+        } else if (!self.settings.dragging() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
+            // typed or dragged in the settings; a save that failed (a held file) tried again now and then
             self.cfg.save();
         }
         if !self.ensure_bar() {
@@ -1377,13 +1379,13 @@ impl App {
         }
         // the collector reads the per-process lists and other details only while a popup (or the
         // drives window: volumes, temperatures) is open
-        let want = self.popup.visible || self.drives.visible;
+        let want = self.popup.visible || self.drives.page.visible;
         if want != self.details {
             self.details = want;
             self.send(Cmd::Details(want));
         }
         // the sensor helper reads only what the open window shows (the drives window: SMART)
-        let open = if self.popup.visible { self.popup.kind } else if self.drives.visible { Some(Kind::Disk) } else { None };
+        let open = if self.popup.visible { self.popup.kind } else if self.drives.page.visible { Some(Kind::Disk) } else { None };
         if open != self.helper_popup {
             self.helper_popup = open;
             self.send(Cmd::Popup(open));
@@ -1663,7 +1665,7 @@ impl App {
     /// changed.
     fn keep_window_rect(&mut self, hwnd: HWND, traffic: bool) {
         let r = util::window_rect(hwnd);
-        let slot = if hwnd == self.drives.hwnd {
+        let slot = if hwnd == self.drives.page.hwnd {
             &mut self.cfg.drives_window
         } else if traffic {
             &mut self.cfg.traffic_window
@@ -1729,9 +1731,9 @@ impl App {
                     self.alerts.reset_changed(&before.alerts, &self.cfg.alerts);
                 }
                 self.follow_mode(&before.mode, "chosen in the settings");
-                if self.settings.dragging() {
-                    // a colour or a slider being dragged: shown at once, written to the file
-                    // once when the mouse lets go (not dozens of times a second)
+                if self.settings.dragging() || self.settings.editing() {
+                    // a colour or a slider being dragged, a text being typed: shown at once,
+                    // written to the file when the mouse lets go or on the next tick (not with every key)
                     self.apply_cfg(false);
                     self.unsaved_drag = true;
                 } else {
@@ -1785,7 +1787,7 @@ impl App {
         i18n::set_language(&self.cfg.language);
         if i18n::current() != lang_before {
             // the content follows by itself, the title bars of the open windows not
-            for (hwnd, key) in [(self.settings.hwnd, "settings.title"), (self.traffic.hwnd, "traffic.title"), (self.drives.hwnd, "drives.title")] {
+            for (hwnd, key) in [(self.settings.hwnd, "settings.title"), (self.traffic.page.hwnd, "traffic.title"), (self.drives.page.hwnd, "drives.title")] {
                 if unsafe { IsWindow(hwnd).as_bool() } {
                     let title = wide(&t(key));
                     unsafe {
@@ -2101,8 +2103,11 @@ impl App {
     /// Restored from a backup or reset: the file so far is kept as config.toml.bak first.
     fn replace_config(&mut self, c: Config, why: &str) {
         let path = Config::path();
-        if let Err(e) = std::fs::copy(&path, path.with_extension("toml.bak")) {
-            log!("config: no backup of the old file ({e})");
+        match std::fs::copy(&path, path.with_extension("toml.bak")) {
+            // chosen by the user, the old file kept: saved even when that file could not be read
+            Ok(_) => config::read_ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => config::read_ok(),
+            Err(e) => log!("config: no backup of the old file ({e})"),
         }
         log!("config {why}");
         self.apply_config(c, true);
@@ -2110,6 +2115,9 @@ impl App {
 
     fn shutdown(mut self) {
         traffic::save();
+        if self.unsaved_drag || Config::save_pending() {
+            self.cfg.save();
+        }
         unsafe {
             let _ = DestroyWindow(self.popup.hwnd);
             let _ = DestroyWindow(self.toast.hwnd);
@@ -2926,15 +2934,13 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
     }
 }
 
-unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
-    match msg {
+/// The window messages the drives and the statistics window handle alike (`win` picks the
+/// window, `paint` paints it); None: the window's own procedure decides.
+unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, win: fn(&mut App) -> &mut W, paint: fn(&mut App)) -> Option<LRESULT> {
+    let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+    Some(match msg {
         WM_PAINT => {
-            let painted = with_app(|app| {
-                let th = app.theme();
-                app.drives.paint(&th, &app.cfg, &app.metrics);
-            });
-            if painted.is_none() {
+            if with_app(paint).is_none() {
                 let mut ps = PAINTSTRUCT::default();
                 BeginPaint(hwnd, &mut ps);
                 let _ = EndPaint(hwnd, &ps);
@@ -2943,119 +2949,96 @@ unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         }
         WM_ERASEBKGND => LRESULT(1),
         WM_SIZE => {
-            with_app(|app| app.drives.invalidate());
+            with_app(|app| win(app).page().invalidate());
             LRESULT(0)
         }
         WM_SIZING => {
-            with_app(|app| app.drives.fit.user_sized());
+            with_app(|app| win(app).page().fit.user_sized());
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
-            let (x, y) = xy();
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
             let _ = TrackMouseEvent(&mut tme);
-            with_app(|app| app.drives.mouse_move(x, y));
+            with_app(|app| win(app).mouse_move(x, y));
             LRESULT(0)
         }
         WM_MOUSELEAVE => {
-            with_app(|app| app.drives.mouse_leave());
-            LRESULT(0)
-        }
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-            let (x, y) = xy();
-            if with_app(|app| app.drives.press(x, y)).unwrap_or(false) {
-                SetCapture(hwnd);
-            }
+            with_app(|app| win(app).mouse_leave());
             LRESULT(0)
         }
         WM_LBUTTONUP => {
             let _ = ReleaseCapture();
-            with_app(|app| app.drives.release());
+            with_app(|app| win(app).release());
             LRESULT(0)
         }
         WM_CAPTURECHANGED => {
-            with_app(|app| app.drives.release());
+            with_app(|app| win(app).release());
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            with_app(|app| app.drives.wheel(delta));
+            with_app(|app| win(app).page().wheel(delta));
             LRESULT(0)
         }
         WM_SETCURSOR => {
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             let _ = ScreenToClient(hwnd, &mut pt);
-            if with_app(|app| app.drives.over_control(pt.x, pt.y)).unwrap_or(false) {
+            if with_app(|app| win(app).over_control(pt.x, pt.y)).unwrap_or(false) {
                 if let Ok(c) = LoadCursorW(None, IDC_HAND) {
                     SetCursor(c);
                 }
-                return LRESULT(1);
+                return Some(LRESULT(1));
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_GETMINMAXINFO => {
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            mmi.ptMinTrackSize = POINT { x: drivewin::MIN_W_DIP * s / 96, y: drivewin::MIN_H_DIP * s / 96 };
+            if let Some((w, h)) = with_app(|app| win(app).page().min) {
+                mmi.ptMinTrackSize = POINT { x: w * s / 96, y: h * s / 96 };
+            }
             LRESULT(0)
         }
         WM_DPICHANGED => {
             let r = &*(lparam.0 as *const RECT);
             let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-            with_app(|app| app.drives.invalidate());
+            with_app(|app| win(app).page().invalidate());
             LRESULT(0)
         }
         WM_EXITSIZEMOVE => {
-            with_app(|app| app.keep_window_rect(hwnd, false));
+            with_app(|app| app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd));
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_CLOSE => {
             with_app(|app| {
-                app.keep_window_rect(hwnd, false);
-                app.drives.hide();
+                app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd);
+                win(app).hide();
             });
             LRESULT(0)
         }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        _ => return None,
+    })
+}
+
+unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK {
+        let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+        if with_app(|app| app.drives.press(x, y)).unwrap_or(false) {
+            SetCapture(hwnd);
+        }
+        return LRESULT(0);
     }
+    let paint = |app: &mut App| {
+        let th = app.theme();
+        app.drives.paint(&th, &app.cfg, &app.metrics);
+    };
+    page_message(hwnd, msg, wparam, lparam, |app| &mut app.drives, paint).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
 }
 
 unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
     match msg {
-        WM_PAINT => {
-            let painted = with_app(|app| {
-                let th = app.theme();
-                app.traffic.paint(&th, &app.cfg);
-            });
-            if painted.is_none() {
-                let mut ps = PAINTSTRUCT::default();
-                BeginPaint(hwnd, &mut ps);
-                let _ = EndPaint(hwnd, &ps);
-            }
-            LRESULT(0)
-        }
-        WM_ERASEBKGND => LRESULT(1),
-        WM_SIZE => {
-            with_app(|app| app.traffic.invalidate());
-            LRESULT(0)
-        }
-        WM_SIZING => {
-            with_app(|app| app.traffic.fit.user_sized());
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-        WM_MOUSEMOVE => {
-            let (x, y) = xy();
-            let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
-            let _ = TrackMouseEvent(&mut tme);
-            with_app(|app| app.traffic.mouse_move(x, y));
-            LRESULT(0)
-        }
-        WM_MOUSELEAVE => {
-            with_app(|app| app.traffic.mouse_leave());
-            LRESULT(0)
-        }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let (x, y) = xy();
             let Some((drag, effect)) = with_app(|app| app.traffic.press(x, y)) else { return LRESULT(0) };
@@ -3074,7 +3057,7 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                                 f(&mut app.cfg);
                                 app.cfg.sanitize();
                                 app.cfg.save();
-                                app.traffic.invalidate();
+                                app.traffic.page.invalidate();
                                 app.settings.invalidate();
                             });
                         }
@@ -3086,7 +3069,7 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                                 log!("traffic: reset {range:?}");
                                 with_app(|app| {
                                     app.metrics.traffic = traffic::summary();
-                                    app.traffic.invalidate();
+                                    app.traffic.page.invalidate();
                                 });
                             }
                         }
@@ -3109,56 +3092,13 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
             }
             LRESULT(0)
         }
-        WM_LBUTTONUP => {
-            let _ = ReleaseCapture();
-            with_app(|app| app.traffic.release());
-            LRESULT(0)
+        _ => {
+            let paint = |app: &mut App| {
+                let th = app.theme();
+                app.traffic.paint(&th, &app.cfg);
+            };
+            page_message(hwnd, msg, wparam, lparam, |app| &mut app.traffic, paint).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
         }
-        WM_CAPTURECHANGED => {
-            with_app(|app| app.traffic.release());
-            LRESULT(0)
-        }
-        WM_MOUSEWHEEL => {
-            let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            with_app(|app| app.traffic.wheel(delta));
-            LRESULT(0)
-        }
-        WM_SETCURSOR => {
-            let mut pt = POINT::default();
-            let _ = GetCursorPos(&mut pt);
-            let _ = ScreenToClient(hwnd, &mut pt);
-            if with_app(|app| app.traffic.over_control(pt.x, pt.y)).unwrap_or(false) {
-                if let Ok(c) = LoadCursorW(None, IDC_HAND) {
-                    SetCursor(c);
-                }
-                return LRESULT(1);
-            }
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-        WM_GETMINMAXINFO => {
-            let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
-            let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            mmi.ptMinTrackSize = POINT { x: 760 * s / 96, y: 480 * s / 96 };
-            LRESULT(0)
-        }
-        WM_DPICHANGED => {
-            let r = &*(lparam.0 as *const RECT);
-            let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-            with_app(|app| app.traffic.invalidate());
-            LRESULT(0)
-        }
-        WM_EXITSIZEMOVE => {
-            with_app(|app| app.keep_window_rect(hwnd, true));
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-        WM_CLOSE => {
-            with_app(|app| {
-                app.keep_window_rect(hwnd, true);
-                app.traffic.hide();
-            });
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
 
@@ -3203,18 +3143,6 @@ fn default_text_colors(light: bool) -> (Color, Color) {
         (Color::rgb(0x1B, 0x1B, 0x1B), Color::rgba(0x1B, 0x1B, 0x1B, 160))
     } else {
         (WHITE, Color::rgba(255, 255, 255, 150))
-    }
-}
-
-fn module_key(k: Kind) -> &'static str {
-    match k {
-        Kind::Cpu => "cpu",
-        Kind::Gpu => "gpu",
-        Kind::Mem => "mem",
-        Kind::Disk => "disk",
-        Kind::Net => "net",
-        Kind::Battery => "battery",
-        Kind::Sensors => "sensors",
     }
 }
 

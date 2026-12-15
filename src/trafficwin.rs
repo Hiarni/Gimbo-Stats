@@ -6,11 +6,12 @@
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
+use crate::pagewin::{Page, PageWin};
 use crate::traffic::{self, Day};
 use crate::util::{format_bytes_rate, format_volume as format_bytes, pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W_DIP: f32 = 920.0;
@@ -100,9 +101,7 @@ struct ChartGeom {
 }
 
 pub struct TrafficWin {
-    pub hwnd: HWND,
-    canvas: Option<Canvas>,
-    pub visible: bool,
+    pub page: PageWin,
     tab: Tab,
     /// periods back from the current one (0 = this day / week / month / year)
     offset: i32,
@@ -113,15 +112,7 @@ pub struct TrafficWin {
     /// 0 both directions, 1 received only, 2 sent only
     dir: u8,
     view: View,
-    scroll: i32,
-    content_h: i32,
-    /// the height follows the page
-    pub fit: crate::util::AutoHeight,
-    bar: crate::scrollbar::ScrollBar,
-    /// text size the window was laid out for (its width follows it)
-    zoom: f32,
     hits: Vec<Hit>,
-    mouse: Option<(i32, i32)>,
     chart: Option<ChartGeom>,
     /// drag over the chart: first and current slot
     drag: Option<(usize, usize)>,
@@ -195,127 +186,46 @@ fn nice_max(v: u64) -> u64 {
     m * unit
 }
 
+impl Page for TrafficWin {
+    fn page(&mut self) -> &mut PageWin {
+        &mut self.page
+    }
+    fn mouse_move(&mut self, x: i32, y: i32) {
+        TrafficWin::mouse_move(self, x, y)
+    }
+    fn mouse_leave(&mut self) {
+        TrafficWin::mouse_leave(self)
+    }
+    fn release(&mut self) {
+        TrafficWin::release(self)
+    }
+    fn over_control(&self, x: i32, y: i32) -> bool {
+        TrafficWin::over_control(self, x, y)
+    }
+    fn hide(&mut self) {
+        TrafficWin::hide(self)
+    }
+}
+
 impl TrafficWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
-        let cls = wide(class);
-        let title = wide(&t("traffic.title"));
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                pcwstr(&cls),
-                pcwstr(&title),
-                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                10,
-                10,
-                None,
-                None,
-                hinstance,
-                None,
-            )
-            .ok()?
-        };
-        Some(Self {
-            hwnd,
-            canvas: Some(Canvas::new()),
-            visible: false,
-            tab: Tab::Month,
-            offset: 0,
-            custom: None,
-            adapter: None,
-            dir: 0,
-            view: View::Bars,
-            scroll: 0,
-            content_h: 0,
-            fit: Default::default(),
-            bar: Default::default(),
-            zoom: 1.0,
-            hits: Vec::new(),
-            mouse: None,
-            chart: None,
-            drag: None,
-        })
+        let page = PageWin::new(hinstance, class, &t("traffic.title"), (W_DIP, H_DIP), (760, 480))?;
+        Some(Self { page, tab: Tab::Month, offset: 0, custom: None, adapter: None, dir: 0, view: View::Bars, hits: Vec::new(), chart: None, drag: None })
     }
 
-    fn dpi(&self) -> u32 {
-        crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
-    }
-
-    /// Bring the window up; `zoom` = its text size (the window grows with it). A window that
-    /// opens is laid out first, so it appears at the height of its page at once (no blank strip
-    /// that only the first paint takes away).
-    pub fn show(&mut self, light: bool, zoom: f32, base: &Theme, cfg: &Config) {
-        let s = self.dpi() as f32 / 96.0 * zoom;
-        unsafe {
-            let title = wide(&t("traffic.title"));
-            let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
-            crate::util::title_bar(self.hwnd, light);
-            if !self.visible {
-                let mut work = RECT::default();
-                let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-                let w = ((W_DIP * s) as i32).min(work.right - work.left);
-                let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
-                let x = work.left + (work.right - work.left - w) / 2;
-                let y = work.top + (work.bottom - work.top - h) / 2;
-                // where the user left it last time, else centred; either way as tall as its page
-                let s96 = (s * 96.0 / zoom) as i32;
-                let placed = crate::util::place_saved(self.hwnd, &cfg.traffic_window, 760 * s96 / 96, 480 * s96 / 96);
-                if !placed {
-                    let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-                }
-                self.fit.opened(placed);
-                self.zoom = zoom;
-                self.scroll = 0;
-                // still hidden: lay the page out and fit the height before it shows
-                self.render(base, cfg, false);
-            }
-            let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
-            let _ = SetForegroundWindow(self.hwnd);
-            let _ = InvalidateRect(self.hwnd, None, false);
+    /// Bring the window up. A window that opens is laid out first, so it appears at the height
+    /// of its page at once (no blank strip that only the first paint takes away).
+    pub fn show(&mut self, light: bool, base: &Theme, cfg: &Config) {
+        if self.page.open(&t("traffic.title"), light, cfg.traffic_font_scale, &cfg.traffic_window) {
+            self.page.scroll = 0;
+            self.render(base, cfg, false);
         }
-        self.visible = true;
-    }
-
-    /// The text size changed while the window is open: its width follows, the height is fitted
-    /// to the page again on this paint.
-    fn rezoom(&mut self, zoom: f32) {
-        let s = self.dpi() as f32 / 96.0 * zoom;
-        unsafe {
-            let mut win = RECT::default();
-            let _ = GetWindowRect(self.hwnd, &mut win);
-            // on the monitor it is on, around its own middle (not centred on the main monitor)
-            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-            let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
-            let work = mi.rcWork;
-            let w = ((W_DIP * s) as i32).min(work.right - work.left);
-            let x = ((win.left + win.right) / 2 - w / 2).clamp(work.left, (work.right - w).max(work.left));
-            let _ = SetWindowPos(self.hwnd, None, x, win.top, w, win.bottom - win.top, SWP_NOZORDER | SWP_NOACTIVATE);
-        }
-        self.zoom = zoom;
-        self.fit.refit();
+        self.page.front();
     }
 
     pub fn hide(&mut self) {
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_HIDE);
-        }
-        self.visible = false;
+        self.page.hide();
         self.drag = None;
-    }
-
-    pub fn invalidate(&self) {
-        if self.visible {
-            unsafe {
-                let _ = InvalidateRect(self.hwnd, None, false);
-            }
-        }
-    }
-
-    pub fn wheel(&mut self, delta: i32) {
-        let notch = 48.0 * self.dpi() as f32 / 96.0;
-        self.scroll = (self.scroll - (delta as f32 * notch / 120.0).round() as i32).max(0);
-        self.invalidate();
     }
 
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
@@ -341,22 +251,22 @@ impl TrafficWin {
 
     /// Mouse moved: always redrawn (the chart follows the pointer).
     pub fn mouse_move(&mut self, x: i32, y: i32) {
-        self.mouse = Some((x, y));
-        if let Some(s) = self.bar.drag_to(y) {
-            self.scroll = s;
+        self.page.mouse = Some((x, y));
+        if let Some(s) = self.page.bar.drag_to(y) {
+            self.page.scroll = s;
         }
         if let Some((a, _)) = self.drag {
             if let Some(b) = self.slot_at(x, y, true) {
                 self.drag = Some((a, b));
             }
         }
-        self.invalidate();
+        self.page.invalidate();
     }
 
     pub fn mouse_leave(&mut self) {
         if self.drag.is_none() {
-            self.mouse = None;
-            self.invalidate();
+            self.page.mouse = None;
+            self.page.invalidate();
         }
     }
 
@@ -365,12 +275,12 @@ impl TrafficWin {
     pub fn press(&mut self, x: i32, y: i32) -> (bool, Option<Effect>) {
         let mut rc = RECT::default();
         unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
+            let _ = GetClientRect(self.page.hwnd, &mut rc);
         }
         let page = ((rc.bottom - rc.top) as f32 * 0.85) as i32;
-        if self.bar.press(x, y, &mut self.scroll, page) {
-            self.invalidate();
-            return (self.bar.dragging(), None);
+        if self.page.bar.press(x, y, &mut self.page.scroll, page) {
+            self.page.invalidate();
+            return (self.page.bar.dragging(), None);
         }
         if let Some(i) = self.hit_index(x, y) {
             let hit = self.hits.swap_remove(i);
@@ -387,8 +297,8 @@ impl TrafficWin {
 
     /// Button up after a drag: the days dragged over become the range.
     pub fn release(&mut self) {
-        if self.bar.release() {
-            self.invalidate();
+        if self.page.bar.release() {
+            self.page.invalidate();
         }
         let Some((a, b)) = self.drag.take() else { return };
         if a != b {
@@ -396,11 +306,11 @@ impl TrafficWin {
                 let (a, b) = (a.min(b), a.max(b));
                 if let (Some(from), Some(to)) = (g.slots.get(a), g.slots.get(b)) {
                     self.custom = Some((from.2, to.2));
-                    self.scroll = 0;
+                    self.page.scroll = 0;
                 }
             }
         }
-        self.invalidate();
+        self.page.invalidate();
     }
 
     /// Effects the window handles itself; the rest goes to the app.
@@ -436,7 +346,7 @@ impl TrafficWin {
             }
             other => return Some(other),
         }
-        self.invalidate();
+        self.page.invalidate();
         None
     }
 
@@ -517,52 +427,50 @@ impl TrafficWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, present: bool) {
-        crate::util::title_bar(self.hwnd, base.light);
-        if self.visible && (cfg.traffic_font_scale - self.zoom).abs() > 0.001 {
-            self.rezoom(cfg.traffic_font_scale);
-        }
+        crate::util::title_bar(self.page.hwnd, base.light);
+        self.page.follow_zoom(cfg.traffic_font_scale);
         let mut rc = RECT::default();
         unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
+            let _ = GetClientRect(self.page.hwnd, &mut rc);
         }
         let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
         let mut th = base.clone();
         // the window has its own text size: the whole page grows with it
-        th.scale = self.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
-        let Some(mut canvas) = self.canvas.take() else { return };
+        th.scale = self.page.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
+        let Some(mut canvas) = self.page.canvas.take() else { return };
         canvas.resize(w, h);
         self.hits.clear();
         let pal = Palette::new(th.light);
         canvas.fill_rect(0, 0, w, h, pal.bg);
         let pad = th.s(24.0);
-        let max_scroll = (self.content_h + pad - h).max(0);
-        self.scroll = self.scroll.min(max_scroll);
+        let max_scroll = (self.page.content_h + pad - h).max(0);
+        self.page.scroll = self.page.scroll.min(max_scroll);
         let mut chart = None;
         let mut hits = Vec::new();
         let end = traffic::with(|st| {
-            let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, x: pad, w: w - pad * 2, y: th.s(18.0) - self.scroll, hits: &mut hits, mouse: self.mouse };
+            let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, x: pad, w: w - pad * 2, y: th.s(18.0) - self.page.scroll, hits: &mut hits, mouse: self.page.mouse };
             draw(&mut ui, self, st, cfg, &mut chart);
-            ui.y + self.scroll
+            ui.y + self.page.scroll
         });
-        self.bar.draw(&mut canvas, th.scale, th.text, w, 0, h, end + pad, self.scroll, self.mouse);
+        self.page.bar.draw(&mut canvas, th.scale, th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         self.hits = hits;
         self.chart = chart;
-        self.content_h = end;
+        self.page.content_h = end;
         // as tall as the page (plus the bottom margin), no taller than the work area; the resize
         // paints again
-        self.fit.apply(self.hwnd, end + pad, h);
+        self.page.fit.apply(self.page.hwnd, end + pad, h);
         if present {
             if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
                 let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
             }
             unsafe {
                 let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(self.hwnd, &mut ps);
+                let hdc = BeginPaint(self.page.hwnd, &mut ps);
                 canvas.paint_dc(hdc);
-                let _ = EndPaint(self.hwnd, &ps);
+                let _ = EndPaint(self.page.hwnd, &ps);
             }
         }
-        self.canvas = Some(canvas);
+        self.page.canvas = Some(canvas);
     }
 
     /// The entries of a menu.
@@ -664,7 +572,7 @@ impl TrafficWin {
                 }
             }
         };
-        self.invalidate();
+        self.page.invalidate();
         out
     }
 

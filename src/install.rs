@@ -280,7 +280,8 @@ pub fn install(quiet: bool) -> bool {
             crate::log!("install failed: {e}");
             if !quiet {
                 message(&tf("install.failed", &[("err", &e.to_string())]), MB_OK | MB_ICONWARNING);
-            } else if was_running {
+            }
+            if was_running {
                 // bring back whatever is installed rather than leave the user without it
                 let _ = std::process::Command::new(dir.join("GimboStats.exe")).current_dir(&dir).spawn();
             }
@@ -401,10 +402,11 @@ pub fn uninstall(quiet: bool) {
     }
     // the app id of the Windows notifications
     crate::winnotify::unregister();
+    // logged before: the log lives in the settings folder and would bring it back
+    crate::log!("uninstalled");
     if !quiet && message(&t("install.remove_settings"), MB_YESNO | MB_ICONQUESTION) == IDYES {
         let _ = std::fs::remove_dir_all(crate::util::config_dir());
     }
-    crate::log!("uninstalled");
     if !quiet {
         message(&t("install.removed"), MB_OK | MB_ICONINFORMATION);
     }

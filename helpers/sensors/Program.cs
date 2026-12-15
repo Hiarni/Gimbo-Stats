@@ -515,10 +515,19 @@ sealed class DriveWorker
     public DriveWorker(IHardware hw)
     {
         Hardware = hw;
-        try { drive = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage?.DriveNumber ?? -1; } catch { }
+        string serial = null;
         try
         {
-            var crash = FindMarker(drive, CrashKind, hw.Name);
+            var st = (hw as LibreHardwareMonitor.Hardware.Storage.StorageDevice)?.Storage;
+            drive = st?.DriveNumber ?? -1;
+            serial = st?.SerialNumber?.Trim();
+        }
+        catch { }
+        // the model alone is shared by two drives of the same kind
+        key = string.IsNullOrEmpty(serial) ? hw.Name : hw.Name + " " + serial;
+        try
+        {
+            var crash = FindMarker(drive, CrashKind, key);
             avoid = Fresh(crash);
             if (avoid) Log.Write($"drive {drive} ({hw.Name}): the library crashed on it before; read through Windows until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
         }
@@ -526,9 +535,12 @@ sealed class DriveWorker
         new Thread(Run) { IsBackground = true, Name = "drive " + drive }.Start();
     }
 
+    /// The drive in the markers: model and serial number.
+    readonly string key;
+
     string Marker(string kind) => MarkerOf(drive, kind);
 
-    /// A marker's text: "<time>\t<drive name>" (markers before 3.0.12 hold only the time).
+    /// A marker's text: "<time>\t<model serial>" (before 3.0.16 the model only, before 3.0.12 only the time).
     static string MarkerText(string name) => DateTime.Now.ToString("s") + "\t" + name;
 
     /// The marker was left for this drive; one without a name counts for the number as before.
@@ -575,7 +587,8 @@ sealed class DriveWorker
         try
         {
             string opening = OpeningMarker(""), suspect = OpeningMarker(".suspect"), crash = OpeningMarker(".libcrash");
-            if (afterCrash && File.Exists(opening))
+            // a crash long after the drives began opening (the open hung, the helper ran on) is not theirs
+            if (afterCrash && File.Exists(opening) && DateTime.UtcNow - File.GetLastWriteTimeUtc(opening) < TimeSpan.FromMinutes(2))
             {
                 if (Fresh(File.Exists(suspect) ? suspect : null))
                 {
@@ -694,7 +707,7 @@ sealed class DriveWorker
             {
                 try
                 {
-                    try { File.WriteAllText(Marker("reading"), MarkerText(Hardware.Name)); } catch { }
+                    try { File.WriteAllText(Marker("reading"), MarkerText(key)); } catch { }
                     started = Environment.TickCount;
                     reading = true;
                     got = ReadLibrary();

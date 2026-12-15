@@ -233,3 +233,23 @@ pub fn placeholder(s: &str) -> bool {
     let l = s.to_ascii_lowercase();
     l.is_empty() || l == "unknown" || l == "not specified" || l == "undefined" || l == "none" || l.starts_with("0000") || l.contains("manufacturer") || l == "n/a"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn module(slot: &str, bank: &str) -> MemModule {
+        MemModule { slot: slot.into(), bank: bank.into(), mem_type: "DDR5", speed: 0, configured_speed: 0, manufacturer: String::new(), part: String::new(), size: 1 << 34 }
+    }
+
+    #[test]
+    fn channels_come_from_the_locator_strings() {
+        assert_eq!(channel_id(&module("Controller0-ChannelB-DIMM0", "")).as_deref(), Some("0b"));
+        assert_eq!(channel_id(&module("DIMM 0", "P0 CHANNEL A")).as_deref(), Some("a"));
+        assert_eq!(channel_id(&module("DIMM_B2", "BANK 1")).as_deref(), Some("b"));
+        // two modules on one channel are one channel, not two (the 3.0.3 fix)
+        assert_eq!(channels(&[module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), Some(1));
+        assert_eq!(channels(&[module("DIMM_A1", ""), module("DIMM_B1", "")]), Some(2));
+        assert_eq!(channels(&[module("", "BANK 0")]), None);
+    }
+}

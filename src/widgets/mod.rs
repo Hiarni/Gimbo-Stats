@@ -198,6 +198,19 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Name in the config and the window keys ("cpu", "net", …).
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::Cpu => "cpu",
+            Kind::Gpu => "gpu",
+            Kind::Mem => "mem",
+            Kind::Disk => "disk",
+            Kind::Net => "net",
+            Kind::Battery => "battery",
+            Kind::Sensors => "sensors",
+        }
+    }
+
     /// Translated module name for the menu.
     pub fn title(self) -> String {
         crate::i18n::t(match self {
@@ -484,8 +497,6 @@ impl Widget for Line {
         c.area_chart(x + pad, y + pad, w - pad * 2, t.inner_h - pad * 2, &vals, col, col.alpha(0.45), t.line_w(), false);
     }
 }
-
-// ---------------------------------------------------------------- Mini (label above value)
 
 // ---------------------------------------------------------------- ring gauge
 
@@ -810,9 +821,6 @@ fn temp_text(v: f32) -> String {
     format!("{v:.0}\u{00B0}")
 }
 
-/// Plain up to 70 °C, then yellow, orange from 80, red from 90.
-/// Colour of a temperature (°C): the text colour up to 65, flowing to yellow at 70, orange at
-/// 80 and red at 90 (the old steps' thresholds).
 /// Temperatures: normal up to 80 °C, warm from there, critical from 90 °C.
 pub fn temp_color(c: f32, base: Color) -> Color {
     crate::canvas::level_color(c, 80.0, 90.0, base)

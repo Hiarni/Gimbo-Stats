@@ -300,7 +300,7 @@ impl Popup {
     pub fn toggle(&mut self, kind: Kind, widget: usize, anchor: RECT, tray: RECT) -> bool {
         let just_hidden = self.hidden_at.map(|t| t.elapsed().as_millis() < 300).unwrap_or(false);
         // "open" also covers the popup the click itself just deactivated (and so hid)
-        let open = self.visible || (!self.visible && just_hidden);
+        let open = self.visible || just_hidden;
         let same = self.kind == Some(kind);
         if open && same && self.widget == Some(widget) {
             if self.visible {
@@ -487,8 +487,7 @@ impl Popup {
         if self.max_scroll == 0 {
             return false;
         }
-        let notch = 48.0 * crate::util::dpi_for_window(self.hwnd).unwrap_or(96) as f32 / 96.0;
-        let s = (self.scroll - (delta as f32 * notch / 120.0).round() as i32).clamp(0, self.max_scroll);
+        let s = (self.scroll - crate::scrollbar::wheel_px(delta, crate::util::dpi_for_window(self.hwnd).unwrap_or(96))).clamp(0, self.max_scroll);
         let moved = s != self.scroll;
         self.scroll = s;
         moved
@@ -703,16 +702,9 @@ impl Popup {
         self.content.clear();
         // while customising, a column on the right holds the arrows and check boxes
         let edit_w = if self.editing { t.s(60.0) } else { 0 };
-        let kind_key = match kind {
-            Kind::Cpu => "cpu",
-            Kind::Gpu => "gpu",
-            Kind::Mem => "mem",
-            Kind::Disk => "disk",
-            Kind::Net => "net",
-            Kind::Battery => "battery",
-            Kind::Sensors => "sensors",
-        };
-        let measuring = layout.is_none() && (self.editing || order.iter().any(|k| k.starts_with(kind_key) && k[kind_key.len()..].starts_with('/')));
+        let kind_key = kind.key();
+        let has_order = order.iter().any(|k| k.starts_with(kind_key) && k[kind_key.len()..].starts_with('/'));
+        let measuring = layout.is_none() && (self.editing || has_order);
         let mut ui = Ui {
             c: &mut self.content,
             t,
@@ -754,7 +746,7 @@ impl Popup {
             kids: Vec::new(),
             root: Vec::new(),
             placed: Vec::new(),
-            has_order: order.iter().any(|k| k.starts_with(kind_key) && k[kind_key.len()..].starts_with('/')),
+            has_order,
         };
         match kind {
             Kind::Cpu => draw_cpu(&mut ui, m),
@@ -858,16 +850,7 @@ impl Popup {
         self.bar.draw(&mut self.canvas, t.scale, t.text, sh + w, sh + pad, h - pad * 2, content_h, self.scroll, mouse);
         // Export only our rendered pixels; no desktop or other windows are captured.
         if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
-            let name = match kind {
-                Kind::Cpu => "cpu",
-                Kind::Gpu => "gpu",
-                Kind::Mem => "mem",
-                Kind::Disk => "disk",
-                Kind::Net => "net",
-                Kind::Battery => "battery",
-                Kind::Sensors => "sensors",
-            };
-            let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("popup-{name}.bmp")));
+            let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("popup-{}.bmp", kind.key())));
         }
 
         // position: above (or below) the taskbar, centred on the clicked widget
@@ -1800,7 +1783,6 @@ impl Ui<'_> {
         self.y += h + self.t.s(4.0);
     }
 
-    /// Per-core bars in a box; E-cores drawn lighter, separated from P-cores by a gap.
     /// Per-core bars. The two threads of an SMT core sit close together with the virtual one
     /// drawn lighter; hovering a bar names the core and shows its load.
     fn cores(&mut self, cores: &[f32], classes: &[u8], breaks_at: &[bool], smt: &[bool], ids: &[u16]) {
@@ -1938,7 +1920,10 @@ impl Ui<'_> {
     /// icon into a kill button (remote machines only send names).
     fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
         let m = self.begin("processes");
-        self.processes_raw(list, mode, n, local);
+        // a hidden list is not drawn: its processes are not opened for icons and bitness either
+        if !m.as_ref().is_some_and(|m| m.park.is_some()) {
+            self.processes_raw(list, mode, n, local);
+        }
         self.end(m);
     }
 

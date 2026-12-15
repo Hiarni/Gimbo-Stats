@@ -444,8 +444,6 @@ impl Settings {
         crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
     }
 
-    /// Bring the window up (centred on the primary work area the first time). A window that
-    /// opens is laid out first, so it appears at the height of its page at once.
     /// Switch to page `p` (from the nav, or from outside such as the update toast while the
     /// window is open): an edit on the old page ends, and the new one starts at the top.
     pub fn open_page(&mut self, p: usize) {
@@ -457,6 +455,8 @@ impl Settings {
         self.invalidate();
     }
 
+    /// Bring the window up (centred on the primary work area the first time). A window that
+    /// opens is laid out first, so it appears at the height of its page at once.
     pub fn show(&mut self, light: bool, saved: &[i32], base: &Theme, cfg: &Config, m: &MetricsData, autostart: bool) {
         let s = self.dpi() as f32 / 96.0;
         unsafe {
@@ -801,8 +801,7 @@ impl Settings {
 
     /// Scroll by a wheel delta (120 per notch; touchpads send many small ones).
     pub fn wheel(&mut self, delta: i32) {
-        let notch = 48.0 * self.dpi() as f32 / 96.0;
-        self.scroll = (self.scroll - (delta as f32 * notch / 120.0).round() as i32).max(0);
+        self.scroll = (self.scroll - crate::scrollbar::wheel_px(delta, self.dpi())).max(0);
         self.invalidate();
     }
 
@@ -2055,7 +2054,6 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.note(&t("settings.disks_shown_note"));
 }
 
-/// How many drives the disk window lists: slider and [−] bis 6 [+].
 /// How many processes the lists of the detail panels show: slider and [−] 5 [+].
 fn top_rows_row(ui: &mut Ui, value: u32) {
     let max = crate::config::TOP_MAX;
@@ -2073,6 +2071,7 @@ fn top_rows_row(ui: &mut Ui, value: u32) {
     ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 1, max, value: |c| &mut c.top_processes });
 }
 
+/// How many drives the disk window lists: slider and [−] bis 6 [+].
 fn disk_rows_row(ui: &mut Ui, value: u32) {
     let max = crate::config::DISK_ROWS_MAX;
     let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
@@ -2157,7 +2156,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         if *k == Kind::Battery {
             continue;
         }
-        let key = crate::module_key(*k);
+        let key = k.key();
         let current = cfg.colors.get(key).map(String::as_str).unwrap_or("accent");
         let target = ColorTarget::Module(key);
         let r = ui.color_row(&k.title(), "", target, ui.t.s(420.0));

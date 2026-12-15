@@ -398,9 +398,6 @@ impl Metrics {
         self.data.disks = disks::with_disabled(std::mem::take(&mut self.data.disks), disabled);
     }
 
-    /// The physical disks found now: a USB drive plugged in since the start appears (in the
-    /// popup, the drives window and the sum when some disks are off), one unplugged goes. What is
-    /// known of a disk that stays (its temperature, SSD or not) stays with it.
     /// The drives whose temperature is due now (see `temp_request`).
     pub fn take_temp_request(&mut self) -> Option<TempRequest> {
         self.temp_request.take()
@@ -431,6 +428,9 @@ impl Metrics {
         }
     }
 
+    /// The physical disks found now: a USB drive plugged in since the start appears (in the
+    /// popup, the drives window and the sum when some disks are off), one unplugged goes. What is
+    /// known of a disk that stays (its temperature, SSD or not) stays with it.
     pub fn set_disks(&mut self, found: Vec<disks::PhysicalDisk>) {
         let mut fresh = disks::with_disabled(found, &self.disks_disabled);
         for n in fresh.iter_mut() {
@@ -638,7 +638,7 @@ impl Metrics {
         // wanted again (an alert switched on, the CPU temperature gone): measured right away
         let newly = shown && !self.disks_shown;
         self.disks_shown = shown;
-        if (self.ticks % 10 == 0 && shown) || self.ticks == 0 || first_details || newly {
+        if (self.ticks % 10 == 0 && shown) || first_details || newly {
             self.disks_probed = true;
             self.temp_request = Some(d.disks.iter().map(|x| (x.index, x.ssd)).collect());
         }

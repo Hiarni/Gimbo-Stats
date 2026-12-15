@@ -337,8 +337,7 @@ cargo test --release                                                   # unit te
 powershell -ExecutionPolicy Bypass -File scripts\compare-taskmgr.ps1   # compare with Windows' own counters
 ```
 
-`tools\uitest` is a screen-capture and mouse helper for UI tests (not part of the release). Taskbar
-integration and real sensors can only be checked on Windows 10/11 hardware.
+Taskbar integration and real sensors can only be checked on Windows 10/11 hardware.
 
 ## FAQ and known limitations
 

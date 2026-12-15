@@ -201,6 +201,7 @@ fn dump(samples: usize, interval_ms: u64) {
     m.cpu_utility = cfg.cpu_utility;
     // the first update only primes the deltas (and fills the core list)
     m.update(false);
+    probe_disks(&mut m);
     let init_ms = start.elapsed().as_secs_f64() * 1000.0;
     let mut out = std::io::stdout().lock();
     let _ = writeln!(
@@ -220,6 +221,7 @@ fn dump(samples: usize, interval_ms: u64) {
         next += Duration::from_millis(interval_ms);
         let t0 = Instant::now();
         m.update(false);
+        probe_disks(&mut m);
         let took = t0.elapsed().as_secs_f64() * 1000.0;
         sample_total += took;
         let _ = writeln!(out, "{}", sample_json(start.elapsed().as_millis(), took, &m.data));
@@ -279,5 +281,16 @@ mod tests {
         assert!(s.contains("\"cpu_cores\":[0.5000,0.2500]"));
         assert!(s.contains("\"gpu\":null"));
         assert!(s.contains("\"battery\":null"));
+    }
+}
+
+/// Temperature and SSD of every drive, read right away (the app reads them on its chores thread).
+fn probe_disks(m: &mut Metrics) {
+    let req: Vec<_> = m.data.disks.iter().map(|d| (d.index, d.ssd)).collect();
+    for (index, t, ssd) in crate::metrics::probe_disk_temps(&req) {
+        if let Some(d) = m.data.disks.iter_mut().find(|d| d.index == index) {
+            d.temp_c = t;
+            d.ssd = ssd.or(d.ssd);
+        }
     }
 }

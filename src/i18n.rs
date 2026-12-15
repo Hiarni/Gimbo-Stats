@@ -90,7 +90,7 @@ pub fn set_language(code: &str) {
     CURRENT.with(|c| *c.borrow_mut() = code.to_string());
 }
 
-/// Code of the active locale ("tr", "en", ...).
+/// Code of the active locale ("de", "en").
 pub fn current() -> String {
     CURRENT.with(|c| c.borrow().clone())
 }
@@ -101,12 +101,13 @@ pub fn decimal_comma() -> bool {
     current() == "de"
 }
 
-/// Translated string for `key`, English if the locale lacks it, the key itself if nobody has it.
 /// The key has a text (in the language or in the English fallback).
 pub fn has(key: &str) -> bool {
     TABLE.with(|t| t.borrow().contains_key(key)) || FALLBACK.with(|f| f.borrow().contains_key(key))
 }
 
+/// Translated string for `key`, English if the locale lacks it, the key itself if nobody has it
+/// (also before `set_language` and on threads other than the UI thread: the tables are per thread).
 pub fn t(key: &str) -> String {
     if let Some(s) = TABLE.with(|t| t.borrow().get(key).cloned()) {
         return s;

@@ -8,12 +8,13 @@ use crate::config::Config;
 use crate::i18n::{t, tf};
 use crate::metrics::disks::PhysicalDisk;
 use crate::metrics::MetricsData;
+use crate::pagewin::{Page, PageWin};
 use crate::sensorhost::{SmartAttr, SmartDrive};
 use crate::trafficwin::{rect_has, Palette};
-use crate::util::{format_bytes, format_int, pcwstr, wide};
+use crate::util::{format_bytes, format_int};
 use crate::widgets::{disk_temp_color, load_color, Theme, READ, WRITE};
-use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::Foundation::{HINSTANCE, RECT};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W_DIP: f32 = 980.0;
@@ -195,155 +196,107 @@ pub fn disk_kind(d: &PhysicalDisk) -> String {
 }
 
 pub struct DriveWin {
-    pub hwnd: HWND,
-    canvas: Option<Canvas>,
-    pub visible: bool,
+    pub page: PageWin,
     /// the drive shown on the right (PhysicalDrive number); None: the first one
     selected: Option<u32>,
-    scroll: i32,
-    content_h: i32,
-    /// the height follows the page
-    pub fit: crate::util::AutoHeight,
-    bar: crate::scrollbar::ScrollBar,
     /// drive cards on the left
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
     tips: Vec<(RECT, String)>,
-    mouse: Option<(i32, i32)>,
+}
+
+impl Page for DriveWin {
+    fn page(&mut self) -> &mut PageWin {
+        &mut self.page
+    }
+    fn mouse_move(&mut self, x: i32, y: i32) {
+        DriveWin::mouse_move(self, x, y)
+    }
+    fn mouse_leave(&mut self) {
+        DriveWin::mouse_leave(self)
+    }
+    fn release(&mut self) {
+        DriveWin::release(self)
+    }
+    fn over_control(&self, x: i32, y: i32) -> bool {
+        DriveWin::over_control(self, x, y)
+    }
+    fn hide(&mut self) {
+        self.page.hide()
+    }
 }
 
 impl DriveWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
-        let cls = wide(class);
-        let title = wide(&t("drives.title"));
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                pcwstr(&cls),
-                pcwstr(&title),
-                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                10,
-                10,
-                None,
-                None,
-                hinstance,
-                None,
-            )
-            .ok()?
-        };
-        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, selected: None, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), tips: Vec::new(), mouse: None })
+        let page = PageWin::new(hinstance, class, &t("drives.title"), (W_DIP, H_DIP), (MIN_W_DIP, MIN_H_DIP))?;
+        Some(Self { page, selected: None, hits: Vec::new(), tips: Vec::new() })
     }
 
-    fn dpi(&self) -> u32 {
-        crate::util::dpi_for_window(self.hwnd).unwrap_or(96)
-    }
-
-    /// Bring the window up on drive `select` (None: keep the one shown); `zoom` = its text size.
-    pub fn show(&mut self, light: bool, zoom: f32, base: &Theme, cfg: &Config, m: &MetricsData, select: Option<u32>) {
+    /// Bring the window up on drive `select` (None: keep the one shown).
+    pub fn show(&mut self, light: bool, base: &Theme, cfg: &Config, m: &MetricsData, select: Option<u32>) {
         if select.is_some() && select != self.selected {
             self.selected = select;
-            self.scroll = 0;
+            self.page.scroll = 0;
         }
-        let s = self.dpi() as f32 / 96.0 * zoom;
-        unsafe {
-            let title = wide(&t("drives.title"));
-            let _ = SetWindowTextW(self.hwnd, pcwstr(&title));
-            crate::util::title_bar(self.hwnd, light);
-            if !self.visible {
-                let mut work = RECT::default();
-                let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-                let w = ((W_DIP * s) as i32).min(work.right - work.left);
-                let h = ((H_DIP * s) as i32).min(work.bottom - work.top);
-                let x = work.left + (work.right - work.left - w) / 2;
-                let y = work.top + (work.bottom - work.top - h) / 2;
-                // where the user left it last time, else centred; either way as tall as its page
-                let s96 = (s * 96.0 / zoom) as i32;
-                let placed = crate::util::place_saved(self.hwnd, &cfg.drives_window, MIN_W_DIP * s96 / 96, MIN_H_DIP * s96 / 96);
-                if !placed {
-                    let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-                }
-                self.fit.opened(placed);
-                self.render(base, cfg, m, false);
-            }
-            let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
-            let _ = SetForegroundWindow(self.hwnd);
-            let _ = InvalidateRect(self.hwnd, None, false);
+        if self.page.open(&t("drives.title"), light, cfg.traffic_font_scale, &cfg.drives_window) {
+            self.render(base, cfg, m, false);
         }
-        self.visible = true;
-    }
-
-    pub fn hide(&mut self) {
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_HIDE);
-        }
-        self.visible = false;
-    }
-
-    pub fn invalidate(&self) {
-        if self.visible {
-            unsafe {
-                let _ = InvalidateRect(self.hwnd, None, false);
-            }
-        }
-    }
-
-    pub fn wheel(&mut self, delta: i32) {
-        let notch = 48.0 * self.dpi() as f32 / 96.0;
-        self.scroll = (self.scroll - (delta as f32 * notch / 120.0).round() as i32).max(0);
-        self.invalidate();
+        self.page.front();
     }
 
     pub fn over_control(&self, x: i32, y: i32) -> bool {
         self.hits.iter().any(|(r, _)| rect_has(r, x, y))
     }
 
+    /// What the pointer is over: a drive card or a row with a tip.
+    fn hovered(&self, at: Option<(i32, i32)>) -> (Option<usize>, Option<usize>) {
+        let Some((x, y)) = at else { return (None, None) };
+        (self.hits.iter().position(|(r, _)| rect_has(r, x, y)), self.tips.iter().position(|(r, _)| rect_has(r, x, y)))
+    }
+
+    /// Repainted only when what is under the pointer changes, while a tip follows it, or while
+    /// the scroll bar is dragged or hovered (not for every move over the page).
     pub fn mouse_move(&mut self, x: i32, y: i32) {
-        self.mouse = Some((x, y));
-        if let Some(s) = self.bar.drag_to(y) {
-            self.scroll = s;
+        let before = self.hovered(self.page.mouse);
+        let bar_before = self.page.mouse.is_some_and(|(mx, my)| self.page.bar.over(mx, my));
+        self.page.mouse = Some((x, y));
+        if let Some(s) = self.page.bar.drag_to(y) {
+            self.page.scroll = s;
         }
-        self.invalidate();
+        let now = self.hovered(self.page.mouse);
+        if now != before || now.1.is_some() || self.page.bar.dragging() || bar_before != self.page.bar.over(x, y) {
+            self.page.invalidate();
+        }
     }
 
     /// Button up or capture lost: a drag of the scroll bar ends.
     pub fn release(&mut self) {
-        if self.bar.release() {
-            self.invalidate();
+        if self.page.bar.release() {
+            self.page.invalidate();
         }
     }
 
     pub fn mouse_leave(&mut self) {
-        self.mouse = None;
-        self.invalidate();
+        self.page.mouse = None;
+        self.page.invalidate();
     }
 
     /// A click on a drive card shows that drive; true when the scroll bar took the mouse (the
     /// window captures it).
     pub fn press(&mut self, x: i32, y: i32) -> bool {
-        let page = self.page_step();
-        if self.bar.press(x, y, &mut self.scroll, page) {
-            self.invalidate();
-            return self.bar.dragging();
+        let page = self.page.page_step();
+        if self.page.bar.press(x, y, &mut self.page.scroll, page) {
+            self.page.invalidate();
+            return self.page.bar.dragging();
         }
         if let Some((_, i)) = self.hits.iter().find(|(r, _)| rect_has(r, x, y)) {
             if self.selected != Some(*i) {
                 self.selected = Some(*i);
-                self.scroll = 0;
+                self.page.scroll = 0;
             }
-            self.invalidate();
+            self.page.invalidate();
         }
         false
-    }
-
-    /// A click on the scroll track moves the page by most of the window's height.
-    fn page_step(&self) -> i32 {
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
-        }
-        ((rc.bottom - rc.top) as f32 * 0.85) as i32
     }
 
     pub fn paint(&mut self, base: &Theme, cfg: &Config, m: &MetricsData) {
@@ -353,35 +306,36 @@ impl DriveWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, present: bool) {
-        crate::util::title_bar(self.hwnd, base.light);
+        crate::util::title_bar(self.page.hwnd, base.light);
+        self.page.follow_zoom(cfg.traffic_font_scale);
         let mut rc = RECT::default();
         unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
+            let _ = GetClientRect(self.page.hwnd, &mut rc);
         }
         let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
         let mut th = base.clone();
         // the same text size as the statistics window
-        th.scale = self.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
-        let Some(mut canvas) = self.canvas.take() else { return };
+        th.scale = self.page.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
+        let Some(mut canvas) = self.page.canvas.take() else { return };
         canvas.resize(w, h);
         let pal = Palette::new(th.light);
         canvas.fill_rect(0, 0, w, h, pal.bg);
         let pad = th.s(24.0);
-        let max_scroll = (self.content_h + pad - h).max(0);
-        self.scroll = self.scroll.min(max_scroll);
-        let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, mouse: self.mouse, hits: Vec::new(), tips: Vec::new() };
-        let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, th.s(18.0) - self.scroll) + self.scroll;
-        self.bar.draw(ui.c, th.scale, th.text, w, 0, h, end + pad, self.scroll, self.mouse);
+        let max_scroll = (self.page.content_h + pad - h).max(0);
+        self.page.scroll = self.page.scroll.min(max_scroll);
+        let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
+        let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, th.s(18.0) - self.page.scroll) + self.page.scroll;
+        self.page.bar.draw(ui.c, th.scale, th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         let (hits, tips) = (std::mem::take(&mut ui.hits), std::mem::take(&mut ui.tips));
-        if let Some((mx, my)) = self.mouse {
+        if let Some((mx, my)) = self.page.mouse {
             if let Some((_, text)) = tips.iter().find(|(r, _)| rect_has(r, mx, my)) {
                 tooltip(&mut ui, text, mx, my, w, h);
             }
         }
         self.hits = hits;
         self.tips = tips;
-        self.content_h = end;
-        self.fit.apply(self.hwnd, end + pad, h);
+        self.page.content_h = end;
+        self.page.fit.apply(self.page.hwnd, end + pad, h);
         if present {
             if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
                 // the whole page, however tall (the window stops at the screen edge)
@@ -395,12 +349,12 @@ impl DriveWin {
             }
             unsafe {
                 let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(self.hwnd, &mut ps);
+                let hdc = BeginPaint(self.page.hwnd, &mut ps);
                 canvas.paint_dc(hdc);
-                let _ = EndPaint(self.hwnd, &ps);
+                let _ = EndPaint(self.page.hwnd, &ps);
             }
         }
-        self.canvas = Some(canvas);
+        self.page.canvas = Some(canvas);
     }
 }
 

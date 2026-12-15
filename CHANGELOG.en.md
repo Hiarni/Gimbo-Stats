@@ -12,6 +12,36 @@
 
 </div>
 
+## 3.0.16
+
+- **Fourth review of the whole program**: 15 fixes, mostly for sensor updates, installation and saving the settings
+- **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-15.svg" alt="15 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A sensor update whose clean-up a virus scanner got in the way of can no longer delete the sensor library at the next update |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The trial run after a sensor update also opens the drives: a new library that crashes there is taken back |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | When an install or upgrade fails, the previous version starts again instead of leaving the taskbar empty |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Restore and factory settings are saved too when the old settings file was broken or locked |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | After a network or VPN change the external IP no longer shows the old address when the new one cannot be fetched |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two drives of the same model no longer share the crash guard: a crash on one does not lock out the other |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A sensor helper crash long after the drives were opened no longer switches the drives off for a week |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Typing in the text fields of the settings no longer writes the file with every key, so the taskbar no longer stutters |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When the settings file cannot be saved at all (read-only, disk full), it is tried again every 30 seconds instead of every second |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling with “remove settings” no longer leaves a settings folder with the log behind |
+| <picture><img src="https://img.shields.io/badge/Drives-8B5CF6?style=flat-square" alt="Drives"></picture> | The drives window follows a change of the text size at once and no longer redraws with every mouse move |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | A hidden process list no longer opens processes for their icons |
+| <picture><img src="https://img.shields.io/badge/Drives-8B5CF6?style=flat-square" alt="Drives"></picture> | At start no drive is asked for its temperature any more when nothing shows it |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The notice about a faulty edit by hand no longer says the default settings apply when the previous ones stay |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | `--dump` reports SSD and drive temperature again |
+
+</details>
+
 ## 3.0.15
 
 - **Apps entry without a comment**: 3.0.14 wrote “install.comments” there instead of the description; the field is gone again, as with the other Gimbo apps except Gimbo Wall

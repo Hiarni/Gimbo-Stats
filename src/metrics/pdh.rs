@@ -236,3 +236,14 @@ fn cpu_index(name: &str) -> Option<usize> {
     let (g, i) = name.split_once(',')?;
     Some(g.parse::<usize>().ok()? * 64 + i.parse::<usize>().ok()?)
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn processor_instances_map_to_os_indexes_and_totals_to_none() {
+        assert_eq!(super::cpu_index("0,5"), Some(5));
+        assert_eq!(super::cpu_index("1,3"), Some(67));
+        assert_eq!(super::cpu_index("0,_Total"), None);
+        assert_eq!(super::cpu_index("_Total"), None);
+    }
+}
