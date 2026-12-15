@@ -15,7 +15,7 @@ use crate::util::{pcwstr, wide};
 use std::path::{Path, PathBuf};
 use windows::core::Interface;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_SZ};
+use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_SZ};
 use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
@@ -342,14 +342,18 @@ pub fn adopt(dir: &Path) {
     register(dir, size_of(dir));
 }
 
-/// Publisher, links and description in the Apps entry, as the other Gimbo apps show them.
+/// Publisher and links in the Apps entry, as the other Gimbo apps show them.
 fn set_details() {
     use crate::update::PROJECT_PAGE;
     set_sz("Publisher", PUBLISHER);
     set_sz("URLInfoAbout", PROJECT_PAGE);
     set_sz("HelpLink", &format!("{PROJECT_PAGE}/issues"));
     set_sz("URLUpdateInfo", &format!("{PROJECT_PAGE}/releases"));
-    set_sz("Comments", &t("install.comments"));
+    // 3.0.14 wrote one (as the untranslated key: the texts load after this): only Gimbo Wall has one
+    let (k, n) = (wide(UNINSTALL_KEY), wide("Comments"));
+    unsafe {
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n));
+    }
 }
 
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.

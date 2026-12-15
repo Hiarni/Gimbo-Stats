@@ -12,9 +12,13 @@
 
 </div>
 
+## 3.0.15
+
+- **Apps entry without a comment**: 3.0.14 wrote “install.comments” there instead of the description; the field is gone again, as with the other Gimbo apps except Gimbo Wall
+
 ## 3.0.14
 
-- **Apps entry like the other Gimbo apps**: Control Panel and Settings now show the support and help links, the updates page and a short description (after updating to this version)
+- **Apps entry like the other Gimbo apps**: Control Panel and Settings now show the support and help links and the updates page (after updating to this version)
 
 ## 3.0.13
 

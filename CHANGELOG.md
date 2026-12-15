@@ -12,9 +12,13 @@
 
 </div>
 
+## 3.0.15
+
+- **Eintrag unter Apps ohne Kommentar**: 3.0.14 schrieb dort statt der Beschreibung „install.comments“; das Feld ist wieder weg, wie bei den übrigen Gimbo-Apps außer Gimbo Wall
+
 ## 3.0.14
 
-- **Eintrag unter Apps wie bei den anderen Gimbo-Apps**: Systemsteuerung und Einstellungen zeigen jetzt Support- und Hilfelink, die Seite mit den Updates und eine kurze Beschreibung (nach dem Update auf diese Version)
+- **Eintrag unter Apps wie bei den anderen Gimbo-Apps**: Systemsteuerung und Einstellungen zeigen jetzt Support- und Hilfelink und die Seite mit den Updates (nach dem Update auf diese Version)
 
 ## 3.0.13
 
