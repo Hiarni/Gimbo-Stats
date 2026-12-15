@@ -510,7 +510,9 @@ impl Settings {
                 // still hidden: lay the page out and fit the height before it shows
                 self.render(base, cfg, m, autostart, false);
             }
-            let _ = ShowWindow(self.hwnd, if IsZoomed(self.hwnd).as_bool() { SW_SHOW } else { SW_SHOWNORMAL });
+            // (open and maximized: it stays so; opened again after closing: at its normal size)
+            let keep = IsWindowVisible(self.hwnd).as_bool() && IsZoomed(self.hwnd).as_bool();
+            let _ = ShowWindow(self.hwnd, if keep { SW_SHOW } else { SW_SHOWNORMAL });
             let _ = SetForegroundWindow(self.hwnd);
             let _ = InvalidateRect(self.hwnd, None, false);
         }

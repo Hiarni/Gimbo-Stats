@@ -85,8 +85,10 @@ impl PageWin {
     /// Shown and brought to the front.
     pub fn front(&mut self) {
         unsafe {
-            // (a maximized window stays maximized: SW_SHOWNORMAL would restore it)
-            let cmd = if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else if IsZoomed(self.hwnd).as_bool() { SW_SHOW } else { SW_SHOWNORMAL };
+            // (an open maximized window stays maximized; one closed maximized was just placed at
+            // its normal size and opens normal, as SW_SHOWNORMAL makes it)
+            let keep = IsWindowVisible(self.hwnd).as_bool() && IsZoomed(self.hwnd).as_bool();
+            let cmd = if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else if keep { SW_SHOW } else { SW_SHOWNORMAL };
             let _ = ShowWindow(self.hwnd, cmd);
             let _ = SetForegroundWindow(self.hwnd);
             let _ = InvalidateRect(self.hwnd, None, false);
