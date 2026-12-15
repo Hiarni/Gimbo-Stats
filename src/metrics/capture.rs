@@ -166,10 +166,10 @@ fn longest_first(out: &mut Vec<CaptureUse>) {
 }
 
 /// Programs using the device now, longest first; each program once.
-fn in_use(records: &[Record], now: u64, running: impl Fn(&Owner) -> bool) -> Vec<CaptureUse> {
+fn in_use(records: &[Record], now: u64, running: impl Fn(&Record) -> bool) -> Vec<CaptureUse> {
     let mut out: Vec<CaptureUse> = records
         .iter()
-        .filter(|r| r.start != 0 && r.stop == 0 && r.start <= now && running(&r.owner))
+        .filter(|r| r.start != 0 && r.stop == 0 && r.start <= now && running(r))
         .map(|r| CaptureUse { app: display_name(&r.owner), secs: (now - r.start) / 10_000_000 })
         .collect();
     longest_first(&mut out);
@@ -283,13 +283,17 @@ pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
     // Store apps need the executable paths; collected only when such a record claims use
     let needs_paths = records.iter().any(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_)));
     let paths: Vec<String> = if needs_paths { procs.iter().filter_map(|p| image_path(p.pid)).collect() } else { Vec::new() };
-    in_use(&records, now_filetime(), |owner| match owner {
-        Owner::Desktop(path) => {
-            let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
-            procs.iter().any(|p| p.name.eq_ignore_ascii_case(file))
-        }
+    in_use(&records, now_filetime(), |r| match &r.owner {
+        Owner::Desktop(path) => desktop_running(path, r.start, procs),
         Owner::Packaged(family) => paths.iter().any(|p| path_in_package(p, family)),
     })
+}
+
+/// A process of this program that was already running when the record began: one started
+/// later (after a crash left the record open) is not the one using the device.
+fn desktop_running(path: &str, start: u64, procs: &[Entry]) -> bool {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    procs.iter().any(|p| p.name.eq_ignore_ascii_case(file) && p.created as u64 <= start)
 }
 
 #[cfg(test)]
@@ -319,9 +323,18 @@ mod tests {
             rec(Owner::Packaged("MSTeams_8wekyb3d8bbwe".into()), now - 5 * MIN, 0),
             rec(Owner::Desktop(r"C:\Never\App.exe".into()), 0, 0),
         ];
-        let running = |o: &Owner| !matches!(o, Owner::Desktop(p) if p.contains("Recorder"));
+        let running = |r: &Record| !matches!(&r.owner, Owner::Desktop(p) if p.contains("Recorder"));
         let used = in_use(&records, now, running);
         assert_eq!(used, vec![CaptureUse { app: "Zoom".into(), secs: 34 * 60 }, CaptureUse { app: "MSTeams".into(), secs: 5 * 60 }]);
+    }
+
+    #[test]
+    fn a_program_restarted_after_its_record_began_is_not_using_the_device() {
+        let zoom = |created| vec![Entry { pid: 4, name: "Zoom.exe".into(), commit: 0, created }];
+        let start = 1_000 * MIN;
+        assert!(desktop_running(r"C:\Zoom\Zoom.exe", start, &zoom(start as i64 - MIN as i64)));
+        // crashed in the call, started again two days later: the open record is stale
+        assert!(!desktop_running(r"C:\Zoom\Zoom.exe", start, &zoom(start as i64 + 2 * 1440 * MIN as i64)));
     }
 
     #[test]

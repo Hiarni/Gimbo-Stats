@@ -14,11 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth review of the whole program**: 15 fixes, mostly for sensor updates, installation and saving the settings
+- **Fourth and fifth review of the whole program**: 32 fixes, mostly for sensor updates, installation, saving the settings, several monitors, full-screen games and values after sleep
+- **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-15.svg" alt="15 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-32.svg" alt="32 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -34,11 +35,28 @@
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Typing in the text fields of the settings no longer writes the file with every key, so the taskbar no longer stutters |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | When the settings file cannot be saved at all (read-only, disk full), it is tried again every 30 seconds instead of every second |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling with “remove settings” no longer leaves a settings folder with the log behind |
-| <picture><img src="https://img.shields.io/badge/Drives-8B5CF6?style=flat-square" alt="Drives"></picture> | The drives window follows a change of the text size at once and no longer redraws with every mouse move |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The drives window follows a change of the text size at once and no longer redraws with every mouse move |
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | A hidden process list no longer opens processes for their icons |
-| <picture><img src="https://img.shields.io/badge/Drives-8B5CF6?style=flat-square" alt="Drives"></picture> | At start no drive is asked for its temperature any more when nothing shows it |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | At start no drive is asked for its temperature any more when nothing shows it |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The notice about a faulty edit by hand no longer says the default settings apply when the previous ones stay |
 | <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | `--dump` reports SSD and drive temperature again |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | A full-screen game on one monitor no longer hides the floating strip on the other monitors |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | With an auto-hiding taskbar a maximised window no longer counts as full screen, so the floating strip stays |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | A widget dragged behind the last one shown no longer disappears when not all widgets fit |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: moving the taskbar to another edge or changing the scaling no longer squashes the task list |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: a change in the settings no longer makes the taskbar's task list jump for a moment |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | Update and settings notices no longer appear over full-screen games but afterwards |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | On sign-out or shutdown a setting just typed or not yet saved is still written |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The drives and statistics windows no longer get narrower than their minimum at a small text size |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Drives the sensor library crashed on before the update stay protected after it |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | No more false microphone alert after waking: the time asleep no longer counts as use |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A program started again after a crash no longer counts as using the camera since the crash |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | A brief unknown battery reading after waking no longer wipes the battery history and the time on battery |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | Runtime, average drain and “full battery lasts about” no longer count the time asleep |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The standard speed of DDR4 modules is right (2666 instead of 2700, 2133 instead of 2100) |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The ping to a name (such as fritz.box) looks the address up at every opening and no longer pings the old one after a network change |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | At unit boundaries it says “1 MB” instead of “1000 KB” and “1.0 GB” instead of “1024 MB” |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The CSV export quotes adapter names: names with quotes or a leading minus open correctly in Excel |
 
 </details>
 

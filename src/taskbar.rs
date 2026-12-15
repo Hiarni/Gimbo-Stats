@@ -22,6 +22,8 @@ pub struct Taskbar {
     /// Windows 10 only: the task-list host we shrink to make room.
     pub rebar: Option<HWND>,
     pub rebar_original: Option<RECT>,
+    /// Windows 10: the taskbar's client size when `rebar_original` was taken
+    size: (i32, i32),
     /// last rect handed to SetWindowPos (taskbar client coords), to skip repeating it
     placed: std::cell::Cell<Option<RECT>>,
 }
@@ -38,7 +40,9 @@ pub fn find(floating: bool) -> Option<Taskbar> {
     // Windows 11 keeps an unused ReBarWindow32 around; only Windows 10 lays the task list out in it
     let rebar = if crate::util::is_windows11() { None } else { find_child(tray, "ReBarWindow32") };
     let rebar_original = rebar.and_then(|r| child_rect(tray, r));
-    Some(Taskbar { floating, tray, notify, rebar, rebar_original, placed: std::cell::Cell::new(None) })
+    let mut tb = Taskbar { floating, tray, notify, rebar, rebar_original, size: (0, 0), placed: std::cell::Cell::new(None) };
+    tb.size = tb.size_now();
+    Some(tb)
 }
 
 /// The taskbars of the other displays (Windows' "show my taskbar on all displays"), in no
@@ -79,11 +83,18 @@ impl Taskbar {
     /// finds it); Windows 10 has a ClockButton. The task list there is never resized.
     pub fn secondary(tray: HWND, floating: bool) -> Taskbar {
         let notify = find_child(tray, "ClockButton");
-        Taskbar { floating, tray, notify, rebar: None, rebar_original: None, placed: std::cell::Cell::new(None) }
+        Taskbar { floating, tray, notify, rebar: None, rebar_original: None, size: (0, 0), placed: std::cell::Cell::new(None) }
     }
 
+    /// The taskbar still exists; on Windows 10 also at the size its task list was measured at
+    /// (moved to another edge, other DPI: found afresh, or the task list gets the old shape).
     pub fn alive(&self) -> bool {
-        unsafe { IsWindow(self.tray).as_bool() }
+        unsafe { IsWindow(self.tray).as_bool() && (self.rebar.is_none() || self.size_now() == self.size) }
+    }
+
+    fn size_now(&self) -> (i32, i32) {
+        let rc = self.client();
+        (rc.right - rc.left, rc.bottom - rc.top)
     }
 
     /// DPI of the taskbar's monitor (Windows 10+), else the session-wide DPI from the screen DC.

@@ -800,6 +800,14 @@ impl Settings {
     }
 
     /// Scroll by a wheel delta (120 per notch; touchpads send many small ones).
+    /// Page up/down, Home, End and the arrows while no text field is being edited.
+    pub fn scroll_key(&mut self, vk: u16) {
+        if let Some(s) = crate::pagewin::key_scroll(self.hwnd, self.scroll, vk) {
+            self.scroll = s;
+            self.invalidate();
+        }
+    }
+
     pub fn wheel(&mut self, delta: i32) {
         self.scroll = (self.scroll - crate::scrollbar::wheel_px(delta, self.dpi())).max(0);
         self.invalidate();
@@ -831,11 +839,7 @@ impl Settings {
     /// The effect of a click at (x, y), taken out of the hit list (it is rebuilt on the next paint).
     /// A click outside the text field being edited leaves it.
     pub fn click(&mut self, x: i32, y: i32, cfg: &Config, shift: bool) -> Option<Effect> {
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
-        }
-        let page = ((rc.bottom - rc.top) as f32 * 0.85) as i32;
+        let page = crate::pagewin::page_step(self.hwnd);
         if self.bar.press(x, y, &mut self.scroll, page) {
             if self.bar.dragging() {
                 unsafe {

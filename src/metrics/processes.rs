@@ -59,6 +59,8 @@ pub struct Entry {
     /// committed private memory (Task Manager's "commit size"), bytes: grows with a leak even
     /// when Windows trims the working set
     pub commit: u64,
+    /// start time, FILETIME (100 ns since 1601)
+    pub created: i64,
 }
 
 /// The process list into `buf` (one NtQuerySystemInformation call, `buf` grown as needed).
@@ -98,6 +100,7 @@ pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
                 pid,
                 name: String::from_utf16_lossy(s),
                 commit: p.private_page_count as u64,
+                created: p.create_time,
             });
         }
         if p.next_entry_offset == 0 {

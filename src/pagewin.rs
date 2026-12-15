@@ -132,18 +132,48 @@ impl PageWin {
         self.invalidate();
     }
 
-    /// A click on the scroll track moves the page by most of the window's height.
-    pub fn page_step(&self) -> i32 {
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rc);
+    pub fn key(&mut self, vk: u16) {
+        if let Some(s) = key_scroll(self.hwnd, self.scroll, vk) {
+            self.scroll = s;
+            self.invalidate();
         }
-        ((rc.bottom - rc.top) as f32 * 0.85) as i32
     }
+
+    pub fn page_step(&self) -> i32 {
+        page_step(self.hwnd)
+    }
+}
+
+/// A click on the scroll track moves the page by most of the window's height.
+pub fn page_step(hwnd: HWND) -> i32 {
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+    }
+    ((rc.bottom - rc.top) as f32 * 0.85) as i32
+}
+
+/// The scroll position after Page up/down, Home, End or an arrow key (render caps it at the
+/// end); None for other keys.
+pub fn key_scroll(hwnd: HWND, scroll: i32, vk: u16) -> Option<i32> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    let line = crate::scrollbar::wheel_px(120, crate::util::dpi_for_window(hwnd).unwrap_or(96));
+    let s = match VIRTUAL_KEY(vk) {
+        VK_NEXT => scroll + page_step(hwnd),
+        VK_PRIOR => scroll - page_step(hwnd),
+        VK_DOWN => scroll + line,
+        VK_UP => scroll - line,
+        VK_HOME => 0,
+        VK_END => i32::MAX / 2,
+        _ => return None,
+    };
+    Some(s.max(0))
 }
 
 /// A window built on `PageWin`, for the window messages both handle alike.
 pub trait Page {
+    /// Smallest size in DIP the user can drag the window to.
+    const MIN: (i32, i32);
     fn page(&mut self) -> &mut PageWin;
     fn mouse_move(&mut self, x: i32, y: i32);
     fn mouse_leave(&mut self);

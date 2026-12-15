@@ -251,11 +251,12 @@ pub fn format_volume(b: u64) -> String {
 
 fn bytes_in(b: u64, k: f64) -> String {
     let f = b as f64;
-    if f < k * k {
+    // the unit after rounding: 999.6 KB is "1 MB", not "1000 KB"
+    if f / k < k - 0.5 {
         format!("{} KB", format_decimal(f / k, 0))
-    } else if f < k * k * k {
+    } else if f / k / k < k - 0.5 {
         format!("{} MB", format_decimal(f / k / k, 0))
-    } else if f < k * k * k * k {
+    } else if f / k / k / k < k - 0.05 {
         format!("{} GB", format_decimal(f / k / k / k, 1))
     } else {
         format!("{} TB", format_decimal(f / k / k / k / k, 2))
@@ -559,6 +560,11 @@ mod tests {
         assert_eq!(format_bytes_rate(1536.0 * 1024.0), "1,5 MB/s");
         assert_eq!(format_bytes_rate(12.0 * 1024.0), "12 KB/s");
         assert_eq!(format_bytes(3 * 1024 * 1024 * 1024 / 2), "1,5 GB");
+        // the unit is picked after rounding: never "1000 KB" or "1024 MB"
+        assert_eq!(format_volume(999_600), "1 MB");
+        assert_eq!(format_volume(999_400), "999 KB");
+        assert_eq!(format_volume(999_960_000_000), "1,00 TB");
+        assert_eq!(format_bytes(1_073_217_536), "1,0 GB");
         assert_eq!(format_duration(2 * 3600 + 5 * 60), "2 Std. 05 Min.");
         assert_eq!(format_duration(45 * 60), "45 Min.");
         // a regional or removed code from older settings

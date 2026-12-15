@@ -251,26 +251,6 @@ impl Canvas {
         }
     }
 
-    /// 1px outline with softened corners.
-    pub fn stroke_round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Color) {
-        if w < 3 || h < 3 {
-            return;
-        }
-        let x2 = x + w - 1;
-        let y2 = y + h - 1;
-        for xx in (x + 1)..x2 {
-            self.blend_px(xx, y, c, 1.0);
-            self.blend_px(xx, y2, c, 1.0);
-        }
-        for yy in (y + 1)..y2 {
-            self.blend_px(x, yy, c, 1.0);
-            self.blend_px(x2, yy, c, 1.0);
-        }
-        for (cx, cy) in [(x, y), (x2, y), (x, y2), (x2, y2)] {
-            self.blend_px(cx, cy, c, 0.35);
-        }
-    }
-
     pub fn fill_circle(&mut self, cx: f32, cy: f32, r: f32, c: Color) {
         let x0 = (cx - r - 1.0).floor() as i32;
         let x1 = (cx + r + 1.0).ceil() as i32;

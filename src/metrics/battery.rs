@@ -348,6 +348,12 @@ impl Track {
         }
         let dt = self.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
         self.last = Some(now);
+        // a gap of over a minute is sleep: not time on battery (the clock runs through it)
+        if dt > 60.0 {
+            if let Some(u) = self.unplug.as_mut() {
+                u.since += Duration::from_secs_f32(dt - 1.0);
+            }
+        }
         let rate = d.map(|d| d.rate_mw).filter(|r| *r != 0).map(|r| r as f32);
         self.rate_mw = match (self.rate_mw, rate) {
             // the direction changed (plugged in, pulled): start over
@@ -556,6 +562,10 @@ mod tests {
         let mut tr = Track::default();
         tr.update(Some(on_bat), det(-8_000), t0, 600);
         assert!(tr.unplug.unwrap().from_start);
+        // an hour asleep on battery does not count as time on battery
+        tr.update(Some(on_bat), det(-8_000), t0 + Duration::from_secs(10), 600);
+        tr.update(Some(on_bat), det(-8_000), t0 + Duration::from_secs(3610), 660);
+        assert_eq!(tr.unplug.unwrap().since, t0 + Duration::from_secs(3599));
     }
 
     #[test]

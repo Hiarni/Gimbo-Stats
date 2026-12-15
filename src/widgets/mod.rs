@@ -779,7 +779,7 @@ impl Widget for BatteryWidget {
         let bw = t.s(20.0);
         let bh = t.s(10.0);
         let by = y + (t.inner_h - bh) / 2;
-        c.stroke_round_rect(bx, by, bw, bh, t.dim);
+        c.stroke_round_rect_r(bx, by, bw, bh, 1.0, t.dim);
         c.fill_rect(bx + bw, by + bh / 2 - t.s(1.5), t.s(1.5), t.s(3.0), t.dim); // nub
         // plugged in: the accent colour; on battery white, warm under 30 %, critical under 15 %
         // (the two warning levels of every other widget)

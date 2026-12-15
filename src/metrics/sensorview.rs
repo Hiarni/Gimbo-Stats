@@ -351,7 +351,7 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
     let jedec = |rs: &[&Reading]| -> Option<String> {
         let v = |prefix: &str| rs.iter().find(|r| r.kind == "Timing" && r.name.starts_with(prefix)).map(|r| r.value).filter(|v| *v > 0.0);
         let tck = v("tCKAVGmin")?;
-        let mts = (2000.0 / tck / 100.0).round() as u32 * 100;
+        let mts = jedec_mts(tck);
         Some(format!(
             "{mts} \u{00B7} CL{} \u{00B7} {}-{}-{}",
             cycles(v("tAA")?, tck),
@@ -559,6 +559,12 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
     groups
 }
 
+/// MT/s of a JEDEC cycle time in ns. Speeds come in thirds of 100 (2133, 2666, 2933) as well
+/// as hundreds, and DDR5's 0.333 ns gives 6006: rounded to the nearest third of 100.
+fn jedec_mts(tck: f32) -> u32 {
+    ((2000.0 / tck * 3.0 / 100.0).round() * 100.0 / 3.0) as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,6 +682,12 @@ mod tests {
         assert_eq!(st.max, 60.0);
         assert!((st.avg() - 50.0).abs() < 1e-4);
         assert!(s.get("other").is_none());
+    }
+
+    #[test]
+    fn jedec_speeds_round_to_their_names() {
+        let got: Vec<u32> = [0.938, 0.75, 0.682, 0.625, 0.416, 0.357, 0.333, 1.071].iter().map(|t| jedec_mts(*t)).collect();
+        assert_eq!(got, vec![2133, 2666, 2933, 3200, 4800, 5600, 6000, 1866]);
     }
 
     #[test]

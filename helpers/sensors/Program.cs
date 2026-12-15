@@ -527,7 +527,8 @@ sealed class DriveWorker
         key = string.IsNullOrEmpty(serial) ? hw.Name : hw.Name + " " + serial;
         try
         {
-            var crash = FindMarker(drive, CrashKind, key);
+            // shortcut: markers from 3.0.15 and older name the model only, found too until they are a week old
+            var crash = FindMarker(drive, CrashKind, key) ?? (key != hw.Name ? FindMarker(drive, CrashKind, hw.Name) : null);
             avoid = Fresh(crash);
             if (avoid) Log.Write($"drive {drive} ({hw.Name}): the library crashed on it before; read through Windows until {File.GetLastWriteTime(crash) + AvoidFor:yyyy-MM-dd}");
         }

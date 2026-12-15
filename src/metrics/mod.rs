@@ -609,7 +609,8 @@ impl Metrics {
         push(&mut d.gpu_history, d.gpu.unwrap_or(0.0));
 
         d.battery = battery::read();
-        if d.battery.is_some() || !d.battery_track.history.is_empty() {
+        // (a short "unknown" from the driver, after waking: the history stays)
+        if d.battery.is_some() {
             let det = battery::detail();
             d.battery_detail = det;
             d.battery_track.update(d.battery, det, std::time::Instant::now(), crate::util::local_minutes());

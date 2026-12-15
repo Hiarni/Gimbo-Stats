@@ -14,11 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte Prüfung des ganzen Programms**: 15 Fehlerbehebungen, vor allem für Sensor-Updates, Installation und das Speichern der Einstellungen
+- **Vierte und fünfte Prüfung des ganzen Programms**: 32 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele und Werte nach dem Ruhezustand
+- **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-15.svg" alt="15 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-32.svg" alt="32 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -34,11 +35,28 @@
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Tippen in den Textfeldern der Einstellungen schreibt die Datei nicht mehr bei jedem Zeichen, die Taskleiste stockt dabei nicht mehr |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Kann die Einstellungsdatei gar nicht gespeichert werden (schreibgeschützt, Platte voll), wird es alle 30 Sekunden statt jede Sekunde neu versucht |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren mit „Einstellungen löschen“ lässt keinen Einstellungsordner mit Protokoll mehr zurück |
-| <picture><img src="https://img.shields.io/badge/Laufwerke-8B5CF6?style=flat-square" alt="Laufwerke"></picture> | Das Laufwerk-Fenster folgt einer Änderung der Textgröße sofort und zeichnet nicht mehr bei jeder Mausbewegung neu |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Das Laufwerk-Fenster folgt einer Änderung der Textgröße sofort und zeichnet nicht mehr bei jeder Mausbewegung neu |
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Eine ausgeblendete Prozessliste öffnet keine Prozesse mehr für Icons |
-| <picture><img src="https://img.shields.io/badge/Laufwerke-8B5CF6?style=flat-square" alt="Laufwerke"></picture> | Beim Start wird kein Laufwerk mehr nach seiner Temperatur gefragt, wenn nichts sie anzeigt |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Beim Start wird kein Laufwerk mehr nach seiner Temperatur gefragt, wenn nichts sie anzeigt |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Meldung bei einer fehlerhaften Handänderung sagt nicht mehr, es gälten die Standardeinstellungen, wenn die bisherigen bleiben |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | `--dump` meldet wieder SSD und Laufwerkstemperatur |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein Vollbildspiel auf einem Monitor blendet die schwebende Leiste auf den anderen Monitoren nicht mehr aus |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Mit automatisch ausgeblendeter Taskleiste gilt ein maximiertes Fenster nicht mehr als Vollbild, die schwebende Leiste bleibt da |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein Widget, das man hinter das letzte sichtbare zieht, verschwindet nicht mehr, wenn nicht alle Widgets Platz haben |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Taskleiste an einen anderen Rand gezogen oder andere Skalierung verformt die Programmliste nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: eine Änderung in den Einstellungen lässt die Programmliste der Taskleiste nicht mehr kurz aufspringen |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Update- und Einstellungsmeldungen erscheinen nicht mehr über Vollbildspielen, sondern danach |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Beim Abmelden oder Herunterfahren wird eine gerade getippte oder noch nicht gespeicherte Einstellung noch geschrieben |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Laufwerk- und Statistikfenster werden bei kleiner Textgröße nicht mehr schmaler als ihre Mindestgröße |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Laufwerke, auf denen die Sensor-Bibliothek vor dem Update abgestürzt ist, bleiben auch nach dem Update geschützt |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Nach dem Aufwachen kommt keine falsche Mikrofon-Warnung mehr, weil die Schlafzeit nicht mehr als Nutzung zählt |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Ein Programm, das nach einem Absturz neu startet, gilt nicht mehr als Kamera-Nutzer seit dem Absturz |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Ein kurzer unklarer Akkuwert nach dem Aufwachen löscht den Akku-Verlauf und die Zeit am Akku nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Laufzeit, Durchschnittsverbrauch und „voller Akku hält etwa“ zählen die Schlafzeit nicht mehr mit |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Standardgeschwindigkeit von DDR4-Modulen stimmt (2666 statt 2700, 2133 statt 2100) |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Der Ping zu einem Namen (etwa fritz.box) fragt die Adresse bei jedem Öffnen neu ab und pingt nach einem Netzwechsel nicht mehr die alte |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | An Einheitsgrenzen steht „1 MB“ statt „1000 KB“ und „1,0 GB“ statt „1024 MB“ |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Der CSV-Export setzt Adapternamen in Anführungszeichen: Namen mit Anführungszeichen oder einem Minus am Anfang öffnen in Excel richtig |
 
 </details>
 

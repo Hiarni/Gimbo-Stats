@@ -246,6 +246,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     // growth over the sleep is no growth: measured afresh
                     growth.clear();
                     growth_at = Instant::now();
+                    // the clock ran through the sleep: a voice app would count the night as use
+                    mic.clear();
                     helper.resumed();
                     metrics.data.mem_growth = None;
                     next = Instant::now() + interval(&settings);

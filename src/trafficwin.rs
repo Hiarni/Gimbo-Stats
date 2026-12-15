@@ -187,6 +187,7 @@ fn nice_max(v: u64) -> u64 {
 }
 
 impl Page for TrafficWin {
+    const MIN: (i32, i32) = (760, 480);
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }
@@ -209,7 +210,7 @@ impl Page for TrafficWin {
 
 impl TrafficWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
-        let page = PageWin::new(hinstance, class, &t("traffic.title"), (W_DIP, H_DIP), (760, 480))?;
+        let page = PageWin::new(hinstance, class, &t("traffic.title"), (W_DIP, H_DIP), <Self as Page>::MIN)?;
         Some(Self { page, tab: Tab::Month, offset: 0, custom: None, adapter: None, dir: 0, view: View::Bars, hits: Vec::new(), chart: None, drag: None })
     }
 
@@ -273,11 +274,7 @@ impl TrafficWin {
     /// Button down: starts a drag over a chart of days (true: the window takes the mouse), else
     /// the effect of the control under the pointer.
     pub fn press(&mut self, x: i32, y: i32) -> (bool, Option<Effect>) {
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.page.hwnd, &mut rc);
-        }
-        let page = ((rc.bottom - rc.top) as f32 * 0.85) as i32;
+        let page = self.page.page_step();
         if self.page.bar.press(x, y, &mut self.page.scroll, page) {
             self.page.invalidate();
             return (self.page.bar.dragging(), None);

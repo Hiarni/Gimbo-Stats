@@ -429,7 +429,10 @@ impl Store {
         }
         for (d, cells) in self.days.range(from..=to) {
             for c in cells.iter().filter(|c| keep(c.adapter)) {
-                let name = self.adapters[c.adapter as usize].replace(sep, " ");
+                // quoted, inner quotes doubled; a leading = + - @ kept as text, not run as a formula
+                let raw = &self.adapters[c.adapter as usize];
+                let lead = if raw.starts_with(['=', '+', '-', '@']) { "'" } else { "" };
+                let name = format!("\"{lead}{}\"", raw.replace('"', "\"\""));
                 s.push_str(&format!("{}{sep}{name}{sep}{}{sep}{}\r\n", iso(*d), c.rx, c.tx));
             }
         }
@@ -816,6 +819,10 @@ mod tests {
         let s = sample();
         let d = day_of(2026, 11, 30);
         let csv = s.csv(d, d + 1, &|_| true, ';', ["Datum", "Adapter", "Empfangen", "Gesendet"]);
-        assert_eq!(csv, "Datum;Adapter;Empfangen;Gesendet\r\n2026-11-30;Realtek PCIe GbE;1500;150\r\n2026-12-01;Intel(R) Wi-Fi 6, AX201;300;30\r\n");
+        assert_eq!(csv, "Datum;Adapter;Empfangen;Gesendet\r\n2026-11-30;\"Realtek PCIe GbE\";1500;150\r\n2026-12-01;\"Intel(R) Wi-Fi 6, AX201\";300;30\r\n");
+        // quotes doubled, a leading minus kept as text (Excel would run it as a formula)
+        let mut s = sample();
+        s.adapters[0] = "-\"Home\" VPN".into();
+        assert!(s.csv(d, d, &|_| true, ';', ["a", "b", "c", "d"]).contains(";\"'-\"\"Home\"\" VPN\";"));
     }
 }

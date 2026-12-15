@@ -52,7 +52,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -260,7 +260,9 @@ impl Strip {
 fn fullscreen_active(own: HWND, tray: HWND) -> bool {
     unsafe {
         if let Ok(s) = SHQueryUserNotificationState() {
-            if s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE {
+            // a presentation is shown everywhere; a game is checked by its window below (the
+            // shell's flag is system-wide, and a game on another monitor leaves the strip alone)
+            if s == QUNS_PRESENTATION_MODE {
                 return true;
             }
         }
@@ -272,6 +274,10 @@ fn fullscreen_active(own: HWND, tray: HWND) -> bool {
         let n = GetClassNameW(fg, &mut cls) as usize;
         let cls = String::from_utf16_lossy(&cls[..n]);
         if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") || cls == CLASS_POPUP {
+            return false;
+        }
+        // a maximised window keeps its title bar; with an auto-hiding taskbar it covers the monitor too
+        if GetWindowLongW(fg, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
             return false;
         }
         let mut rc = RECT::default();
@@ -1345,7 +1351,7 @@ impl App {
                     log!("update: installing {} automatically", rel.version);
                     update::install();
                 }
-            } else {
+            } else if !self.fullscreen_hidden && !notifications_quiet() {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                 let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
                 self.notify(&t("update.available_title"), &body, ClickAction::Updates);
@@ -1356,14 +1362,15 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
-        if let Some((e, copied)) = config::take_broken() {
+        // (not over a game: the notice waits until it ends)
+        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet()).then(config::take_broken).flatten() {
             let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
             let body = i18n::tf(key, &[("err", &parse_error_detail(&e))]);
             self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
-        } else if (!self.settings.dragging() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
+        } else if (!self.settings.dragging() && !self.settings.editing() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
             // typed or dragged in the settings; a save that failed (a held file) tried again now and then
             self.cfg.save();
         }
@@ -1803,11 +1810,6 @@ impl App {
         }
         self.widgets = widgets::build(&self.cfg.widgets);
         self.reconfigure();
-        if self.cfg.position == "left" {
-            if let Some(tb) = &self.taskbar {
-                tb.restore();
-            }
-        }
         self.tick();
     }
 
@@ -2007,7 +2009,8 @@ impl App {
         let from = d.widget;
         let to = match self.layout.get(slot) {
             Some((i, ..)) => *i,
-            None => self.widgets.len(),
+            // after the last one shown, not behind the ones that did not fit (they are cut off)
+            None => self.layout.last().map_or(self.widgets.len(), |c| c.0 + 1),
         };
         if to != from && to != from + 1 && from < self.cfg.widgets.len() {
             let name = self.cfg.widgets.remove(from);
@@ -2290,6 +2293,10 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 log!("session ending");
                 traffic::save();
                 with_app(|app| {
+                    // shutdown() does not run: a typed value or a failed save is written now
+                    if app.unsaved_drag || Config::save_pending() {
+                        app.cfg.save();
+                    }
                     if let Some(tb) = &app.taskbar {
                         tb.restore();
                     }
@@ -2869,6 +2876,14 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             });
             LRESULT(0)
         }
+        WM_KEYDOWN => {
+            if wparam.0 as u16 == VK_ESCAPE.0 {
+                let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+            } else {
+                with_app(|app| app.settings.scroll_key(wparam.0 as u16));
+            }
+            LRESULT(0)
+        }
         WM_CHAR if with_app(|app| app.settings.editing()).unwrap_or(false) => {
             with_app(|app| {
                 if let Some(e) = app.settings.char_in(wparam.0 as u16) {
@@ -2995,8 +3010,15 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
         WM_GETMINMAXINFO => {
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            if let Some((w, h)) = with_app(|app| win(app).page().min) {
-                mmi.ptMinTrackSize = POINT { x: w * s / 96, y: h * s / 96 };
+            // a constant, not the App: this also comes while the App is busy resizing the window
+            mmi.ptMinTrackSize = POINT { x: W::MIN.0 * s / 96, y: W::MIN.1 * s / 96 };
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if wparam.0 as u16 == VK_ESCAPE.0 {
+                let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+            } else {
+                with_app(|app| win(app).page().key(wparam.0 as u16));
             }
             LRESULT(0)
         }

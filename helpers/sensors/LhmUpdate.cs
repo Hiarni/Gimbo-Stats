@@ -424,7 +424,8 @@ static class LhmUpdate
                     while ((l = p.StandardOutput.ReadLine()) != null)
                     {
                         if (l.StartsWith("H\t")) header = true;
-                        else if (l == "E" && header) { batch = true; break; }
+                        // read on to the end: a full pipe would stop the test helper before it reads the drives
+                        else if (l == "E" && header && !batch) { batch = true; done.Set(); }
                     }
                 }
                 catch { }
@@ -433,10 +434,10 @@ static class LhmUpdate
             reader.Start();
             done.WaitOne(TimeSpan.FromSeconds(120));
             // the drives are opened after the first batch: a library that crashes on them must fail too
-            if (batch && p.WaitForExit(15000)) batch = false;
+            bool ok = batch && !p.WaitForExit(15000);
             try { if (!p.HasExited) p.Kill(); } catch { }
             try { p.WaitForExit(5000); } catch { }
-            return batch;
+            return ok;
         }
     }
 

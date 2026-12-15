@@ -630,7 +630,7 @@ impl Config {
                 let was = SAVE_FAILED.swap(result.is_err(), std::sync::atomic::Ordering::Relaxed);
                 if let Err(e) = result {
                     if !was {
-                        crate::log!("config save failed: {e}; trying again every second");
+                        crate::log!("config save failed: {e}; trying again every 30 seconds");
                     }
                     let _ = std::fs::remove_file(&tmp);
                 }

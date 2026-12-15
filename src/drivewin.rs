@@ -206,6 +206,7 @@ pub struct DriveWin {
 }
 
 impl Page for DriveWin {
+    const MIN: (i32, i32) = (MIN_W_DIP, MIN_H_DIP);
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }

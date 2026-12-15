@@ -104,7 +104,7 @@ mod tests {
     const MB: u64 = 1024 * 1024;
 
     fn entry(pid: u32, name: &str, commit: u64) -> Entry {
-        Entry { pid, name: name.into(), commit }
+        Entry { pid, name: name.into(), commit, created: 0 }
     }
 
     #[test]

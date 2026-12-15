@@ -103,8 +103,14 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
     loop {
         let cur_host = {
             let mut s = m.lock().unwrap();
+            let mut waited = false;
             while !s.active {
+                waited = true;
                 s = cv.wait(s).unwrap();
+            }
+            // each opening looks the name up again: another network, VPN or DNS since the last
+            if waited {
+                host.clear();
             }
             s.host.clone()
         };
