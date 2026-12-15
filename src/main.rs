@@ -111,6 +111,8 @@ const CLASS_TRAFFIC: &str = "GimboStatsTraffic";
 const CLASS_DRIVES: &str = "GimboStatsDrives";
 
 struct App {
+    /// the start's "settings file broken" notice, held while a game or Do not disturb is on
+    broken_notice: Option<(String, bool)>,
     cfg: Config,
     hidden: HWND,
     bar: HWND,
@@ -276,8 +278,9 @@ fn fullscreen_active(own: HWND, tray: HWND) -> bool {
         if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") || cls == CLASS_POPUP {
             return false;
         }
-        // a maximised window keeps its title bar; with an auto-hiding taskbar it covers the monitor too
-        if GetWindowLongW(fg, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
+        // a maximised window keeps its title bar; with an auto-hiding taskbar it covers the monitor
+        // too (a game that keeps its title bar is not maximised: still full screen)
+        if IsZoomed(fg).as_bool() && GetWindowLongW(fg, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
             return false;
         }
         let mut rc = RECT::default();
@@ -558,6 +561,7 @@ fn main() {
             alerts: alerts::Alerts::default(),
             alerts_at: std::time::Instant::now(),
             unsaved_drag: false,
+            broken_notice: None,
             toast,
             toast_click: ClickAction::None,
             updated_from,
@@ -988,7 +992,6 @@ impl App {
         for (i, k) in widgets::MODULES.iter().enumerate() {
             modes[i] = match self.cfg.colors.get(k.key()) {
                 Some(v) => ColorMode::parse(v),
-                None if self.cfg.utilization_colors && *k == Kind::Cpu => ColorMode::Utilization,
                 None => ColorMode::Accent,
             };
         }
@@ -1362,8 +1365,11 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
-        // (not over a game: the notice waits until it ends)
-        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet()).then(config::take_broken).flatten() {
+        // taken at once (it also allows saving again), shown when no game or Do not disturb is on
+        if let Some(b) = config::take_broken() {
+            self.broken_notice = Some(b);
+        }
+        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet()).then(|| self.broken_notice.take()).flatten() {
             let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
             let body = i18n::tf(key, &[("err", &parse_error_detail(&e))]);
             self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
@@ -2074,6 +2080,8 @@ impl App {
             Ok(c) => {
                 log!("config.toml changed on disk: taken over");
                 config::read_ok();
+                // fixed by hand meanwhile: the old notice is no longer true
+                self.broken_notice = None;
                 self.apply_config(c, false);
             }
             Err(e) => {
@@ -2868,7 +2876,8 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         // typing into a text field of the settings
         WM_KEYDOWN if with_app(|app| app.settings.editing()).unwrap_or(false) => {
             let down = |vk: i32| (windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(vk) as u16 & 0x8000) != 0;
-            let (ctrl, shift) = (down(0x11), down(0x10));
+            // AltGr is Ctrl+Alt: its letters (ą on A) are typed, not taken as shortcuts
+            let (ctrl, shift) = (down(0x11) && !down(0x12), down(0x10));
             with_app(|app| {
                 if let Some(e) = app.settings.key(wparam.0 as u16, ctrl, shift) {
                     app.apply_settings(e);
@@ -2923,7 +2932,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             let mut work = RECT::default();
             let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
             let (ww, wh) = (work.right - work.left, work.bottom - work.top);
-            let (mw, mh) = (820 * s / 96, 420 * s / 96);
+            let (mw, mh) = (820 * s / 96, settings::MIN_H_DIP * s / 96);
             mmi.ptMinTrackSize = POINT { x: if ww > 0 { mw.min(ww) } else { mw }, y: if wh > 0 { mh.min(wh) } else { mh } };
             LRESULT(0)
         }

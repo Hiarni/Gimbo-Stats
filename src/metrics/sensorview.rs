@@ -562,6 +562,8 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
 /// MT/s of a JEDEC cycle time in ns. Speeds come in thirds of 100 (2133, 2666, 2933) as well
 /// as hundreds, and DDR5's 0.333 ns gives 6006: rounded to the nearest third of 100.
 fn jedec_mts(tck: f32) -> u32 {
+    // the chip stores whole picoseconds, cut off (0.277 for DDR5-7200's 0.2778)
+    let tck = tck + 0.0005;
     ((2000.0 / tck * 3.0 / 100.0).round() * 100.0 / 3.0) as u32
 }
 
@@ -686,8 +688,8 @@ mod tests {
 
     #[test]
     fn jedec_speeds_round_to_their_names() {
-        let got: Vec<u32> = [0.938, 0.75, 0.682, 0.625, 0.416, 0.357, 0.333, 1.071].iter().map(|t| jedec_mts(*t)).collect();
-        assert_eq!(got, vec![2133, 2666, 2933, 3200, 4800, 5600, 6000, 1866]);
+        let got: Vec<u32> = [0.938, 0.75, 0.682, 0.625, 0.416, 0.357, 0.333, 1.071, 0.312, 0.277, 0.25, 0.227].iter().map(|t| jedec_mts(*t)).collect();
+        assert_eq!(got, vec![2133, 2666, 2933, 3200, 4800, 5600, 6000, 1866, 6400, 7200, 8000, 8800]);
     }
 
     #[test]

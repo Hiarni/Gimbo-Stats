@@ -368,7 +368,7 @@ impl Popup {
         if let Some(i) = self.locks.iter().position(|l| l.row == row) {
             self.locks.remove(i);
         } else {
-            self.locks.retain(|l| l.snap.pid != p.pid);
+            self.locks.retain(|l| l.snap.name != p.name);
             self.locks.push(Lock { row, snap: p });
         }
     }
@@ -1218,7 +1218,6 @@ impl Ui<'_> {
             if self.has_order {
                 self.space(4.0);
                 self.button_raw(&t("popup.reset_order"), Action::ResetOrder(format!("{}/", self.kind)));
-                self.y += self.c.measure_text("X", self.font(11.0, FW_NORMAL)).1 + self.t.s(12.0);
             }
         }
         self.space(10.0);
@@ -1664,8 +1663,9 @@ impl Ui<'_> {
     }
 
     /// Section heading with a short coloured text on its right ("ZUSTAND … Gut") and a group.
-    fn group_r(&mut self, name: &str, right: &str, color: Color) {
-        self.open_block(name);
+    /// `key`: the block's stable name (the heading may change with the language or the data).
+    fn group_r(&mut self, name: &str, key: &str, right: &str, color: Color) {
+        self.open_block(key);
         self.space(8.0);
         if let Some(b) = &mut self.block {
             b.check_y = self.y;
@@ -1915,41 +1915,45 @@ impl Ui<'_> {
     }
 
     /// Process list of `n` rows; it always takes the height of all of them, so the popup does not
-    /// jump when fewer processes are listed (the disk list changes with every burst). Local
-    /// lists get the executable's icon in front of the name; a click pins the row and turns the
-    /// icon into a kill button (remote machines only send names).
-    fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
+    /// jump when fewer processes are listed (the disk list changes with every burst). Each row
+    /// has the executable's icon in front of the name; a click pins the row (by name: one row
+    /// is every process of that name) and turns the icon of a single process into a kill button.
+    fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize) {
         let m = self.begin("processes");
         // a hidden list is not drawn: its processes are not opened for icons and bitness either
-        if !m.as_ref().is_some_and(|m| m.park.is_some()) {
-            self.processes_raw(list, mode, n, local);
+        let hidden = m.as_ref().is_some_and(|m| m.park.is_some() || (!self.editing && self.is_hidden(&m.key)));
+        if !hidden {
+            self.processes_raw(list, mode, n);
         }
         self.end(m);
     }
 
-    fn processes_raw(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize, local: bool) {
+    fn processes_raw(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize) {
         let text_h = self.c.measure_text("X", self.font(11.0, FW_NORMAL)).1;
-        let icon = if local { self.t.s(16.0) } else { 0 };
+        let icon = self.t.s(16.0);
         // at 100% scaling the text is barely taller than an icon, so keep some air between icons
         let gap = self.t.s(3.0).max(icon + self.t.s(7.0) - text_h);
         let row_h = text_h + gap;
         let inset = self.t.s(2.0);
         // the height of all `n` rows, kept whatever is listed
         let full_end = self.y + row_h * n.max(1) as i32 - (gap - self.t.s(3.0));
-        if !local {
-            self.locks.clear();
+        // the measuring pass only needs the height: no processes opened for rows thrown away
+        if self.measuring {
+            self.y = full_end;
+            return;
         }
         // a pin on a row this list no longer has (fewer rows than before) would hide its process
         self.locks.retain(|l| l.row < n);
         // while the mouse is over the list its rows stay where they are (values still update)
         let list_top = self.y - gap / 2;
         let (x0, right) = (self.x0, self.right());
-        let rows_shown = (list.len() + self.locks.len()).min(n).max(1) as i32;
-        let over_list = local && self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= list_top && my < list_top + row_h * rows_shown);
+        // (the frozen rows while the mouse is on them: the live list may have fewer)
+        let rows_shown = (self.frozen.as_ref().map_or(list.len(), |f| f.len()) + self.locks.len()).min(n).max(1) as i32;
+        let over_list = self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= list_top && my < list_top + row_h * rows_shown);
         let shown: Vec<crate::metrics::processes::ProcInfo> = if over_list {
             let mut shown = self.frozen.clone().unwrap_or_else(|| list.to_vec());
             for p in shown.iter_mut() {
-                if let Some(q) = list.iter().find(|q| q.pid == p.pid) {
+                if let Some(q) = list.iter().find(|q| q.name == p.name) {
                     *p = q.clone();
                 }
             }
@@ -1960,13 +1964,9 @@ impl Ui<'_> {
             list.to_vec()
         };
         let list = &shown[..];
-        let pinned: Vec<u32> = self.locks.iter().map(|l| l.snap.pid).collect();
-        // the measuring pass sees the live list, not the frozen one shown: trimming the icons to
-        // it would open the processes of the frozen rows again on every frame
-        if local && !self.measuring {
-            let alive: Vec<u32> = list.iter().map(|p| p.pid).chain(pinned.iter().cloned()).collect();
-            self.icons.retain_pids(&alive);
-        }
+        let pinned: Vec<String> = self.locks.iter().map(|l| l.snap.name.clone()).collect();
+        let alive: Vec<u32> = list.iter().map(|p| p.pid).chain(self.locks.iter().map(|l| l.snap.pid)).collect();
+        self.icons.retain_pids(&alive);
         if list.is_empty() && self.locks.is_empty() {
             let f = self.font(10.5, FW_NORMAL);
             let text = match mode {
@@ -1978,13 +1978,13 @@ impl Ui<'_> {
             self.y = (self.y + th + self.t.s(3.0)).max(full_end);
             return;
         }
-        let mut rest = list.iter().filter(|p| !pinned.contains(&p.pid));
+        let mut rest = list.iter().filter(|p| !pinned.contains(&p.name));
         for row in 0..n {
             let lock = self.locks.iter().position(|l| l.row == row);
             let p = match lock {
                 Some(li) => {
                     // fresh values while the process is still listed, else the last known ones
-                    if let Some(p) = list.iter().find(|p| p.pid == self.locks[li].snap.pid) {
+                    if let Some(p) = list.iter().find(|p| p.name == self.locks[li].snap.name) {
                         self.locks[li].snap = p.clone();
                     }
                     self.locks[li].snap.clone()
@@ -2001,17 +2001,18 @@ impl Ui<'_> {
             };
             let top = self.y - gap / 2;
             let locked = lock.is_some();
-            let hovered = local && self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= top && my < top + row_h);
+            let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < right && my >= top && my < top + row_h);
             if locked || hovered {
                 let bg = self.t.text.alpha(if locked { 0.10 } else { 0.05 });
                 // a little wider than the column inside a group, so the highlight has air
                 let ex = if self.group_top.is_some() { self.t.s(4.0) } else { 0 };
                 self.c.fill_round_rect(x0 - ex, top, self.w + ex * 2, row_h, self.t.s(3.0) as f32, bg);
             }
-            if icon > 0 {
+            {
                 let iy = self.y + (text_h - icon) / 2;
                 let box_w = inset * 2 + icon;
-                if locked && self.icons.can_kill(p.pid) {
+                // a row of several processes (browser tabs) has no single one to end
+                if locked && p.count <= 1 && self.icons.can_kill(p.pid) {
                     // kill button in place of the icon
                     let over = self.mouse.is_some_and(|(mx, my)| mx >= x0 && mx < x0 + box_w && my >= iy && my < iy + icon);
                     let col = if over { Color::rgb(0xE5, 0x48, 0x48) } else { self.t.text.alpha(0.75) };
@@ -2034,8 +2035,8 @@ impl Ui<'_> {
                 ProcMode::Io => format_bytes_rate(p.io),
                 ProcMode::Net => String::new(),
             };
-            // a 32-bit process on 64-bit Windows is marked; local only (agents do not report it)
-            let tag = if local && self.icons.is_32bit(p.pid) { Some(t("popup.bits32")) } else { None };
+            // a 32-bit process on 64-bit Windows is marked
+            let tag = if self.icons.is_32bit(p.pid) { Some(t("popup.bits32")) } else { None };
             if mode == ProcMode::Net {
                 // received / sent in the colours of the chart
                 let (rx, tx) = (format_bytes_rate(p.rx), format_bytes_rate(p.tx));
@@ -2047,9 +2048,7 @@ impl Ui<'_> {
             // proc_row steps by the text height alone; rows here are taller to fit the icons
             self.y = top + gap / 2 + row_h;
             self.indent = 0;
-            if local {
-                self.hits.push(Hit { x: x0, y: top, w: self.w, h: row_h, action: Action::LockProc(row, p) });
-            }
+            self.hits.push(Hit { x: x0, y: top, w: self.w, h: row_h, action: Action::LockProc(row, p) });
         }
         // the extra air between icon rows is not wanted below the last one
         self.y -= gap - self.t.s(3.0);
@@ -2444,8 +2443,8 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
     ui.section_k(&cores_title, "popup.cores");
     let breaks = m.cpu_breaks();
     ui.cores(&m.cpu_cores, &m.cpu_classes, &breaks, &m.cpu_smt, &m.cpu_ids);
-    ui.group(&t("popup.top_processes"));
-    ui.processes(&m.top_cpu, ProcMode::Cpu, m.top_n, true);
+    ui.group_k(&t("popup.top_processes"), "popup.top_processes");
+    ui.processes(&m.top_cpu, ProcMode::Cpu, m.top_n);
     ui.group_end();
 }
 
@@ -2483,8 +2482,8 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
         ]);
         ui.row_colored(&t("popup.file_cache"), &format_bytes(m.mem_cache), ui.t.minor);
     }
-    ui.group(&t("popup.top_processes"));
-    ui.processes(&m.top_mem, ProcMode::Mem, m.top_n, true);
+    ui.group_k(&t("popup.top_processes"), "popup.top_processes");
+    ui.processes(&m.top_mem, ProcMode::Mem, m.top_n);
     ui.group_end();
 }
 
@@ -2616,7 +2615,11 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
         match (&st.ip, st.fetching, st.failed) {
             (Some(ip), _, _) => ui.copy_row(&t("popup.external_ip"), ip),
             (None, true, _) => ui.row_lv(&t("popup.external_ip"), &t("popup.fetching"), ui.t.dim, ui.t.dim),
-            (None, false, true) => ui.pill_row(&t("popup.external_ip_failed"), &t("popup.retry"), Action::FetchExternalIp),
+            (None, false, true) => {
+                // the same part as the address: hidden or moved, it stays so when the fetch fails
+                ui.name_next("popup.external_ip");
+                ui.pill_row(&t("popup.external_ip_failed"), &t("popup.retry"), Action::FetchExternalIp)
+            }
             (None, false, false) => ui.row_lv(&t("popup.external_ip"), &t("popup.fetching"), ui.t.dim, ui.t.dim),
         }
     }
@@ -2651,9 +2654,9 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
     ui.button(&t("popup.open_stats"), Action::OpenTraffic);
 
     // the apps on the network now (received / sent), like the CPU and memory lists
-    ui.group(&t("popup.top_processes"));
+    ui.group_k(&t("popup.top_processes"), "popup.top_processes");
     match &m.top_net {
-        Some(list) => ui.processes(list, ProcMode::Net, m.top_n, true),
+        Some(list) => ui.processes(list, ProcMode::Net, m.top_n),
         // with admin rights the trace is only just starting
         None if crate::admin::is_elevated() => ui.note(&t("popup.collecting")),
         None => ui.note(&t("popup.net_needs_admin")),
@@ -2768,7 +2771,7 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     // one card per drive: its volumes, temperature, rates and SMART
     for (n, d) in m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key)) {
         let dc = ui.on_off(ui.t.dim, d.enabled);
-        ui.group_r(&d.model, &crate::drivewin::disk_kind(d), dc);
+        ui.group_r(&d.model, &d.model, &crate::drivewin::disk_kind(d), dc);
         let start = ui.here();
         for l in &d.letters {
             let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
@@ -2819,8 +2822,8 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
             ui.bar_row(&label, frac, &format_bytes(d.free), load_color(frac, ui.t.accent));
         }
     }
-    ui.group(&t("popup.top_processes"));
-    ui.processes(&m.top_io, ProcMode::Io, m.top_n, true);
+    ui.group_k(&t("popup.top_processes"), "popup.top_processes");
+    ui.processes(&m.top_io, ProcMode::Io, m.top_n);
     ui.group_end();
 }
 
@@ -2848,10 +2851,14 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
     for (y, h) in ui.spans(start) {
         ui.tips.push(Tip { x: ui.x0, y, w: ui.w, h, font, text: tip.clone() });
     }
-    let usage = format!("{} \u{00B7} {}", tf("smart.hours", &[("v", &crate::util::format_int(s.hours))]), tf("smart.cycles", &[("v", &crate::util::format_int(s.cycles))]));
-    ui.row_colored(&t("smart.usage"), &usage, minor);
+    // a drive that did not answer has no hours to show (as in the drives table)
+    if s.status < 4 {
+        let usage = format!("{} \u{00B7} {}", tf("smart.hours", &[("v", &crate::util::format_int(s.hours))]), tf("smart.cycles", &[("v", &crate::util::format_int(s.cycles))]));
+        ui.row_colored(&t("smart.usage"), &usage, minor);
+    }
     let start = ui.here();
     let accent = ui.t.accent;
+    ui.name_next("smart.details");
     ui.row_lv(&format!("{} \u{203A}", t("smart.details")), "", accent, accent);
     ui.clickable(start, Action::OpenDrives(d.index));
 }
@@ -3182,7 +3189,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.note(&tf("popup.since_app_start", &[("when", &crate::util::start_text())]));
         if let Some(u) = tr.unplug {
             let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), crate::util::start_text()) } else { (t("popup.since_unplug"), crate::util::clock_text(u.clock)) };
-            ui.group_r(&head, &right, ui.t.dim);
+            ui.group_r(&head, "popup.since_unplug", &right, ui.t.dim);
             let secs = u.since.elapsed().as_secs().min(u32::MAX as u64) as u32;
             ui.row_colored(&t("popup.runtime"), &format_duration(secs), ui.t.minor);
             let used_pct = (u.level - b.level).max(0.0);
@@ -3191,6 +3198,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
                 Some(w) => format!("{} \u{00B7} {} Wh", pct(used_pct), crate::util::format_decimal(w as f64 / 1000.0, 1)),
                 None => pct(used_pct),
             };
+            ui.name_next("popup.used_energy");
             ui.row_colored(&t("popup.used_energy"), &used, ui.t.minor);
             // the average over this time on battery: energy used per hour, else the sampled power
             let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.avg());
@@ -3209,7 +3217,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             1 => (t("popup.grade_fair"), WARM),
             _ => (t("popup.grade_weak"), CRIT),
         };
-        ui.group_r(&t("popup.health_group"), &gt, gc);
+        ui.group_r(&t("popup.health_group"), "popup.health_group", &gt, gc);
+        ui.name_next("popup.health");
         ui.bar_row(&t("popup.health"), h, &pct(h), gc);
         let (designed, full): (u32, u32) = (packs.iter().map(|p| p.designed_mwh).sum(), packs.iter().map(|p| p.full_mwh).sum());
         let wh = |mwh: u32| format!("{} Wh", crate::util::format_decimal(mwh as f64 / 1000.0, 1));
@@ -3220,7 +3229,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.row_colored(&t("popup.cycles"), &crate::util::format_int(c as u64), ui.t.minor);
         }
     } else if let Some(c) = packs.iter().filter_map(|p| p.cycles).max() {
-        ui.group(&t("popup.health_group"));
+        ui.group_k(&t("popup.health_group"), "popup.health_group");
         ui.row_colored(&t("popup.cycles"), &crate::util::format_int(c as u64), ui.t.minor);
     }
     for p in packs {

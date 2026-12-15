@@ -127,6 +127,8 @@ pub struct ProcInfo {
     /// when the process started (100 ns since 1601): with the pid it names this process, not a
     /// later one that was given the same pid
     pub created: i64,
+    /// processes of this name merged into the row (pid and start time are the first one's)
+    pub count: u32,
 }
 
 pub struct Processes {
@@ -218,7 +220,7 @@ impl Processes {
             };
             cur.insert(key, (t, xfer, nrx, ntx));
             if pid != 0 {
-                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, created: p.create_time });
+                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, created: p.create_time, count: 1 });
             }
             if p.next_entry_offset == 0 {
                 break;
@@ -236,6 +238,7 @@ impl Processes {
         let mut merged: HashMap<String, ProcInfo> = HashMap::new();
         for p in all {
             let e = merged.entry(p.name.clone()).or_insert(ProcInfo { pid: p.pid, name: p.name.clone(), created: p.created, ..Default::default() });
+            e.count += 1;
             e.cpu += p.cpu;
             e.mem += p.mem;
             e.io += p.io;

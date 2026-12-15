@@ -629,7 +629,8 @@ sealed class DriveWorker
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crashed")) File.Delete(old);
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crash")) File.Delete(old);
             var left = Directory.GetFiles(dir, "GimboStats.Sensors.drive*.reading");
-            if (afterCrash && left.Length == 1)
+            // only a read that was under way when it crashed: one hanging for hours is not to blame
+            if (afterCrash && left.Length == 1 && DateTime.UtcNow - File.GetLastWriteTimeUtc(left[0]) < TimeSpan.FromMinutes(2))
             {
                 var name = Path.GetFileName(left[0]);
                 var num = name.Substring("GimboStats.Sensors.drive".Length).Split('.')[0];
@@ -675,7 +676,8 @@ sealed class DriveWorker
     public void Kick(bool withSmart)
     {
         Interlocked.Increment(ref unanswered);
-        if (withSmart) Interlocked.Increment(ref smartWaits);
+        // the wait for SMART starts now (a drive spinning up after hours unasked is not "no answer")
+        if (withSmart && Interlocked.Increment(ref smartWaits) == 1) smartAt = Environment.TickCount;
         if (busy || (avoid && !withSmart)) return;
         smart = withSmart;
         busy = true;

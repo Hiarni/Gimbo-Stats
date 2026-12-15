@@ -22,6 +22,9 @@ const NAV_DIP: f32 = 200.0;
 const PICKER_DIP: f32 = 146.0;
 
 /// What a click on a control does.
+/// Smallest window height in DIP: the navigation column on the left and its links fit.
+pub const MIN_H_DIP: i32 = 530;
+
 pub enum Effect {
     Page(usize),
     /// change the config (saved and applied by the app)
@@ -124,7 +127,6 @@ impl ColorTarget {
             ColorTarget::Accent => c.accent = hex,
             ColorTarget::Module(k) => {
                 c.colors.insert(k.to_string(), hex);
-                c.utilization_colors = false;
             }
             ColorTarget::Text => c.text_color = hex,
             ColorTarget::Small => c.small_text_color = hex,
@@ -478,7 +480,7 @@ impl Settings {
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
                 // where the user left it last time, else centred; either way as tall as its page
-                let placed = crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (420.0 * s) as i32);
+                let placed = crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (MIN_H_DIP as f32 * s) as i32);
                 if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
                 }
@@ -645,7 +647,8 @@ impl Settings {
             }
             0x56 if ctrl => {
                 if let Some(text) = crate::util::get_clipboard() {
-                    e.insert(&text.replace(['\r', '\n', '\t'], " "));
+                    // lines and tabs become single spaces ("a\r\nb" is "a b")
+                    e.insert(&text.split_whitespace().collect::<Vec<_>>().join(" "));
                     changed = true;
                 }
             }
@@ -909,9 +912,12 @@ impl Settings {
                 self.end_edit();
                 let p = self.picker.as_mut()?;
                 p.set_color(c);
-                p.last = None;
                 self.invalidate();
-                self.picker.as_mut()?.effect()
+                let e = self.picker.as_mut()?.effect();
+                // a colour taken from the recent ones and then adjusted is a new one, not a
+                // replacement of the one taken (the recent list keeps it)
+                self.picker.as_mut()?.last = None;
+                e
             }
             e => {
                 self.end_edit();
@@ -2176,7 +2182,6 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 } else {
                     c.colors.insert(k.clone(), v.clone());
                 }
-                c.utilization_colors = false;
             })
         }).collect();
         let start = cfg.accent_color();

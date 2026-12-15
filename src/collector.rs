@@ -259,7 +259,21 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     let t0 = Instant::now();
                     while let Ok(c) = chores.try_recv() {
                         match c {
-                            Chore::Disks(found) => metrics.set_disks(found),
+                            Chore::Disks(found) => {
+                                let ids = |m: &crate::metrics::Metrics| {
+                                    let mut v: Vec<_> = m.data.disks.iter().map(|d| d.index).collect();
+                                    v.sort_unstable();
+                                    v
+                                };
+                                let before = ids(&metrics);
+                                metrics.set_disks(found);
+                                // the helper opens the drives once at its start: a USB disk plugged
+                                // in or out since needs a new one (a planned restart, no crash)
+                                if !before.is_empty() && before != ids(&metrics) {
+                                    crate::log!("drives changed: restarting the sensor helper");
+                                    helper.restart();
+                                }
+                            }
                             Chore::LowDrive(d) => metrics.data.low_drive = d,
                             Chore::Drives(list, letters) => metrics.set_drives(list, &letters),
                             Chore::Temps(t) => metrics.set_disk_temps(t),

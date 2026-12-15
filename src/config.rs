@@ -214,8 +214,8 @@ impl Default for Config {
             net_disabled: Vec::new(),
             item_order: Vec::new(),
             // the standard setup (2.3.3): fans without a reading, the memory modules' JEDEC
-            // table, maker and temperature, the traffic since start and the interface details
-            // hidden; the hint why values are missing shown
+            // table, maker and temperature and the traffic since start hidden; the hint why
+            // values are missing shown
             hidden_items: [
                 "sensors/popup.mainboard/board|fan|CPU Fan",
                 "sensors/popup.mainboard/board|fan|System Fan #1",
@@ -225,9 +225,6 @@ impl Default for Config {
                 "sensors/popup.memory/memory|0|maker",
                 "sensors/popup.memory/memory|1|temp",
                 "net/popup.traffic/popup.since_start",
-                "net/popup.interfaces/Xbox Wireless Adapter for Windows",
-                "net/popup.interfaces/info",
-                "net/popup.interfaces/info#2",
                 "sensors/popup.memory/memory|0|jedec",
             ]
             .map(String::from)
@@ -491,6 +488,10 @@ impl Config {
 
     /// Clamp values a hand-edited file may have put out of range.
     pub fn sanitize(&mut self) {
+        // the old switch for the CPU's colour by load is the CPU's colour mode now
+        if std::mem::take(&mut self.utilization_colors) {
+            self.colors.entry("cpu".into()).or_insert_with(|| "utilization".into());
+        }
         // names this version does not know (a typo, a newer version's widget) would shift every
         // place after them: the taskbar counts only the widgets it built
         self.widgets.retain(|w| crate::widgets::make(w).is_some());

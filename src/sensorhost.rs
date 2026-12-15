@@ -270,6 +270,12 @@ impl Supervisor {
         }
     }
 
+    /// Start the helper afresh at the next sync (it reads the drives only at its start).
+    pub fn restart(&mut self) {
+        self.host = None;
+        self.retry_at = None;
+    }
+
     pub fn sync(&mut self, on: bool, interval_ms: u32, needs: &str) {
         use std::sync::atomic::Ordering;
         self.sync_inner(on && !PAUSED.load(Ordering::SeqCst), interval_ms, needs);

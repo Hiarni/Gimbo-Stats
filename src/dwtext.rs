@@ -217,15 +217,16 @@ impl TextEngine {
     /// falls back to the default; returns whether `name` was used.
     pub fn set_family(&mut self, name: &str) -> bool {
         let wanted = !name.is_empty() && has_family(&self.factory, name);
-        if !name.is_empty() && !wanted {
-            crate::log!("text: font family {name} is not installed, using the default");
-        }
         let families = if wanted { (wide(name), wide(name)) } else { default_families(&self.factory) };
         if families != self.families {
             self.families = families;
             self.formats.clear();
             self.measured.clear();
             self.masks.clear();
+            // once per change, not with every settings change while it stays missing
+            if !name.is_empty() && !wanted {
+                crate::log!("text: font family {name} is not installed, using the default");
+            }
             crate::log!("text: font family {}", if wanted { name } else { "default" });
         }
         wanted || name.is_empty()

@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte und fünfte Prüfung des ganzen Programms**: 32 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele und Werte nach dem Ruhezustand
+- **Vierte bis sechste Prüfung des ganzen Programms**: 44 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-32.svg" alt="32 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-44.svg" alt="44 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -36,7 +36,7 @@
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Kann die Einstellungsdatei gar nicht gespeichert werden (schreibgeschützt, Platte voll), wird es alle 30 Sekunden statt jede Sekunde neu versucht |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren mit „Einstellungen löschen“ lässt keinen Einstellungsordner mit Protokoll mehr zurück |
 | <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Das Laufwerk-Fenster folgt einer Änderung der Textgröße sofort und zeichnet nicht mehr bei jeder Mausbewegung neu |
-| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Eine ausgeblendete Prozessliste öffnet keine Prozesse mehr für Icons |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Eine ausgeblendete Prozessliste kostet keine Rechenzeit mehr und öffnet keine Prozesse für Icons |
 | <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Beim Start wird kein Laufwerk mehr nach seiner Temperatur gefragt, wenn nichts sie anzeigt |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Meldung bei einer fehlerhaften Handänderung sagt nicht mehr, es gälten die Standardeinstellungen, wenn die bisherigen bleiben |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | `--dump` meldet wieder SSD und Laufwerkstemperatur |
@@ -52,11 +52,23 @@
 | <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Nach dem Aufwachen kommt keine falsche Mikrofon-Warnung mehr, weil die Schlafzeit nicht mehr als Nutzung zählt |
 | <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Ein Programm, das nach einem Absturz neu startet, gilt nicht mehr als Kamera-Nutzer seit dem Absturz |
 | <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Ein kurzer unklarer Akkuwert nach dem Aufwachen löscht den Akku-Verlauf und die Zeit am Akku nicht mehr |
-| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Laufzeit, Durchschnittsverbrauch und „voller Akku hält etwa“ zählen die Schlafzeit nicht mehr mit |
-| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Standardgeschwindigkeit von DDR4-Modulen stimmt (2666 statt 2700, 2133 statt 2100) |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Laufzeit, Verbrauch, Durchschnittsverbrauch und „voller Akku hält etwa“ zählen die Schlafzeit nicht mehr mit |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Standardgeschwindigkeit von DDR4- und DDR5-Modulen stimmt (2666 statt 2700, 7200 statt 7233) |
 | <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Der Ping zu einem Namen (etwa fritz.box) fragt die Adresse bei jedem Öffnen neu ab und pingt nach einem Netzwechsel nicht mehr die alte |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | An Einheitsgrenzen steht „1 MB“ statt „1000 KB“ und „1,0 GB“ statt „1024 MB“ |
 | <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Der CSV-Export setzt Adapternamen in Anführungszeichen: Namen mit Anführungszeichen oder einem Minus am Anfang öffnen in Excel richtig |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Eine angeheftete Prozesszeile gilt für alle Prozesse ihres Namens; Zeilen mit mehreren Prozessen (etwa Browser) haben kein Beenden-Kreuz mehr, das nur einen davon beendet |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die Prozessliste springt nicht mehr, wenn die Maus auf ihr liegt und gerade Prozesse enden |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ausgeblendete oder verschobene Teile in Prozess-, Akku- und SMART-Abschnitten bleiben es auch auf Englisch und nach einem Sprachwechsel |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Im Anpassen-Modus ist unter „Ursprüngliche Reihenfolge“ keine Lücke mehr |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP bleibt ausgeblendet oder an ihrem Platz, wenn ihre Abfrage scheitert |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Eine aufwachende Festplatte zeigt beim Öffnen nicht mehr kurz „keine Antwort“, und ein Laufwerk ohne Antwort zeigt keine alten Betriebsstunden mehr |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Später eingesteckte USB-Laufwerke bekommen Temperatur und SMART-Werte (der Sensor-Helfer startet dafür neu) |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Absturz des Sensor-Helfers wird keinem Laufwerk mehr angelastet, dessen letzter Lesevorgang lange zurückliegt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Das Einstellungsfenster wird nicht mehr so niedrig, dass die Navigation links abgeschnitten ist |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine Farbe aus den zuletzt benutzten, danach angepasst, ersetzt die alte in der Liste nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eingefügter Text mit Zeilenumbrüchen bekommt keine doppelten Leerzeichen mehr, und AltGr-Buchstaben (etwa polnische) werden getippt statt als Kürzel genommen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Neue Einstellungen blenden keine Zeilen eines fremden Netzwerkadapters mehr aus |
 
 </details>
 
