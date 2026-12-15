@@ -139,7 +139,24 @@ fn new_metrics(s: &Settings) -> Metrics {
     m
 }
 
+/// More than 64 logical processors: the per-core figures (and the core layout read for group 0)
+/// come from the processor group this thread runs in; keep it in group 0, or Windows starts the
+/// process in another group or moves the thread between samples (counters of different CPUs).
+fn pin_to_group_zero() {
+    use windows::Win32::System::SystemInformation::GROUP_AFFINITY;
+    use windows::Win32::System::Threading::{GetActiveProcessorCount, GetActiveProcessorGroupCount, GetCurrentThread, SetThreadGroupAffinity};
+    unsafe {
+        if GetActiveProcessorGroupCount() > 1 {
+            let n = GetActiveProcessorCount(0);
+            let mask = if n >= usize::BITS { usize::MAX } else { (1usize << n) - 1 };
+            let ok = SetThreadGroupAffinity(GetCurrentThread(), &GROUP_AFFINITY { Mask: mask, Group: 0, Reserved: [0; 3] }, None).as_bool();
+            crate::log!("processor groups: sampling thread kept in group 0 ({n} processors){}", if ok { "" } else { ": failed" });
+        }
+    }
+}
+
 fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<AtomicBool>, hwnd: isize, mut settings: Settings, first_tx: Sender<MetricsData>) {
+    pin_to_group_zero();
     let started = Instant::now();
     let mut metrics = new_metrics(&settings);
     metrics.update(false);

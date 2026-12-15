@@ -2590,7 +2590,9 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     if m.vram_budget > 0 || m.vram_total > 0 {
         ui.group(&t("popup.video_memory"));
         if m.vram_budget > 0 {
-            let frac = m.vram_used as f32 / m.vram_budget as f32;
+            // dedicated use against the dedicated memory, as Task Manager does (an integrated
+            // GPU's budget is the shared memory too: its bar would look empty)
+            let frac = m.vram_used as f32 / if m.vram_total > 0 { m.vram_total } else { m.vram_budget } as f32;
             // in use: a value of the moment; budget and dedicated memory are fixed sizes
             ui.bar_row_vc(&t("popup.used"), frac, &format_bytes(m.vram_used), ui.t.accent, load_color(frac, ui.t.minor));
             ui.row(&t("popup.budget"), &format_bytes(m.vram_budget));

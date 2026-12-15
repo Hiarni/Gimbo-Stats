@@ -85,7 +85,9 @@ impl PageWin {
     /// Shown and brought to the front.
     pub fn front(&mut self) {
         unsafe {
-            let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOWNORMAL });
+            // (a maximized window stays maximized: SW_SHOWNORMAL would restore it)
+            let cmd = if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else if IsZoomed(self.hwnd).as_bool() { SW_SHOW } else { SW_SHOWNORMAL };
+            let _ = ShowWindow(self.hwnd, cmd);
             let _ = SetForegroundWindow(self.hwnd);
             let _ = InvalidateRect(self.hwnd, None, false);
         }
@@ -100,6 +102,12 @@ impl PageWin {
         }
         let s = self.dpi() as f32 / 96.0 * zoom;
         unsafe {
+            if IsZoomed(self.hwnd).as_bool() {
+                // maximized: it keeps the screen; the page is laid out again for the new size
+                self.zoom = zoom;
+                self.fit.refit();
+                return;
+            }
             let mut win = RECT::default();
             let _ = GetWindowRect(self.hwnd, &mut win);
             let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };

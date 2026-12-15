@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis fünfzehnte Prüfung des ganzen Programms**: 152 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis sechzehnte Prüfung des ganzen Programms**: 156 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-152.svg" alt="152 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-156.svg" alt="156 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -177,6 +177,10 @@
 | <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine Warnung knapp über dem Grenzwert zeigt den Wert mit Nachkommastelle („jetzt 85,3 °C“ statt „jetzt 85 °C“ bei Grenzwert 85 °C) |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Ein stilles Update mit dem Installer (--quiet) bei der Option „Als Administrator starten“ startet das Programm über die Startaufgabe neu, ohne UAC-Abfrage und mit Adminrechten |
 | <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein von Hand gesetzter Abstand (offset in config.toml) zählt beim Einpassen in die Taskleiste mit; die Leiste ragt nicht mehr über die Programmknöpfe |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Leere Fächer eines Kartenlesers erscheinen nicht mehr als Datenträger mit 0 B; eine eingesteckte Karte kommt bei der nächsten Suche dazu |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Rechner mit mehr als 64 Threads: Kernbalken und CPU-Last kommen immer aus derselben Prozessorgruppe wie die Angaben zu Kernen und Sockeln |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Der Balken „Belegt“ beim Grafikspeicher misst gegen den dedizierten Speicher wie der Task-Manager; bei Prozessorgrafik sah er bisher fast leer aus |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Ein maximiertes Statistik-, Laufwerk- oder Einstellungsfenster bleibt maximiert, wenn man es erneut öffnet oder die Textgröße ändert |
 
 </details>
 

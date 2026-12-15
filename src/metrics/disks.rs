@@ -111,7 +111,9 @@ fn query(index: u32) -> Option<PhysicalDisk> {
             };
             // mounted VHD / Dev Drive images are not hardware
             let virtual_disk = matches!(d.BusType.0, 14 | 15);
-            if virtual_disk {
+            // an empty card reader slot: no disk until a card is in (found at the next search)
+            let empty_slot = size == 0 && d.RemovableMedia.as_bool();
+            if virtual_disk || empty_slot {
                 None
             } else {
                 Some(PhysicalDisk {
