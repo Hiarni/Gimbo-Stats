@@ -1796,8 +1796,11 @@ impl Ui<'_> {
         let (x, y, w, h) = self.chart_box(56.0);
         let pad = self.t.s(4.0);
         let has_smt = smt.iter().any(|s| *s);
-        let gap_core = if has_smt { self.t.s(4.0) } else { self.t.s(2.0) };
-        let gap_thread = self.t.s(1.0);
+        // many threads (a workstation): thin gaps, or the bars would run out of the box
+        let normal_gap = if has_smt { self.t.s(4.0) } else { self.t.s(2.0) };
+        let tight = n * (1 + normal_gap) > w - pad * 2;
+        let gap_core = if tight { 1 } else { normal_gap };
+        let gap_thread = if tight { 0 } else { self.t.s(1.0) };
         let gap_at = |i: usize| -> i32 {
             if i == 0 {
                 0
@@ -1920,8 +1923,10 @@ impl Ui<'_> {
     /// is every process of that name) and turns the icon of a single process into a kill button.
     fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize) {
         let m = self.begin("processes");
-        // a hidden list is not drawn: its processes are not opened for icons and bitness either
-        let hidden = m.as_ref().is_some_and(|m| m.park.is_some() || (!self.editing && self.is_hidden(&m.key)));
+        // a hidden list (or its hidden section) is not drawn: its processes are not opened for
+        // icons and bitness either
+        let off = |ui: &Self, m: &Mark| m.park.is_some() || (!ui.editing && ui.is_hidden(&m.key));
+        let hidden = m.as_ref().is_some_and(|m| off(self, m)) || self.block.as_ref().is_some_and(|b| off(self, b));
         if !hidden {
             self.processes_raw(list, mode, n);
         }
@@ -2424,7 +2429,9 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
         if let Some(mhz) = m.cpu_clock(None) {
             stat_row(ui, &t("popup.clock"), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK), ghz_short));
         }
-        tf("popup.cores", &[("n", &m.cpu_cores.len().to_string()), ("sockets", &sockets)])
+        // cores, not threads (the bars below are threads, the title above counts both)
+        let cores = m.cpu_smt.iter().filter(|s| !**s).count().max(1);
+        tf("popup.cores", &[("n", &cores.to_string()), ("sockets", &sockets)])
     };
     // usage and temperature with the running figures since the start
     let groups = crate::metrics::sensorview::build(m);
@@ -2494,9 +2501,16 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     let groups = crate::metrics::sensorview::build(m);
-    // the sensors of this GPU: by name, else the only one there is
+    // the sensors of this GPU: by name, else the only one there is; with several cards one of
+    // another name could be another card, so then only the driver's own readings
     let named = format!("gpu|{}|", m.gpu_name);
-    let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) { named.as_str() } else { "gpu|" };
+    let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) {
+        named.as_str()
+    } else if m.gpu_adapters.len() <= 1 {
+        "gpu|"
+    } else {
+        "gpu|builtin|"
+    };
     ui.group_begin();
     match m.gpu {
         Some(v) => ui.row_colored(&t("popup.load"), &pct(v), load_color(v, ui.t.minor)),

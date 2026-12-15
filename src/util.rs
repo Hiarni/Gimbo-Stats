@@ -310,7 +310,13 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w:
         let h = (*h).max(min_h).min(work.bottom - work.top);
         let x = (*x).clamp(work.left, work.right - w);
         let y = (*y).clamp(work.top, work.bottom - h);
-        SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE).is_ok()
+        let ok = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE).is_ok();
+        // moved onto a monitor of another scale, the window's WM_DPICHANGED took Windows' size
+        // for it (the saved one rescaled): on that monitor now, the saved size again
+        if ok {
+            let _ = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        ok
     }
 }
 

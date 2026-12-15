@@ -95,7 +95,14 @@ static class Program
             if (args[i] == "--interval" && i + 1 < args.Length) int.TryParse(args[++i], out interval);
             else if (args[i] == "--parent" && i + 1 < args.Length) int.TryParse(args[++i], out parent);
             else if (args[i] == "--needs" && i + 1 < args.Length) Needs = args[++i];
-            else if (args[i] == "--after-crash") AfterCrash = true;
+            else if (args[i] == "--after-crash")
+            {
+                // with the time of the crash (Unix seconds): the next helper may start minutes later
+                long s;
+                AfterCrash = i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out s)
+                    ? DateTimeOffset.FromUnixTimeSeconds(s).UtcDateTime : DateTime.UtcNow;
+                if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) i++;
+            }
         }
         interval = Math.Max(500, Math.Min(60000, interval));
 
@@ -264,8 +271,8 @@ static class Program
 
     /// What Gimbo Stats shows right now (see the header); changed through stdin.
     static volatile string Needs = "cg";
-    /// the helper before this one ended by itself or hung (Gimbo Stats passes --after-crash)
-    static bool AfterCrash;
+    /// when the helper before this one crashed (Gimbo Stats passes --after-crash), else null
+    static DateTime? AfterCrash;
     internal static readonly AutoResetEvent Wake = new AutoResetEvent(false);
     /// the drives were added to the library (on their own thread)
     static volatile bool storageOpen;
@@ -583,13 +590,13 @@ sealed class DriveWorker
     /// time within the week (the CPU and GPU are read at the same time and may have been the
     /// cause, so not after the first): they stay closed for a week, or every start would crash
     /// again and take the CPU and GPU readings with it.
-    public static bool MayOpen(bool afterCrash)
+    public static bool MayOpen(DateTime? crashAt)
     {
         try
         {
             string opening = OpeningMarker(""), suspect = OpeningMarker(".suspect"), crash = OpeningMarker(".libcrash");
             // a crash long after the drives began opening (the open hung, the helper ran on) is not theirs
-            if (afterCrash && File.Exists(opening) && DateTime.UtcNow - File.GetLastWriteTimeUtc(opening) < TimeSpan.FromMinutes(2))
+            if (crashAt.HasValue && File.Exists(opening) && crashAt.Value - File.GetLastWriteTimeUtc(opening) < TimeSpan.FromMinutes(2))
             {
                 if (Fresh(File.Exists(suspect) ? suspect : null))
                 {
@@ -619,7 +626,7 @@ sealed class DriveWorker
     /// CPU, GPU and board are read at the same time, though, and may have crashed it instead: a
     /// drive is avoided only when the helper crashed while reading it a second time within the
     /// week (the first time it becomes a suspect).
-    public static void CheckMarkers(bool afterCrash)
+    public static void CheckMarkers(DateTime? crashAt)
     {
         try
         {
@@ -630,7 +637,7 @@ sealed class DriveWorker
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crash")) File.Delete(old);
             var left = Directory.GetFiles(dir, "GimboStats.Sensors.drive*.reading");
             // only a read that was under way when it crashed: one hanging for hours is not to blame
-            if (afterCrash && left.Length == 1 && DateTime.UtcNow - File.GetLastWriteTimeUtc(left[0]) < TimeSpan.FromMinutes(2))
+            if (crashAt.HasValue && left.Length == 1 && crashAt.Value - File.GetLastWriteTimeUtc(left[0]) < TimeSpan.FromMinutes(2))
             {
                 var name = Path.GetFileName(left[0]);
                 var num = name.Substring("GimboStats.Sensors.drive".Length).Split('.')[0];
@@ -676,6 +683,8 @@ sealed class DriveWorker
     public void Kick(bool withSmart)
     {
         Interlocked.Increment(ref unanswered);
+        // a read without SMART (the window closed) ends the wait for it: it starts anew next time
+        if (!withSmart) Interlocked.Exchange(ref smartWaits, 0);
         // the wait for SMART starts now (a drive spinning up after hours unasked is not "no answer")
         if (withSmart && Interlocked.Increment(ref smartWaits) == 1) smartAt = Environment.TickCount;
         if (busy || (avoid && !withSmart)) return;

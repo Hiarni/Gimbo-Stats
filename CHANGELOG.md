@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis sechste Prüfung des ganzen Programms**: 44 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis siebte Prüfung des ganzen Programms**: 53 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-44.svg" alt="44 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-53.svg" alt="53 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -69,6 +69,15 @@
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine Farbe aus den zuletzt benutzten, danach angepasst, ersetzt die alte in der Liste nicht mehr |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eingefügter Text mit Zeilenumbrüchen bekommt keine doppelten Leerzeichen mehr, und AltGr-Buchstaben (etwa polnische) werden getippt statt als Kürzel genommen |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Neue Einstellungen blenden keine Zeilen eines fremden Netzwerkadapters mehr aus |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Das CPU-Fenster zählt unter „Kerne“ und bei P- und E-Kernen Kerne statt Threads (8 statt 16 bei 8 Kernen mit 16 Threads) |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Bei sehr vielen Threads bleiben die Kern-Balken im Kasten, statt aus dem Fenster zu laufen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Mit mehreren Grafikkarten zeigt das GPU-Fenster keine Werte einer anderen Karte mehr unter dem Namen der Hauptkarte |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Die RAM-Timings stammen nicht mehr von einem leeren Speicherkanal (etwa bei einem einzelnen Riegel in B2) |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Pfeile der Widget-Liste verschieben immer das Widget ihrer Zeile, auch nach einem Umsortieren auf der Leiste |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein getippter Wert wird auch gespeichert, wenn man danach direkt auf die Leiste klickt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Während Windows nach Administratorrechten fragt, misst Gimbo Stats weiter und reagiert auf Abmelden und Herunterfahren |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Mindestgröße der Einstellungen richtet sich nach dem Bildschirm, auf dem sie liegen, nicht nach dem Hauptbildschirm |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Einstellungen, Laufwerk- und Statistikfenster wachsen auf einem Bildschirm mit anderer Skalierung nicht mehr bei jedem Öffnen |
 
 </details>
 

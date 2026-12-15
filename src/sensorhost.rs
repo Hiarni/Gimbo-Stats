@@ -106,9 +106,9 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
 impl SensorHost {
     /// The unsigned sensor helper always runs with the caller's user privileges.
     /// Do not introduce UAC elevation without a protected, authenticated deployment.
-    /// `after_crash`: the helper before this one crashed (see `crashed`); the drive it was
-    /// reading then is the suspect (the helper checks its marker files only then).
-    pub fn start(interval_ms: u32, needs: &str, after_crash: bool) -> Option<SensorHost> {
+    /// `after_crash`: when the helper before this one crashed (Unix seconds, see `crashed`); the
+    /// drive it was reading then is the suspect (the helper checks its marker files only then).
+    pub fn start(interval_ms: u32, needs: &str, after_crash: Option<u64>) -> Option<SensorHost> {
         let path = helper_path()?;
         if !dotnet48() {
             crate::log!("sensor helper not started: it needs .NET Framework 4.8");
@@ -122,8 +122,9 @@ impl SensorHost {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let interval = interval_ms.clamp(1000, 10_000);
         let mut args = vec!["--interval".to_string(), interval.to_string(), "--parent".into(), std::process::id().to_string(), "--needs".into(), needs.to_string()];
-        if after_crash {
+        if let Some(at) = after_crash {
             args.push("--after-crash".into());
+            args.push(at.to_string());
         }
         let mut child = Command::new(&path)
             .args(&args)
@@ -218,7 +219,7 @@ pub struct Supervisor {
     /// the helper stopped by itself and is waiting to be started again
     stopped: bool,
     /// the last helper crashed: the next one is told so
-    after_crash: bool,
+    after_crash: Option<u64>,
 }
 
 impl SensorHost {
@@ -270,10 +271,14 @@ impl Supervisor {
         }
     }
 
-    /// Start the helper afresh at the next sync (it reads the drives only at its start).
+    /// Start the helper afresh at the next sync (it reads the drives only at its start). Not
+    /// while none runs (the next start reads them anyway, after its wait) nor in its first two
+    /// minutes (still finding the hardware: a drive that comes and goes would never let it finish).
     pub fn restart(&mut self) {
-        self.host = None;
-        self.retry_at = None;
+        if self.host.is_some() && self.started.is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(120)) {
+            self.host = None;
+            self.retry_at = None;
+        }
     }
 
     pub fn sync(&mut self, on: bool, interval_ms: u32, needs: &str) {
@@ -308,7 +313,8 @@ impl Supervisor {
             }
             let why = h.end_reason();
             crate::log!("sensor helper stopped or stopped answering ({why}); starting it again in {} s", wait.as_secs());
-            self.after_crash = h.crashed();
+            // when it crashed: the next start may be minutes away, its marker files are not
+            self.after_crash = h.crashed().then(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
             self.host = None;
             self.stopped = true;
             self.retry_at = Some(now + wait);

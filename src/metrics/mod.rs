@@ -254,21 +254,23 @@ impl MetricsData {
         self.cpu_classes.iter().any(|c| *c != self.cpu_classes[0])
     }
 
-    /// (P-core count, E-core count, P load, E load). P = highest efficiency class.
+    /// (P-core count, E-core count, P load, E load). P = highest efficiency class. The counts
+    /// are cores (a core's second thread is not one), the loads the average of their threads.
     pub fn cpu_pe(&self) -> (usize, usize, f32, f32) {
         let top = self.cpu_classes.iter().cloned().max().unwrap_or(0);
-        let mut p = (0usize, 0f32);
-        let mut e = (0usize, 0f32);
+        // (cores, threads, load sum)
+        let mut p = (0usize, 0usize, 0f32);
+        let mut e = (0usize, 0usize, 0f32);
         for (i, v) in self.cpu_cores.iter().enumerate() {
-            if self.cpu_classes.get(i).cloned().unwrap_or(top) == top {
-                p.0 += 1;
-                p.1 += v;
-            } else {
-                e.0 += 1;
-                e.1 += v;
+            let c = if self.cpu_classes.get(i).cloned().unwrap_or(top) == top { &mut p } else { &mut e };
+            if !self.cpu_smt.get(i).cloned().unwrap_or(false) {
+                c.0 += 1;
             }
+            c.1 += 1;
+            c.2 += v;
         }
-        (p.0, e.0, if p.0 > 0 { p.1 / p.0 as f32 } else { 0.0 }, if e.0 > 0 { e.1 / e.0 as f32 } else { 0.0 })
+        let avg = |c: (usize, usize, f32)| if c.1 > 0 { c.2 / c.1 as f32 } else { 0.0 };
+        (p.0, e.0, avg(p), avg(e))
     }
 }
 
@@ -680,6 +682,18 @@ pub fn push<T>(q: &mut VecDeque<T>, v: T) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hybrid_cores_count_cores_not_threads() {
+        // 8 P-cores with two threads each, then 4 E-cores
+        let mut m = MetricsData::default();
+        m.cpu_classes = [vec![1u8; 16], vec![0u8; 4]].concat();
+        m.cpu_smt = (0..16).map(|i| i % 2 == 1).chain([false; 4]).collect();
+        m.cpu_cores = [vec![0.5f32; 16], vec![0.25f32; 4]].concat();
+        let (p, e, pl, el) = m.cpu_pe();
+        assert_eq!((p, e), (8, 4));
+        assert!((pl - 0.5).abs() < 1e-6 && (el - 0.25).abs() < 1e-6);
+    }
 
     fn disk(temp_c: Option<f32>) -> disks::PhysicalDisk {
         disks::PhysicalDisk {

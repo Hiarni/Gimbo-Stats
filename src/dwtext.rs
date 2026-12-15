@@ -165,6 +165,8 @@ pub struct TextEngine {
     factory: IDWriteFactory2,
     /// (family for small sizes, family for larger sizes), wide and null-terminated
     families: (Vec<u16>, Vec<u16>),
+    /// the font family asked for that is not installed (logged once)
+    missing: String,
     formats: HashMap<FontSpec, IDWriteTextFormat>,
     typography: Option<IDWriteTypography>,
     renderer: IDWriteTextRenderer,
@@ -209,7 +211,7 @@ impl TextEngine {
             let out = Rc::new(RefCell::new(Vec::new()));
             let renderer: IDWriteTextRenderer = MaskRenderer { factory: factory.clone(), out: out.clone() }.into();
             crate::log!("text: DirectWrite, {}", String::from_utf16_lossy(&families.1[..families.1.len() - 1]));
-            Some(Self { factory, families, formats: HashMap::new(), typography, renderer, out, measured: Gen::new(), masks: Gen::new() })
+            Some(Self { factory, families, missing: String::new(), formats: HashMap::new(), typography, renderer, out, measured: Gen::new(), masks: Gen::new() })
         }
     }
 
@@ -217,16 +219,19 @@ impl TextEngine {
     /// falls back to the default; returns whether `name` was used.
     pub fn set_family(&mut self, name: &str) -> bool {
         let wanted = !name.is_empty() && has_family(&self.factory, name);
+        let missing = if wanted { "" } else { name };
+        if missing != self.missing {
+            if !missing.is_empty() {
+                crate::log!("text: font family {name} is not installed, using the default");
+            }
+            self.missing = missing.to_string();
+        }
         let families = if wanted { (wide(name), wide(name)) } else { default_families(&self.factory) };
         if families != self.families {
             self.families = families;
             self.formats.clear();
             self.measured.clear();
             self.masks.clear();
-            // once per change, not with every settings change while it stays missing
-            if !name.is_empty() && !wanted {
-                crate::log!("text: font family {name} is not installed, using the default");
-            }
             crate::log!("text: font family {}", if wanted { name } else { "default" });
         }
         wanted || name.is_empty()

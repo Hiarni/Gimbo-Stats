@@ -647,8 +647,8 @@ impl Settings {
             }
             0x56 if ctrl => {
                 if let Some(text) = crate::util::get_clipboard() {
-                    // lines and tabs become single spaces ("a\r\nb" is "a b")
-                    e.insert(&text.split_whitespace().collect::<Vec<_>>().join(" "));
+                    // lines and tabs become single spaces ("a\r\nb" is "a b"); other spaces stay
+                    e.insert(&text.split(['\r', '\n', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
                     changed = true;
                 }
             }
@@ -912,10 +912,11 @@ impl Settings {
                 self.end_edit();
                 let p = self.picker.as_mut()?;
                 p.set_color(c);
+                // a recent colour taken is not a step of the drag before it (that colour stays in
+                // the list), and adjusting it afterwards is a new one, not a replacement of it
+                p.last = None;
                 self.invalidate();
                 let e = self.picker.as_mut()?.effect();
-                // a colour taken from the recent ones and then adjusted is a new one, not a
-                // replacement of the one taken (the recent list keeps it)
                 self.picker.as_mut()?.last = None;
                 e
             }
@@ -2117,8 +2118,21 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 let nm = name.clone();
                 cfg_fx(move |c| c.widgets.retain(|w| *w != nm))
             }),
-            ("\u{2193}", i + 1 < n, false, cfg_fx(move |c| if i + 1 < c.widgets.len() { c.widgets.swap(i, i + 1) })),
-            ("\u{2191}", i > 0, false, cfg_fx(move |c| if i > 0 && i < c.widgets.len() { c.widgets.swap(i, i - 1) })),
+            // by name like the remove button: the list may have changed since it was drawn
+            ("\u{2193}", i + 1 < n, false, {
+                let nm = name.clone();
+                cfg_fx(move |c| match c.widgets.iter().position(|w| *w == nm) {
+                    Some(i) if i + 1 < c.widgets.len() => c.widgets.swap(i, i + 1),
+                    _ => {}
+                })
+            }),
+            ("\u{2191}", i > 0, false, {
+                let nm = name.clone();
+                cfg_fx(move |c| match c.widgets.iter().position(|w| *w == nm) {
+                    Some(i) if i > 0 => c.widgets.swap(i, i - 1),
+                    _ => {}
+                })
+            }),
         ];
         if vertical && crate::widgets::is_chart(name) {
             let nm = name.clone();

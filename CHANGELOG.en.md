@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to sixth review of the whole program**: 44 fixes, mostly for sensor updates, installation, saving the settings, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to seventh review of the whole program**: 53 fixes, mostly for sensor updates, installation, saving the settings, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-44.svg" alt="44 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-53.svg" alt="53 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -69,6 +69,15 @@
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A colour taken from the recent ones and then adjusted no longer replaces the old one in the list |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Pasted text with line breaks no longer gets double spaces, and AltGr letters (such as Polish ones) are typed instead of taken as shortcuts |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | New settings no longer hide rows of someone else's network adapter |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The CPU window counts cores, not threads, under “Cores” and for P- and E-cores (8 instead of 16 for 8 cores with 16 threads) |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | With very many threads the core bars stay inside their box instead of running out of the window |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | With several graphics cards the GPU window no longer shows another card's values under the main card's name |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The RAM timings no longer come from an empty memory channel (such as with a single module in B2) |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The arrows of the widget list always move the widget of their row, also after reordering on the strip |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A typed value is saved too when the strip is clicked right after |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | While Windows asks for administrator rights, Gimbo Stats keeps measuring and still handles sign-out and shutdown |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The minimum size of the settings follows the screen they are on, not the main screen |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Settings, drives and statistics windows no longer grow at every opening on a screen with another scaling |
 
 </details>
 

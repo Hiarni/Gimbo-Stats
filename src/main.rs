@@ -1365,6 +1365,11 @@ impl App {
     fn tick(&mut self) {
         self.ticks += 1;
         self.tick_update();
+        // the settings lost the focus while the app was busy (a click opened a panel): their
+        // WM_KILLFOCUS went unhandled then, and the field would wait to be saved
+        if self.settings.editing() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } != self.settings.hwnd {
+            self.settings.end_edit();
+        }
         // taken at once (it also allows saving again), shown when no game or Do not disturb is on
         if let Some(b) = config::take_broken() {
             self.broken_notice = Some(b);
@@ -1761,27 +1766,11 @@ impl App {
     /// copy takes over (with the settings open) and moves starting with Windows into the logon
     /// task; a "no" leaves the option off. Off: starting with Windows goes back to the Run entry,
     /// the rights stay until the next start.
+    /// (Turning it on without the rights yet goes through `run_as_admin_on`, outside the borrow.)
     fn set_run_as_admin(&mut self, on: bool) {
         let autostart = admin::autostart_enabled();
         self.cfg.run_as_admin = on;
         self.cfg.save();
-        if on && !admin::is_elevated() {
-            let pid = std::process::id().to_string();
-            match admin::restart_elevated(&["--wait-pid", &pid, "--settings"], self.settings.hwnd) {
-                Ok(()) => {
-                    log!("run as administrator: handing over to the elevated copy");
-                    unsafe {
-                        let _ = PostMessageW(self.hidden, WM_CLOSE, WPARAM(0), LPARAM(0));
-                    }
-                }
-                Err(r) => {
-                    log!("run as administrator: not elevated ({r:?}), option off again");
-                    self.cfg.run_as_admin = false;
-                    self.cfg.save();
-                }
-            }
-            return;
-        }
         // moved to or from the logon task on a thread: that may ask through UAC and wait
         if autostart {
             self.apply_settings(settings::Effect::Autostart(true));
@@ -2024,6 +2013,8 @@ impl App {
             self.cfg.widgets.insert(insert_at.min(self.cfg.widgets.len()), name);
             self.cfg.save();
             self.widgets = widgets::build(&self.cfg.widgets);
+            // the widget list in the settings shows the new order (and its buttons act on it)
+            self.settings.invalidate();
             log!("widgets reordered: {}", self.cfg.widgets.join(", "));
         }
         self.render();
@@ -2747,6 +2738,40 @@ fn config_reset(owner: HWND) {
 }
 
 /// The language list at the pointer; the chosen code ("auto" for the Windows language).
+/// "Run as administrator" turned on. Without the rights yet Windows asks (UAC), outside the
+/// borrow: while the prompt is open the app keeps sampling and handling messages (sign-out
+/// included). The elevated copy takes over with the settings open; a "no" turns it off again.
+fn run_as_admin_on() {
+    if admin::is_elevated() {
+        with_app(|app| app.apply_settings(settings::Effect::RunAsAdmin(true)));
+        return;
+    }
+    let Some((owner, hidden)) = with_app(|app| {
+        app.cfg.run_as_admin = true;
+        app.cfg.save();
+        (app.settings.hwnd, app.hidden)
+    }) else {
+        return;
+    };
+    let pid = std::process::id().to_string();
+    match admin::restart_elevated(&["--wait-pid", &pid, "--settings"], owner) {
+        Ok(()) => {
+            log!("run as administrator: handing over to the elevated copy");
+            unsafe {
+                let _ = PostMessageW(hidden, WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+        Err(r) => {
+            log!("run as administrator: not elevated ({r:?}), option off again");
+            with_app(|app| {
+                app.cfg.run_as_admin = false;
+                app.cfg.save();
+                app.settings.invalidate();
+            });
+        }
+    }
+}
+
 fn language_menu(owner: HWND, current: &str) -> Option<String> {
     unsafe {
         let menu = CreatePopupMenu().ok()?;
@@ -2849,9 +2874,10 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                     let answer = MessageBoxW(hwnd, pcwstr(&text), pcwstr(&title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
                     if answer == IDYES {
                         log!("run as administrator: turned on despite the folder warning");
-                        with_app(|app| app.apply_settings(settings::Effect::RunAsAdmin(true)));
+                        run_as_admin_on();
                     }
                 }
+                Some(settings::Effect::RunAsAdmin(true)) => run_as_admin_on(),
                 Some(e) => {
                     with_app(|app| app.apply_settings(e));
                 }
@@ -2929,8 +2955,11 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
             // narrower than this, the alert rows (limit and duration steppers) overlap their
             // labels; on a small screen the work area is the limit
-            let mut work = RECT::default();
-            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            // the work area of the monitor the window is on (its scale is `s`), not the main one
+            use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
+            let work = mi.rcWork;
             let (ww, wh) = (work.right - work.left, work.bottom - work.top);
             let (mw, mh) = (820 * s / 96, settings::MIN_H_DIP * s / 96);
             mmi.ptMinTrackSize = POINT { x: if ww > 0 { mw.min(ww) } else { mw }, y: if wh > 0 { mh.min(wh) } else { mh } };

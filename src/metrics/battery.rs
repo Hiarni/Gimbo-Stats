@@ -327,8 +327,8 @@ pub struct Track {
     last_hist: Option<Instant>,
     last: Option<Instant>,
     last_ac: Option<bool>,
-    /// level and remaining mWh of the last sample (what a sleep used, see `update`)
-    prev: Option<(f32, u32)>,
+    /// level and remaining mWh (when known) of the last sample (what a sleep used, see `update`)
+    prev: Option<(f32, Option<u32>)>,
 }
 
 impl Track {
@@ -351,14 +351,17 @@ impl Track {
         let dt = self.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
         self.last = Some(now);
         // a gap of over a minute is sleep: not time on battery (the clock runs through it)
-        let mwh_now = d.map_or(0, |d| d.remaining_mwh);
+        // unknown after waking (a read failed, or 0): then only the level is corrected
+        let mwh_now = d.map(|d| d.remaining_mwh).filter(|m| *m > 0);
         if dt > 60.0 {
             if let Some(u) = self.unplug.as_mut() {
                 u.since += Duration::from_secs_f32(dt - 1.0);
                 // and what the sleep used is not use either
                 if let Some((level, mwh)) = self.prev {
                     u.level -= (level - b.level).max(0.0);
-                    u.mwh = u.mwh.map(|m| m.saturating_sub(mwh.saturating_sub(mwh_now)));
+                    if let (Some(before), Some(after)) = (mwh, mwh_now) {
+                        u.mwh = u.mwh.map(|m| m.saturating_sub(before.saturating_sub(after)));
+                    }
                 }
             }
         }
@@ -580,6 +583,12 @@ mod tests {
         assert_eq!(u.since, t0 + Duration::from_secs(3599));
         // the 5 % and 2 Wh lost asleep are taken off the start too
         assert!((u.level - 0.45).abs() < 1e-6);
+        assert_eq!(u.mwh, Some(18_000));
+        // another sleep whose energy reading fails at waking: the energy is left alone
+        let slept2 = Battery { level: 0.40, ..on_bat };
+        tr.update(Some(slept2), None, t0 + Duration::from_secs(7300), 720);
+        let u = tr.unplug.unwrap();
+        assert!((u.level - 0.40).abs() < 1e-6);
         assert_eq!(u.mwh, Some(18_000));
     }
 

@@ -44,6 +44,9 @@ static class MemTimings
                 for (uint ch = 0; ch < 12; ch++)
                 {
                     uint b = UmcBase + ch * UmcStep;
+                    // switched off, or no module on either chip select: an empty channel can hold
+                    // default timings that look real (as ZenTimings checks)
+                    if (((smn(b + 0xDF0) >> 19) & 1) != 0 || ((smn(b) | smn(b + 8)) & 1) == 0) continue;
                     uint t1 = smn(b + 0x204);
                     if (t1 == 0 || t1 == 0xFFFFFFFF) continue;
                     uint t2 = smn(b + 0x208);

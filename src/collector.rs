@@ -261,7 +261,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         match c {
                             Chore::Disks(found) => {
                                 let ids = |m: &crate::metrics::Metrics| {
-                                    let mut v: Vec<_> = m.data.disks.iter().map(|d| d.index).collect();
+                                    // number and model: another stick on the same number is a change
+                                    let mut v: Vec<_> = m.data.disks.iter().map(|d| (d.index, d.model.clone())).collect();
                                     v.sort_unstable();
                                     v
                                 };
@@ -269,6 +270,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                                 metrics.set_disks(found);
                                 // the helper opens the drives once at its start: a USB disk plugged
                                 // in or out since needs a new one (a planned restart, no crash)
+                                // shortcut: a change in the helper's first two minutes is skipped (it may
+                                // have seen it at its start), upgrade to a pending flag if sticks go missing
                                 if !before.is_empty() && before != ids(&metrics) {
                                     crate::log!("drives changed: restarting the sensor helper");
                                     helper.restart();
