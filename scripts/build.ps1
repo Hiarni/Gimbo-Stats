@@ -81,7 +81,7 @@ if (-not $NoPackage) {
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"
-    # the installer, the main download (and what winget installs): the same package inside one
+    # the installer, the main download: the same package inside one
     # exe that installs it for this account (helpers\setup)
     if (Get-Command dotnet -ErrorAction SilentlyContinue) {
         $setupOut = Join-Path $root 'target\setup\bin\Release'

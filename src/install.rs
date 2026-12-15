@@ -3,9 +3,9 @@
 //! * `--install`: copies the program (with the sensor helper and the licences) to
 //!   %LOCALAPPDATA%\Programs\Gimbo Stats, adds a Start menu shortcut and an entry in
 //!   Settings > Apps (HKCU), optionally starts it with Windows, and launches it;
-//!   `--install --quiet` is what winget runs (package `Hiarni.GimboStats`: the release ZIP with
-//!   this program as its installer); it finds the installation again by the Apps entry (key
-//!   `GimboStats`, `DisplayVersion`), which `refresh_entry` keeps current after an in-app update;
+//!   `--install --quiet` installs without questions (scripts); the installation is found again
+//!   by the Apps entry (key `GimboStats`, `DisplayVersion`), which `refresh_entry` keeps current
+//!   after an in-app update;
 //! * `--uninstall` (what Settings > Apps runs): closes the running app, removes the autostart
 //!   value, the shortcut, the Apps entry and the program folder; the settings folder only when
 //!   the user says so. Nothing outside the user's profile is touched.
@@ -20,7 +20,7 @@ use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_AS
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GimboStats";
-/// Publisher in Settings > Apps (also in the winget manifest's `AppsAndFeaturesEntries`).
+/// Publisher in Settings > Apps.
 const PUBLISHER: &str = "Hiarni";
 
 pub fn install_dir() -> PathBuf {
@@ -117,7 +117,7 @@ fn set_dword(name: &str, value: u32) {
 }
 
 fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
-    // a fresh profile (or the test sandbox winget uses) may not have the Start menu folder yet
+    // a fresh profile (or a test sandbox) may not have the Start menu folder yet
     if let Some(parent) = lnk.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -234,7 +234,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
         }
     }
     // a sensor library its own update made newer than the one here stays, as with an in-app
-    // update (an upgrade through winget must not take the user back to an older one)
+    // update (an upgrade with the installer must not take the user back to an older one)
     let kept = std::cell::Cell::new(false);
     // the rest of a library update its test never passed (the PC went off): the package's
     // libraries replace it whole, and its backup would later put old ones over the new files
@@ -280,7 +280,7 @@ fn keep_library_config(sensors: &Path) {
 }
 
 /// Install for this user; false when the files could not be copied (the exit code of
-/// `--install` then says so: winget reports the failure instead of a success).
+/// `--install` then says so: a script sees the failure instead of a success).
 pub fn install(quiet: bool) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -326,10 +326,10 @@ pub fn install(quiet: bool) -> bool {
         crate::log!("install: the logon task started another copy{}", if done { "; now this one" } else { "" });
     }
     if quiet {
-        // scripted (winget, scripts): no questions, no autostart; started again only if the
-        // install closed a running copy, so an upgrade does not leave the taskbar without it.
-        // winget waits for this process only; a caller that waits for every process it
-        // started (PowerShell's Start-Process -Wait) keeps waiting while the app runs.
+        // scripted: no questions, no autostart; started again only if the install closed a
+        // running copy, so an upgrade does not leave the taskbar without it. (A caller that
+        // waits for every process it started, PowerShell's Start-Process -Wait, keeps waiting
+        // while the app runs.)
         if was_running {
             start_again(&installed, &dir);
         }
@@ -350,7 +350,7 @@ pub fn install(quiet: bool) -> bool {
 }
 
 /// At every start of the installed copy: the version in Settings > Apps follows the program
-/// after an in-app update (winget compares it with its own list, `winget list` shows it).
+/// after an in-app update.
 pub fn refresh_entry() {
     if !installed_here() {
         return;

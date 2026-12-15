@@ -18,11 +18,11 @@ FLAG_DE = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/s
 FLAG_GB = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'>"
 
 INSTALL_DE = ("**Installer:** `GimboStats-Setup-…-x64.exe` herunterladen und starten (installiert für dein Konto, ohne "
-              "Administratorrechte; auch per `winget install Hiarni.GimboStats`). "
+              "Administratorrechte). "
               "**Portable:** `GimboStats-…-x64.zip` entpacken und `GimboStats.exe` direkt starten. Für CPU-Temperatur und alle Sensoren: Einstellungen > Allgemein > **Als Administrator starten**, "
               "am besten mit einer Kopie in `C:\\Program Files\\Gimbo Stats` (siehe README).")
 INSTALL_EN = ("**Installer:** download and run `GimboStats-Setup-…-x64.exe` (installs for your account, no administrator "
-              "rights; also with `winget install Hiarni.GimboStats`). "
+              "rights). "
               "**Portable:** unzip `GimboStats-…-x64.zip` and run `GimboStats.exe` directly. For the CPU temperature and all sensors: Settings > General > **Run as administrator**, best with a "
               "copy in `C:\\Program Files\\Gimbo Stats` (see the README).")
 

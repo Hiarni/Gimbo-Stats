@@ -164,11 +164,6 @@ The [capture guide](docs/screenshots.md) shows how these images are made.
 3. **Uninstall:** Settings > Apps > Gimbo Stats > Uninstall. The taskbar is left as it was; you are
    asked whether to delete your settings as well.
 
-**With winget:** `winget install Hiarni.GimboStats` installs the same way, just without questions (starting with
-Windows can be switched on afterwards under Settings > General). Update with `winget upgrade Hiarni.GimboStats` or
-from the app as usual; uninstall with `winget uninstall Hiarni.GimboStats` or under Settings > Apps. The package is
-being submitted to Microsoft and is available once it is approved. winget uses the same installer.
-
 **Portable (no installation):** download `GimboStats-<version>-x64.zip`, unzip it and run `GimboStats.exe`
 straight from the folder, for example from a USB stick. In the unzipped folder, `Install.cmd` installs just like
 the installer.
@@ -322,7 +317,7 @@ section for it in both changelogs it creates the release (tag `v<version>`, pack
 ```
 GimboStats.exe                   start
 GimboStats.exe --settings        open the settings window
-GimboStats.exe --install         install for this user (--quiet: no questions, as winget does)
+GimboStats.exe --install         install for this user (--quiet: no questions, for scripts)
 GimboStats.exe --uninstall       uninstall (--quiet: no questions, settings kept)
 GimboStats.exe --quit            close the running app cleanly
 GimboStats.exe --dump 10 1000    print 10 samples as JSON lines

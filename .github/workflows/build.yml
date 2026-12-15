@@ -85,7 +85,7 @@ jobs:
         run: |
           tag="v$VERSION"
           zip="dist/GimboStats-$VERSION-x64.zip"
-          # the installer: the main download, what winget installs
+          # the installer: the main download
           setup="dist/GimboStats-Setup-$VERSION-x64.exe"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)

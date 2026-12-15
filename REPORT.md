@@ -16,7 +16,7 @@ A second PC with an HDD and a BitLocker drive was used for the sensor helper's d
 | Administrator rights | Optional: **Run as administrator**, starting with Windows through the logon task `GimboStats` (no prompt at sign-in) |
 | Sensor helper | On by default; reads only what an open window shows (about 0.4% of one core, 55 MB) |
 | Network | Daily update check on GitHub, external IP from Cloudflare (both can be switched off), latency only to a host you enter; no telemetry, no open ports (see the README) |
-| Installation | Per user with the installer `GimboStats-Setup-<version>-x64.exe` (since 3.0.5 the main download, also what winget installs), or portable from the ZIP (`Install.cmd` installs from there too) |
+| Installation | Per user with the installer `GimboStats-Setup-<version>-x64.exe` (since 3.0.5 the main download), or portable from the ZIP (`Install.cmd` installs from there too) |
 | Several monitors | Since 3.0.2 a strip on every taskbar (Settings > Taskbar), when Windows shows the taskbar on all displays |
 | Notifications | Own card above the taskbar, or since 3.0.2 Windows notifications (they stay in the notification centre; installed copy only, because Windows shows banners only for an app id its Start menu shortcut carries) |
 | Settings | Nine pages with grouped rows as in the other Gimbo apps; the right-click menu holds actions only. config.toml can be backed up, restored and reset in the app, and changes made by hand are taken over on save (a file that does not parse is left alone) |

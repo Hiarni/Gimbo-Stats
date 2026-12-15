@@ -101,11 +101,11 @@
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A huge data cap entered by hand no longer triggers the warning too early |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | From the 501st hidden part on, the newest one stays hidden instead of coming back after a restart |
 | <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Waking from sleep while the app is busy no longer leaves the strip frozen on the values from before sleep |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A sensor update whose test never finished (PC switched off) is undone before an app update or a winget install, and no longer puts old libraries over the new version later |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A sensor update whose test never finished (PC switched off) is undone before an app update or an install, and no longer puts old libraries over the new version later |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A backup cut short before a sensor update no longer deletes intact libraries when it is put back |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A second update after a failed restart works instead of reporting “access denied” |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | After an app update, libraries only a sensor update brought still load correctly |
-| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Quitting the app during a download or sensor update ends the helper too: winget no longer fails on a file in use |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Quitting the app during a download or sensor update ends the helper too: an update with the installer no longer fails on a file in use |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Esc in the colour code field no longer fixes the colour: “Automatic” and palette colours stay |
 | <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A Store app like Teams that crashes mid-call no longer counts as using the camera or microphone after its next start |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A hanging drive no longer holds up saving the traffic statistics |
@@ -175,7 +175,7 @@
 | <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Mainboards with two sensor chips (many Gigabyte boards): alike-named temperatures and fans of both chips no longer mix average, peak and fan control |
 | <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Drive temperatures in the sensors window and the taskbar are coloured by the drive limits (60/70 °C) instead of the CPU's |
 | <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert just past its limit shows the value with a decimal (“now 85.3 °C” instead of “now 85 °C” at a limit of 85 °C) |
-| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | A silent update (winget) with the administrator option starts the program again through the logon task, without a UAC prompt and with administrator rights |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | A silent update with the installer (--quiet) with the administrator option starts the program again through the logon task, without a UAC prompt and with administrator rights |
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | An offset set by hand in config.toml counts when fitting into the taskbar; the strip no longer reaches over the program buttons |
 
 </details>

@@ -224,7 +224,7 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     result
 }
 
-/// A newer version installed over this folder (setup, winget): an in-app update still waiting to
+/// A newer version installed over this folder (the installer): an in-app update still waiting to
 /// be finished is older than it and is dropped, or the next start would put it over the new files.
 pub fn discard_pending(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir.join(STAGING));

@@ -5,7 +5,7 @@
 // as Install.cmd in the portable package; this file only brings it as one download.
 //
 //   GimboStats-Setup-<version>-x64.exe            asks about starting with Windows, starts it
-//   GimboStats-Setup-<version>-x64.exe --quiet    no questions (winget, scripts); /S, /silent,
+//   GimboStats-Setup-<version>-x64.exe --quiet    no questions (scripts); /S, /silent,
 //                                                 /quiet and /verysilent are understood too
 //
 // The exit code is the one of the installation (0: installed).
