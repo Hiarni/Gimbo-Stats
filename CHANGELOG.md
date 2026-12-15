@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis siebte Prüfung des ganzen Programms**: 53 Fehlerbehebungen, vor allem für Sensor-Updates, Installation, das Speichern der Einstellungen, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis achte Prüfung des ganzen Programms**: 65 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-53.svg" alt="53 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-65.svg" alt="65 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -78,6 +78,18 @@
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Während Windows nach Administratorrechten fragt, misst Gimbo Stats weiter und reagiert auf Abmelden und Herunterfahren |
 | <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Mindestgröße der Einstellungen richtet sich nach dem Bildschirm, auf dem sie liegen, nicht nach dem Hauptbildschirm |
 | <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Einstellungen, Laufwerk- und Statistikfenster wachsen auf einem Bildschirm mit anderer Skalierung nicht mehr bei jedem Öffnen |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Nach dem Wechsel von „Schwebend“ zurück auf „Automatisch“ bleibt die Programmliste der Taskleiste nicht mehr verkleinert, auch nicht nach dem Beenden |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Eine lange Leiste auf einem kleinen Bildschirm zeigt nur so viele Widgets, wie Platz haben, statt Start zu überdecken und die Programmliste verschwinden zu lassen |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Stürzt Explorer ab, verschwindet die schwebende Leiste, bis die Taskleiste zurück ist, statt eingefroren über allem zu stehen |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste folgt einer automatisch ausgeblendeten Taskleiste sofort statt bis zu 5 Sekunden später |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste wird nur noch neu platziert, wenn sie sich bewegt hat oder verdeckt ist, nicht bei jedem Zeichnen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Update in einem Ordner ohne Schreibrecht lädt das Paket nicht mehr jeden Tag herunter, bevor es scheitert |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Die tägliche Update-Prüfung läuft weiter, auch wenn die Uhr einmal in der Zukunft stand |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Nach einem Update oder dem Neustart mit Adminrechten wartet die neue Version bis zu einer Minute auf die alte, statt sich nach 15 Sekunden auch zu beenden |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Sensor-Update, das während seines Tests unterbrochen wurde (Abmelden, Herunterfahren), wird wieder angeboten und beim Installieren zuerst zurückgenommen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Update einer portablen Kopie ersetzt daneben nur noch Programmdateien: eine eigene README.md oder LICENSE im selben Ordner bleibt |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine kurz falsch gehende Uhr verschiebt „gezählt seit“ nicht mehr dauerhaft und löscht keine Stundenwerte mehr |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Laufwerk- und Statistikfenster zeigen nach einem Ziehen bis außerhalb oder nach dem Schließen keine alte Hervorhebung mehr |
 
 </details>
 

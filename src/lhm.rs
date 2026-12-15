@@ -95,9 +95,12 @@ pub fn check() {
             }
             _ => {}
         });
+        // an update cut off during its test (sign-out, shutdown) left its backup without the
+        // "done" mark: the new library is untested, so offer it again (installing undoes it first)
+        let unfinished = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.join("lhm-backup"))).is_some_and(|b| b.is_dir() && !b.join("done").exists());
         set(match (error, current, latest) {
             (Some(code), _, _) => State::Failed(code),
-            (None, Some(c), Some(l)) if newer(&l, &c) => State::Available(l),
+            (None, Some(c), Some(l)) if newer(&l, &c) || unfinished => State::Available(l),
             (None, Some(_), Some(_)) => State::Current,
             _ => State::Failed("other".into()),
         });

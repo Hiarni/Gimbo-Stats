@@ -51,7 +51,7 @@ fn installed_dir() -> PathBuf {
 }
 
 /// This copy is the installed one.
-fn installed_here() -> bool {
+pub fn installed_here() -> bool {
     let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     here.is_some_and(|h| h == install_dir() || h == installed_dir())
 }

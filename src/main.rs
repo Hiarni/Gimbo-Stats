@@ -676,6 +676,18 @@ impl App {
             match &self.taskbar {
                 Some(t) => log!("taskbar found: tray={:?} notify={:?} rebar={:?} client={:?} dpi={}", t.tray, t.notify, t.rebar, t.client(), t.dpi()),
                 None => {
+                    // Explorer gone: a floating strip would stay on top of everything, frozen
+                    // (also over full-screen games); it comes back with the taskbar
+                    if self.floating && unsafe { IsWindow(self.bar) }.as_bool() {
+                        log!("taskbar gone: floating strips closed until it is back");
+                        unsafe {
+                            let _ = DestroyWindow(self.bar);
+                        }
+                        self.bar = HWND::default();
+                        for s in self.others.drain(..) {
+                            s.destroy();
+                        }
+                    }
                     return false;
                 }
             }
@@ -928,6 +940,11 @@ impl App {
         self.auto_floating = false;
         self.attach_failures = 0;
         self.watch_floating(false);
+        // Windows 10: the floating strip had the task list shrunk too; measured shrunk, it
+        // would stay so (also after quitting)
+        if let Some(tb) = &self.taskbar {
+            tb.restore();
+        }
         self.taskbar = taskbar::find(false);
         for s in self.others.drain(..) {
             s.destroy();
@@ -951,7 +968,8 @@ impl App {
             let Some(tray) = self.taskbar.as_ref().map(|t| t.tray) else { return };
             let mut pid = 0u32;
             let tid = GetWindowThreadProcessId(tray, Some(&mut pid));
-            for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_CAPTUREEND), (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER)] {
+            // (and the taskbar moving: an auto-hiding one slides in and out)
+            for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_CAPTUREEND), (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE)] {
                 let h = SetWinEventHook(a, b, None, Some(shell_event_proc), pid, tid, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
                 if !h.is_invalid() {
                     self.hooks.push(h);
@@ -1335,7 +1353,9 @@ impl App {
         }
         if self.cfg.update_check && self.ticks > 120 {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-            if now.saturating_sub(self.cfg.update_last_check) >= 24 * 3600 && !update::busy() {
+            // (a stamp in the future, from a clock that ran ahead once, counts as due)
+            let last = self.cfg.update_last_check;
+            if (now < last || now - last >= 24 * 3600) && !update::busy() {
                 self.cfg.update_last_check = now;
                 self.cfg.save();
                 update::check(true);
@@ -1565,8 +1585,13 @@ impl App {
         } else {
             // Windows 11: only as many widgets as fit between the task list and the tray (or left
             // of the task list); the trailing ones wait until there is room again
-            if let Some(occ) = self.items.as_ref().and_then(|w| w.get()) {
-                let spans = taskbar::free_spans(tb.client(), tb.notify_left(), occ, tb.origin_x(), theme.s(4.0));
+            // (Windows 10: between Start, Search and Task View and the tray, the task list shrinks)
+            let spans = match (self.items.as_ref().and_then(|w| w.get()), tb.rebar_original) {
+                (Some(occ), _) => Some(taskbar::free_spans(tb.client(), tb.notify_left(), occ, tb.origin_x(), theme.s(4.0))),
+                (None, Some(o)) => Some([(o.left, tb.notify_left()); 2]),
+                (None, None) => None,
+            };
+            if let Some(spans) = spans {
                 let prefer = if self.cfg.position == "left" { 0 } else { 1 };
                 let ws: Vec<i32> = visible.iter().map(|v| v.1).collect();
                 let (n, span) = taskbar::fit(&ws, (edge_l, edge_r), gap, spans, prefer);
@@ -2145,7 +2170,7 @@ impl App {
 unsafe extern "system" fn shell_event_proc(
     _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
     event: u32,
-    _hwnd: HWND,
+    hwnd: HWND,
     id_object: i32,
     _id_child: i32,
     _thread: u32,
@@ -2153,6 +2178,15 @@ unsafe extern "system" fn shell_event_proc(
 ) {
     // object events for child objects (buttons, list items, the caret...) are noise
     if event >= EVENT_OBJECT_SHOW && id_object != OBJID_WINDOW.0 {
+        return;
+    }
+    if event == EVENT_OBJECT_LOCATIONCHANGE {
+        // only the taskbar itself moving (sliding in or out): the strip follows at once
+        with_app(|app| {
+            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd) {
+                app.render();
+            }
+        });
         return;
     }
     with_app(|app| app.shell_event());
@@ -2737,7 +2771,6 @@ fn config_reset(owner: HWND) {
     });
 }
 
-/// The language list at the pointer; the chosen code ("auto" for the Windows language).
 /// "Run as administrator" turned on. Without the rights yet Windows asks (UAC), outside the
 /// borrow: while the prompt is open the app keeps sampling and handling messages (sign-out
 /// included). The elevated copy takes over with the settings open; a "no" turns it off again.
@@ -2754,7 +2787,16 @@ fn run_as_admin_on() {
         return;
     };
     let pid = std::process::id().to_string();
-    match admin::restart_elevated(&["--wait-pid", &pid, "--settings"], owner) {
+    // no clicks on the settings while Windows asks (a second one would turn the option off)
+    use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+    unsafe {
+        let _ = EnableWindow(owner, false);
+    }
+    let asked = admin::restart_elevated(&["--wait-pid", &pid, "--settings"], owner);
+    unsafe {
+        let _ = EnableWindow(owner, true);
+    }
+    match asked {
         Ok(()) => {
             log!("run as administrator: handing over to the elevated copy");
             unsafe {
@@ -2772,6 +2814,7 @@ fn run_as_admin_on() {
     }
 }
 
+/// The language list at the pointer; the chosen code ("auto" for the Windows language).
 fn language_menu(owner: HWND, current: &str) -> Option<String> {
     unsafe {
         let menu = CreatePopupMenu().ok()?;
@@ -2961,7 +3004,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
             let work = mi.rcWork;
             let (ww, wh) = (work.right - work.left, work.bottom - work.top);
-            let (mw, mh) = (820 * s / 96, settings::MIN_H_DIP * s / 96);
+            let (mw, mh) = (settings::MIN_W_DIP * s / 96, settings::MIN_H_DIP * s / 96);
             mmi.ptMinTrackSize = POINT { x: if ww > 0 { mw.min(ww) } else { mw }, y: if wh > 0 { mh.min(wh) } else { mh } };
             LRESULT(0)
         }
@@ -3184,13 +3227,8 @@ fn font_size_label(scale: f32) -> String {
     i18n::tf("menu.percent", &[("value", &((scale * 100.0).round() as i32).to_string())])
 }
 
-/// The next (dir > 0) or previous font step from `scale`, staying in FONT_STEPS' range.
-#[cfg(test)]
-fn font_step(scale: f32, dir: i32) -> f32 {
-    font_step_max(scale, dir, 2.0)
-}
-
-/// `font_step` with the steps up to `max` only (titles and small print: up to 150 %).
+/// The next (dir > 0) or previous font step from `scale`, with the steps up to `max` only
+/// (titles and small print: up to 150 %).
 fn font_step_max(scale: f32, dir: i32, max: f32) -> f32 {
     let steps: Vec<f32> = FONT_STEPS.iter().copied().filter(|s| *s <= max + 0.001).collect();
     let next = if dir > 0 { steps.iter().copied().find(|s| *s > scale + 0.001) } else { steps.iter().rev().copied().find(|s| *s < scale - 0.001) };
@@ -3448,13 +3486,13 @@ mod tests {
 
     #[test]
     fn font_steps_stay_in_range() {
-        assert_eq!(font_step(1.0, 1), 1.1);
-        assert_eq!(font_step(1.0, -1), 0.9);
-        assert_eq!(font_step(2.0, 1), 2.0);
-        assert_eq!(font_step(0.8, -1), 0.8);
+        assert_eq!(font_step_max(1.0, 1, 2.0), 1.1);
+        assert_eq!(font_step_max(1.0, -1, 2.0), 0.9);
+        assert_eq!(font_step_max(2.0, 1, 2.0), 2.0);
+        assert_eq!(font_step_max(0.8, -1, 2.0), 0.8);
         // a hand-edited value between steps moves to the neighbouring step
-        assert_eq!(font_step(1.12, 1), 1.15);
-        assert_eq!(font_step(0.6, 1), 0.8);
+        assert_eq!(font_step_max(1.12, 1, 2.0), 1.15);
+        assert_eq!(font_step_max(0.6, 1, 2.0), 0.8);
         // titles and small print stop at 150 %
         assert_eq!(font_step_max(1.5, 1, 1.5), 1.5);
         assert_eq!(font_step_max(1.4, 1, 1.5), 1.5);

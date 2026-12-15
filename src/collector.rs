@@ -270,8 +270,6 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                                 metrics.set_disks(found);
                                 // the helper opens the drives once at its start: a USB disk plugged
                                 // in or out since needs a new one (a planned restart, no crash)
-                                // shortcut: a change in the helper's first two minutes is skipped (it may
-                                // have seen it at its start), upgrade to a pending flag if sticks go missing
                                 if !before.is_empty() && before != ids(&metrics) {
                                     crate::log!("drives changed: restarting the sensor helper");
                                     helper.restart();
@@ -340,7 +338,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     }
                     if settings.growth {
                         if Instant::now() >= growth_at {
-                            growth_at = Instant::now() + Duration::from_secs(crate::metrics::growth::step_secs());
+                            growth_at = Instant::now() + Duration::from_secs(crate::metrics::growth::STEP_SECS);
                             let procs = crate::metrics::processes::entries(&mut capture_buf);
                             growth.observe(&procs, started.elapsed().as_secs());
                             metrics.data.mem_growth = growth.worst();

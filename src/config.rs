@@ -24,6 +24,8 @@ pub struct Config {
     /// Draw a 3-letter vertical label next to chart widgets.
     pub labels: bool,
     /// Colour cpu bars by utilisation (green/yellow/red) instead of a single accent colour.
+    /// Old files only (moved into `colors` on load), never written again.
+    #[serde(skip_serializing)]
     pub utilization_colors: bool,
     /// Accent colour: palette name ("system", "blue", "green", ...) or hex like "#2E7CF6".
     pub accent: String,

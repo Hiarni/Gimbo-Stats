@@ -181,7 +181,9 @@ impl Store {
         add_cell(self.hours.entry(day as i64 * 24 + hour as i64).or_default(), id, rx, tx);
         self.total.0 += rx;
         self.total.1 += tx;
-        if self.since.is_none_or(|s| day < s) {
+        // only the first time: a clock set to 2000 for a moment (an empty BIOS battery, before
+        // the time sync) must not move "since" there for good
+        if self.since.is_none() {
             self.since = Some(day);
         }
     }
@@ -340,9 +342,14 @@ impl Store {
         self.recount();
     }
 
-    /// Drop the hours older than the ones kept.
+    /// Drop the hours older than the ones kept. Not while none of the days before today would
+    /// stay: a clock that ran a year ahead for a moment would take every real hour with it (a PC
+    /// that was off that long drops them a day later).
     pub fn prune(&mut self, today: Day) {
         let oldest = (today - HOURS_KEPT + 1) as i64 * 24;
+        if self.hours.range(oldest..today as i64 * 24).next().is_none() {
+            return;
+        }
         self.hours.retain(|k, _| *k >= oldest);
     }
 
@@ -809,9 +816,15 @@ mod tests {
     #[test]
     fn old_hours_are_dropped_days_kept() {
         let mut s = sample();
-        s.prune(day_of(2026, 11, 30) + 70);
-        assert!(s.hours.is_empty());
-        assert_eq!(s.total(), (1807, 180));
+        let today = day_of(2026, 11, 30) + 70;
+        // a clock a year ahead for a moment: nothing of the days before it, so nothing goes
+        s.prune(today + 365);
+        assert!(!s.hours.is_empty());
+        // seventy days later with yesterday counted: the old hours go, the days stay
+        s.add(today - 1, 10, "Realtek PCIe GbE", 7, 0);
+        s.prune(today);
+        assert_eq!(s.hours.keys().copied().collect::<Vec<_>>(), vec![(today - 1) as i64 * 24 + 10]);
+        assert_eq!(s.total(), (1814, 180));
     }
 
     #[test]

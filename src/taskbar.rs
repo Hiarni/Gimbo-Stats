@@ -217,8 +217,9 @@ impl Taskbar {
             if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original) {
                 // Windows 10: shrink the task list so it does not run underneath us.
                 if let Some(cur) = child_rect(self.tray, rebar) {
-                    let desired_right = if position == "left" { orig.right } else { x - 2 };
-                    let desired_left = if position == "left" { (x + width + 2).max(orig.left) } else { orig.left };
+                    // never a negative width (a strip longer than the room left)
+                    let desired_right = if position == "left" { orig.right } else { (x - 2).max(orig.left) };
+                    let desired_left = if position == "left" { (x + width + 2).clamp(orig.left, orig.right) } else { orig.left };
                     if cur.right != desired_right || cur.left != desired_left {
                         // asynchronous: a hanging Explorer must not hang the strip with it
                         let _ = SetWindowPos(rebar, None, desired_left, cur.top, desired_right - desired_left, cur.bottom - cur.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
@@ -230,11 +231,23 @@ impl Taskbar {
                 // floating strip: taskbar client coords -> screen, kept above the taskbar
                 let mut pt = POINT { x, y: rc.top };
                 let _ = windows::Win32::Graphics::Gdi::ClientToScreen(self.tray, &mut pt);
-                let _ = SetWindowPos(hwnd, HWND_TOPMOST, pt.x, pt.y, width, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                self.place_floating(hwnd, RECT { left: pt.x, top: pt.y, right: pt.x + width, bottom: pt.y + h });
             } else if self.needs_place(hwnd, want) {
                 let _ = SetWindowPos(hwnd, HWND_TOP, x, rc.top, width, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
             want
+        }
+    }
+
+    /// Floating strip at `want` (screen coords), above the taskbar; only when it moved, is
+    /// hidden or covered (not on every frame: that is work for the window manager each time).
+    fn place_floating(&self, hwnd: HWND, want: RECT) {
+        let same = self.placed.get() == Some(want);
+        self.placed.set(Some(want));
+        unsafe {
+            if !same || !IsWindowVisible(hwnd).as_bool() || self.covers(hwnd) {
+                let _ = SetWindowPos(hwnd, HWND_TOPMOST, want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
         }
     }
 
@@ -265,8 +278,8 @@ impl Taskbar {
         unsafe {
             if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original) {
                 if let Some(cur) = child_rect(self.tray, rebar) {
-                    let desired_bottom = if position == "left" { orig.bottom } else { y - 2 };
-                    let desired_top = if position == "left" { (y + len + 2).max(orig.top) } else { orig.top };
+                    let desired_bottom = if position == "left" { orig.bottom } else { (y - 2).max(orig.top) };
+                    let desired_top = if position == "left" { (y + len + 2).clamp(orig.top, orig.bottom) } else { orig.top };
                     if cur.bottom != desired_bottom || cur.top != desired_top {
                         let _ = SetWindowPos(rebar, None, cur.left, desired_top, cur.right - cur.left, desired_bottom - desired_top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                     }
@@ -276,7 +289,7 @@ impl Taskbar {
             if self.floating {
                 let mut pt = POINT { x: rc.left, y };
                 let _ = windows::Win32::Graphics::Gdi::ClientToScreen(self.tray, &mut pt);
-                let _ = SetWindowPos(hwnd, HWND_TOPMOST, pt.x, pt.y, w, len, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                self.place_floating(hwnd, RECT { left: pt.x, top: pt.y, right: pt.x + w, bottom: pt.y + len });
             } else if self.needs_place(hwnd, want) {
                 let _ = SetWindowPos(hwnd, HWND_TOP, rc.left, y, w, len, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }

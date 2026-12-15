@@ -81,14 +81,8 @@ pub fn mode_for(native: Mode, opacity: Opacity) -> Mode {
     }
 }
 
-/// What this Windows supports; WINSTATS_BACKDROP=layered|accent|system overrides it.
+/// What this Windows supports.
 pub fn mode() -> Mode {
-    match std::env::var("WINSTATS_BACKDROP").as_deref() {
-        Ok("layered") => return Mode::Layered,
-        Ok("accent") => return Mode::Accent,
-        Ok("system") => return Mode::System,
-        _ => {}
-    }
     let build = crate::util::windows_build();
     if build >= 22621 {
         Mode::System

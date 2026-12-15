@@ -186,7 +186,7 @@ pub fn install() {
 /// program file renamed away with nothing in its place, would leave an app that cannot start.
 fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut done = Vec::new();
-    let result = swap_into(from, to, &mut done);
+    let result = swap_into(from, to, &mut done, !crate::install::installed_here());
     if result.is_err() {
         for (dst, old) in done.into_iter().rev() {
             let _ = std::fs::remove_file(&dst);
@@ -199,14 +199,21 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
-fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>) -> std::io::Result<()> {
+/// `portable`: a copy that may sit in Downloads or on the desktop, so in this folder (not its
+/// subfolders, which are the program's) only program files replace one of the same name: a
+/// README.md of the user's own there stays.
+fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let src = entry.path();
         let dst = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             std::fs::create_dir_all(&dst)?;
-            swap_into(&src, &dst, done)?;
+            swap_into(&src, &dst, done, false)?;
+            continue;
+        }
+        let program = src.extension().and_then(|x| x.to_str()).is_some_and(|x| ["exe", "dll", "config"].iter().any(|p| x.eq_ignore_ascii_case(p)));
+        if portable && !program && dst.exists() {
             continue;
         }
         let old = if dst.exists() {
@@ -329,13 +336,17 @@ mod tests {
         let (from, to) = (base.join("new"), base.join("app"));
         std::fs::create_dir_all(from.join("sensors")).unwrap();
         std::fs::create_dir_all(&to).unwrap();
-        std::fs::write(from.join("a.txt"), "new").unwrap();
+        std::fs::write(from.join("a.exe"), "new").unwrap();
         std::fs::write(from.join("sensors").join("b.dll"), "new").unwrap();
-        std::fs::write(to.join("a.txt"), "old").unwrap();
+        std::fs::write(to.join("a.exe"), "old").unwrap();
+        // a portable copy (as in tests): the user's own README beside it stays
+        std::fs::write(from.join("README.md"), "new").unwrap();
+        std::fs::write(to.join("README.md"), "mine").unwrap();
         swap(&from, &to).unwrap();
-        assert_eq!(std::fs::read_to_string(to.join("a.txt")).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(to.join("README.md")).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(to.join("a.exe")).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(to.join("sensors").join("b.dll")).unwrap(), "new");
-        assert_eq!(old_name(&to.join("a.txt")), to.join("a.txt.old"));
+        assert_eq!(old_name(&to.join("a.exe")), to.join("a.exe.old"));
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -345,14 +356,14 @@ mod tests {
         let (from, to) = (base.join("new"), base.join("app"));
         std::fs::create_dir_all(from.join("sub")).unwrap();
         std::fs::create_dir_all(&to).unwrap();
-        std::fs::write(from.join("a.txt"), "new").unwrap();
+        std::fs::write(from.join("a.exe"), "new").unwrap();
         std::fs::write(from.join("sub").join("b.dll"), "new").unwrap();
-        std::fs::write(to.join("a.txt"), "old").unwrap();
-        // a file where the new version has a folder: the swap fails after a.txt
+        std::fs::write(to.join("a.exe"), "old").unwrap();
+        // a file where the new version has a folder: the swap fails after a.exe
         std::fs::write(to.join("sub"), "file").unwrap();
         assert!(swap(&from, &to).is_err());
-        assert_eq!(std::fs::read_to_string(to.join("a.txt")).unwrap(), "old");
-        assert!(!to.join("a.txt.old").exists());
+        assert_eq!(std::fs::read_to_string(to.join("a.exe")).unwrap(), "old");
+        assert!(!to.join("a.exe.old").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

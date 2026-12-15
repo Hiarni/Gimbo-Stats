@@ -13,20 +13,6 @@ const WINDOW_SECS: u64 = 6 * 3600;
 /// Growth only counts over at least this much history.
 const MIN_SPAN_SECS: u64 = 3600;
 
-/// Seconds between samples. A development build can run the whole watch 120 times faster
-/// (GIMBO_STATS_GROWTH_FAST=1: a sample every 5 s, an hour becomes 30 s) to try it on a real
-/// leaking program.
-pub fn step_secs() -> u64 {
-    STEP_SECS / fast()
-}
-
-fn fast() -> u64 {
-    #[cfg(debug_assertions)]
-    if std::env::var_os("GIMBO_STATS_GROWTH_FAST").is_some() {
-        return 120;
-    }
-    1
-}
 /// A step counts as growth when it adds at least this much.
 const STEP_BYTES: u64 = 1024 * 1024;
 
@@ -65,7 +51,7 @@ impl Growth {
                 *track = Track { name: p.name.clone(), points: VecDeque::new() };
             }
             track.points.push_back((t, p.commit));
-            while track.points.front().is_some_and(|(at, _)| t.saturating_sub(*at) > WINDOW_SECS / fast()) {
+            while track.points.front().is_some_and(|(at, _)| t.saturating_sub(*at) > WINDOW_SECS) {
                 track.points.pop_front();
             }
         }
@@ -79,7 +65,7 @@ impl Growth {
 
     /// The program that grew the most, steadily, over the window; None while nothing does.
     pub fn worst(&self) -> Option<Grower> {
-        self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, name: t.name.clone(), grown, now, secs: secs * fast() })).max_by_key(|g| g.grown)
+        self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, name: t.name.clone(), grown, now, secs })).max_by_key(|g| g.grown)
     }
 }
 
@@ -88,7 +74,7 @@ impl Growth {
 /// memory back is not leaking).
 fn steady_growth(points: &VecDeque<(u64, u64)>) -> Option<(u64, u64, u64)> {
     let (&(t0, first), &(t1, last)) = (points.front()?, points.back()?);
-    if t1.saturating_sub(t0) < MIN_SPAN_SECS / fast() || last <= first {
+    if t1.saturating_sub(t0) < MIN_SPAN_SECS || last <= first {
         return None;
     }
     let steps = points.len() - 1;

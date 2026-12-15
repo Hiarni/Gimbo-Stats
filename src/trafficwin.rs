@@ -6,12 +6,11 @@
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
-use crate::pagewin::{Page, PageWin};
+use crate::pagewin::{Page, PageWin, Palette};
 use crate::traffic::{self, Day};
 use crate::util::{format_bytes_rate, format_volume as format_bytes, pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W_DIP: f32 = 920.0;
@@ -118,24 +117,6 @@ pub struct TrafficWin {
     drag: Option<(usize, usize)>,
 }
 
-/// Colours like the settings window.
-pub(crate) struct Palette {
-    pub bg: Color,
-    pub card: Color,
-    pub border: Color,
-    pub control: Color,
-}
-
-impl Palette {
-    pub fn new(light: bool) -> Self {
-        if light {
-            Palette { bg: Color::rgb(0xF3, 0xF3, 0xF3), card: Color::rgb(0xFF, 0xFF, 0xFF), border: Color::rgba(0, 0, 0, 22), control: Color::rgba(0, 0, 0, 14) }
-        } else {
-            Palette { bg: Color::rgb(0x20, 0x20, 0x20), card: Color::rgb(0x2B, 0x2B, 0x2B), border: Color::rgba(255, 255, 255, 14), control: Color::rgba(255, 255, 255, 18) }
-        }
-    }
-}
-
 /// "Mo", "Di", … (0 = Monday)
 fn weekday_name(d: Day) -> String {
     let w = traffic::weekday(d) as usize;
@@ -191,20 +172,56 @@ impl Page for TrafficWin {
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }
+    /// Mouse moved: always redrawn (the chart follows the pointer).
     fn mouse_move(&mut self, x: i32, y: i32) {
-        TrafficWin::mouse_move(self, x, y)
+        self.page.mouse = Some((x, y));
+        if let Some(s) = self.page.bar.drag_to(y) {
+            self.page.scroll = s;
+        }
+        if let Some((a, _)) = self.drag {
+            if let Some(b) = self.slot_at(x, y, true) {
+                self.drag = Some((a, b));
+            }
+        }
+        self.page.invalidate();
     }
     fn mouse_leave(&mut self) {
-        TrafficWin::mouse_leave(self)
+        if self.drag.is_none() {
+            self.page.mouse = None;
+            self.page.invalidate();
+        }
     }
+    /// Button up after a drag: the days dragged over become the range.
     fn release(&mut self) {
-        TrafficWin::release(self)
+        if self.page.bar.release() {
+            self.page.invalidate();
+        }
+        let Some((a, b)) = self.drag.take() else { return };
+        // let go outside the window: no move or leave follows, so no highlight may stay
+        let mut rc = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.page.hwnd, &mut rc);
+        }
+        if self.page.mouse.is_some_and(|(x, y)| x < rc.left || y < rc.top || x >= rc.right || y >= rc.bottom) {
+            self.page.mouse = None;
+        }
+        if a != b {
+            if let Some(g) = &self.chart {
+                let (a, b) = (a.min(b), a.max(b));
+                if let (Some(from), Some(to)) = (g.slots.get(a), g.slots.get(b)) {
+                    self.custom = Some((from.2, to.2));
+                    self.page.scroll = 0;
+                }
+            }
+        }
+        self.page.invalidate();
     }
     fn over_control(&self, x: i32, y: i32) -> bool {
-        TrafficWin::over_control(self, x, y)
+        self.hit_index(x, y).is_some()
     }
     fn hide(&mut self) {
-        TrafficWin::hide(self)
+        self.page.hide();
+        self.drag = None;
     }
 }
 
@@ -224,18 +241,11 @@ impl TrafficWin {
         self.page.front();
     }
 
-    pub fn hide(&mut self) {
-        self.page.hide();
-        self.drag = None;
-    }
 
     fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
         self.hits.iter().position(|h| rect_has(&h.rect, x, y))
     }
 
-    pub fn over_control(&self, x: i32, y: i32) -> bool {
-        self.hit_index(x, y).is_some()
-    }
 
     fn slot_at(&self, x: i32, y: i32, clamp: bool) -> Option<usize> {
         let g = self.chart.as_ref()?;
@@ -250,26 +260,7 @@ impl TrafficWin {
         }
     }
 
-    /// Mouse moved: always redrawn (the chart follows the pointer).
-    pub fn mouse_move(&mut self, x: i32, y: i32) {
-        self.page.mouse = Some((x, y));
-        if let Some(s) = self.page.bar.drag_to(y) {
-            self.page.scroll = s;
-        }
-        if let Some((a, _)) = self.drag {
-            if let Some(b) = self.slot_at(x, y, true) {
-                self.drag = Some((a, b));
-            }
-        }
-        self.page.invalidate();
-    }
 
-    pub fn mouse_leave(&mut self) {
-        if self.drag.is_none() {
-            self.page.mouse = None;
-            self.page.invalidate();
-        }
-    }
 
     /// Button down: starts a drag over a chart of days (true: the window takes the mouse), else
     /// the effect of the control under the pointer.
@@ -292,23 +283,6 @@ impl TrafficWin {
         (false, None)
     }
 
-    /// Button up after a drag: the days dragged over become the range.
-    pub fn release(&mut self) {
-        if self.page.bar.release() {
-            self.page.invalidate();
-        }
-        let Some((a, b)) = self.drag.take() else { return };
-        if a != b {
-            if let Some(g) = &self.chart {
-                let (a, b) = (a.min(b), a.max(b));
-                if let (Some(from), Some(to)) = (g.slots.get(a), g.slots.get(b)) {
-                    self.custom = Some((from.2, to.2));
-                    self.page.scroll = 0;
-                }
-            }
-        }
-        self.page.invalidate();
-    }
 
     /// Effects the window handles itself; the rest goes to the app.
     fn local(&mut self, e: Effect) -> Option<Effect> {
@@ -424,50 +398,24 @@ impl TrafficWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, present: bool) {
-        crate::util::title_bar(self.page.hwnd, base.light);
-        self.page.follow_zoom(cfg.traffic_font_scale);
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.page.hwnd, &mut rc);
-        }
-        let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
-        let mut th = base.clone();
         // the window has its own text size: the whole page grows with it
-        th.scale = self.page.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
-        let Some(mut canvas) = self.page.canvas.take() else { return };
-        canvas.resize(w, h);
+        let Some(mut f) = self.page.begin(base, cfg.traffic_font_scale) else { return };
+        let (w, h, pad) = (f.w, f.h, f.pad);
         self.hits.clear();
-        let pal = Palette::new(th.light);
-        canvas.fill_rect(0, 0, w, h, pal.bg);
-        let pad = th.s(24.0);
-        let max_scroll = (self.page.content_h + pad - h).max(0);
-        self.page.scroll = self.page.scroll.min(max_scroll);
         let mut chart = None;
         let mut hits = Vec::new();
         let end = traffic::with(|st| {
-            let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, x: pad, w: w - pad * 2, y: th.s(18.0) - self.page.scroll, hits: &mut hits, mouse: self.page.mouse };
+            let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, x: pad, w: w - pad * 2, y: f.th.s(18.0) - self.page.scroll, hits: &mut hits, mouse: self.page.mouse };
             draw(&mut ui, self, st, cfg, &mut chart);
             ui.y + self.page.scroll
         });
-        self.page.bar.draw(&mut canvas, th.scale, th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
+        self.page.bar.draw(&mut f.canvas, f.th.scale, f.th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         self.hits = hits;
         self.chart = chart;
-        self.page.content_h = end;
-        // as tall as the page (plus the bottom margin), no taller than the work area; the resize
-        // paints again
-        self.page.fit.apply(self.page.hwnd, end + pad, h);
-        if present {
-            if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
-                let _ = canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
-            }
-            unsafe {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(self.page.hwnd, &mut ps);
-                canvas.paint_dc(hdc);
-                let _ = EndPaint(self.page.hwnd, &ps);
-            }
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| present) {
+            let _ = f.canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
         }
-        self.page.canvas = Some(canvas);
+        self.page.finish(f, end, present);
     }
 
     /// The entries of a menu.

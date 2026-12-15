@@ -2,10 +2,11 @@
 //! a canvas, scrolls it with the wheel and its scroll bar, is as tall as the page and has the
 //! text size of the statistics (its width follows that size while it is open).
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Color};
 use crate::util::{pcwstr, wide};
+use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct PageWin {
@@ -71,7 +72,7 @@ impl PageWin {
             let h = ((self.size.1 * s) as i32).min(work.bottom - work.top);
             let x = work.left + (work.right - work.left - w) / 2;
             let y = work.top + (work.bottom - work.top - h) / 2;
-            let placed = crate::util::place_saved(self.hwnd, saved, self.min.0 * dpi / 96, self.min.1 * dpi / 96);
+            let placed = crate::util::place_saved(self.hwnd, saved, self.min);
             if !placed {
                 let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
             }
@@ -117,6 +118,9 @@ impl PageWin {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
         self.visible = false;
+        // opened again, it must not show the old hover or a scroll thumb still held
+        self.mouse = None;
+        self.bar.release();
     }
 
     pub fn invalidate(&self) {
@@ -142,7 +146,77 @@ impl PageWin {
     pub fn page_step(&self) -> i32 {
         page_step(self.hwnd)
     }
+
+    /// Start laying the page out: the canvas at the window's size on the background, the theme
+    /// at the window's text size `zoom`, the scroll kept within the page. None while the canvas
+    /// is out (a paint inside a paint).
+    pub fn begin(&mut self, base: &Theme, zoom: f32) -> Option<Frame> {
+        crate::util::title_bar(self.hwnd, base.light);
+        self.follow_zoom(zoom);
+        let mut rc = RECT::default();
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut rc);
+        }
+        let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
+        let mut th = base.clone();
+        th.scale = self.dpi() as f32 / 96.0 * zoom;
+        let mut canvas = self.canvas.take()?;
+        canvas.resize(w, h);
+        let pal = Palette::new(th.light);
+        canvas.fill_rect(0, 0, w, h, pal.bg);
+        let pad = th.s(24.0);
+        self.scroll = self.scroll.min((self.content_h + pad - h).max(0));
+        Some(Frame { canvas, th, pal, w, h, pad })
+    }
+
+    /// End it: the page ends at `end`; the window becomes as tall as the page (plus the bottom
+    /// margin), no taller than the work area (the resize paints again); `present` = paint it
+    /// into the window (WM_PAINT), else it was only measured.
+    pub fn finish(&mut self, mut f: Frame, end: i32, present: bool) {
+        self.content_h = end;
+        self.fit.apply(self.hwnd, end + f.pad, f.h);
+        if present {
+            unsafe {
+                let mut ps = PAINTSTRUCT::default();
+                let hdc = BeginPaint(self.hwnd, &mut ps);
+                f.canvas.paint_dc(hdc);
+                let _ = EndPaint(self.hwnd, &ps);
+            }
+        }
+        self.canvas = Some(f.canvas);
+    }
 }
+
+/// A page being laid out (`PageWin::begin`): size, margin, theme and colours of this paint.
+pub struct Frame {
+    pub canvas: Canvas,
+    pub th: Theme,
+    pub pal: Palette,
+    pub w: i32,
+    pub h: i32,
+    pub pad: i32,
+}
+
+/// Colours of the settings, drive and statistics windows, close to the Windows 11 Settings app.
+pub struct Palette {
+    pub bg: Color,
+    /// the navigation column of the settings
+    pub nav: Color,
+    pub card: Color,
+    pub border: Color,
+    pub control: Color,
+}
+
+impl Palette {
+    pub fn new(light: bool) -> Self {
+        if light {
+            Palette { bg: Color::rgb(0xF3, 0xF3, 0xF3), nav: Color::rgb(0xEE, 0xEE, 0xEE), card: Color::rgb(0xFF, 0xFF, 0xFF), border: Color::rgba(0, 0, 0, 22), control: Color::rgba(0, 0, 0, 14) }
+        } else {
+            Palette { bg: Color::rgb(0x20, 0x20, 0x20), nav: Color::rgb(0x1B, 0x1B, 0x1B), card: Color::rgb(0x2B, 0x2B, 0x2B), border: Color::rgba(255, 255, 255, 14), control: Color::rgba(255, 255, 255, 18) }
+        }
+    }
+}
+
 
 /// A click on the scroll track moves the page by most of the window's height.
 pub fn page_step(hwnd: HWND) -> i32 {
@@ -180,5 +254,7 @@ pub trait Page {
     /// button up or capture lost
     fn release(&mut self);
     fn over_control(&self, x: i32, y: i32) -> bool;
-    fn hide(&mut self);
+    fn hide(&mut self) {
+        self.page().hide()
+    }
 }

@@ -8,14 +8,12 @@ use crate::config::Config;
 use crate::i18n::{t, tf};
 use crate::metrics::disks::PhysicalDisk;
 use crate::metrics::MetricsData;
-use crate::pagewin::{Page, PageWin};
+use crate::pagewin::{Page, PageWin, Palette};
 use crate::sensorhost::{SmartAttr, SmartDrive};
-use crate::trafficwin::{rect_has, Palette};
+use crate::trafficwin::rect_has;
 use crate::util::{format_bytes, format_int};
 use crate::widgets::{disk_temp_color, load_color, Theme, READ, WRITE};
 use windows::Win32::Foundation::{HINSTANCE, RECT};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W_DIP: f32 = 980.0;
 const H_DIP: f32 = 680.0;
@@ -210,20 +208,32 @@ impl Page for DriveWin {
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }
+    /// Repainted only when what is under the pointer changes, while a tip follows it, or while
+    /// the scroll bar is dragged or hovered (not for every move over the page).
     fn mouse_move(&mut self, x: i32, y: i32) {
-        DriveWin::mouse_move(self, x, y)
+        let before = self.hovered(self.page.mouse);
+        let bar_before = self.page.mouse.is_some_and(|(mx, my)| self.page.bar.over(mx, my));
+        self.page.mouse = Some((x, y));
+        if let Some(s) = self.page.bar.drag_to(y) {
+            self.page.scroll = s;
+        }
+        let now = self.hovered(self.page.mouse);
+        if now != before || now.1.is_some() || self.page.bar.dragging() || bar_before != self.page.bar.over(x, y) {
+            self.page.invalidate();
+        }
     }
     fn mouse_leave(&mut self) {
-        DriveWin::mouse_leave(self)
+        self.page.mouse = None;
+        self.page.invalidate();
     }
+    /// Button up or capture lost: a drag of the scroll bar ends.
     fn release(&mut self) {
-        DriveWin::release(self)
+        if self.page.bar.release() {
+            self.page.invalidate();
+        }
     }
     fn over_control(&self, x: i32, y: i32) -> bool {
-        DriveWin::over_control(self, x, y)
-    }
-    fn hide(&mut self) {
-        self.page.hide()
+        self.hits.iter().any(|(r, _)| rect_has(r, x, y))
     }
 }
 
@@ -245,9 +255,6 @@ impl DriveWin {
         self.page.front();
     }
 
-    pub fn over_control(&self, x: i32, y: i32) -> bool {
-        self.hits.iter().any(|(r, _)| rect_has(r, x, y))
-    }
 
     /// What the pointer is over: a drive card or a row with a tip.
     fn hovered(&self, at: Option<(i32, i32)>) -> (Option<usize>, Option<usize>) {
@@ -255,32 +262,8 @@ impl DriveWin {
         (self.hits.iter().position(|(r, _)| rect_has(r, x, y)), self.tips.iter().position(|(r, _)| rect_has(r, x, y)))
     }
 
-    /// Repainted only when what is under the pointer changes, while a tip follows it, or while
-    /// the scroll bar is dragged or hovered (not for every move over the page).
-    pub fn mouse_move(&mut self, x: i32, y: i32) {
-        let before = self.hovered(self.page.mouse);
-        let bar_before = self.page.mouse.is_some_and(|(mx, my)| self.page.bar.over(mx, my));
-        self.page.mouse = Some((x, y));
-        if let Some(s) = self.page.bar.drag_to(y) {
-            self.page.scroll = s;
-        }
-        let now = self.hovered(self.page.mouse);
-        if now != before || now.1.is_some() || self.page.bar.dragging() || bar_before != self.page.bar.over(x, y) {
-            self.page.invalidate();
-        }
-    }
 
-    /// Button up or capture lost: a drag of the scroll bar ends.
-    pub fn release(&mut self) {
-        if self.page.bar.release() {
-            self.page.invalidate();
-        }
-    }
 
-    pub fn mouse_leave(&mut self) {
-        self.page.mouse = None;
-        self.page.invalidate();
-    }
 
     /// A click on a drive card shows that drive; true when the scroll bar took the mouse (the
     /// window captures it).
@@ -307,26 +290,12 @@ impl DriveWin {
     /// Lay the page out on the canvas and fit the height when asked; `present` = paint it into
     /// the window (WM_PAINT), else only measure.
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, present: bool) {
-        crate::util::title_bar(self.page.hwnd, base.light);
-        self.page.follow_zoom(cfg.traffic_font_scale);
-        let mut rc = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.page.hwnd, &mut rc);
-        }
-        let (w, h) = ((rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1));
-        let mut th = base.clone();
         // the same text size as the statistics window
-        th.scale = self.page.dpi() as f32 / 96.0 * cfg.traffic_font_scale;
-        let Some(mut canvas) = self.page.canvas.take() else { return };
-        canvas.resize(w, h);
-        let pal = Palette::new(th.light);
-        canvas.fill_rect(0, 0, w, h, pal.bg);
-        let pad = th.s(24.0);
-        let max_scroll = (self.page.content_h + pad - h).max(0);
-        self.page.scroll = self.page.scroll.min(max_scroll);
-        let mut ui = Ui { c: &mut canvas, t: &th, pal: &pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
-        let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, th.s(18.0) - self.page.scroll) + self.page.scroll;
-        self.page.bar.draw(ui.c, th.scale, th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
+        let Some(mut f) = self.page.begin(base, cfg.traffic_font_scale) else { return };
+        let (w, h, pad) = (f.w, f.h, f.pad);
+        let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
+        let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, f.th.s(18.0) - self.page.scroll) + self.page.scroll;
+        self.page.bar.draw(ui.c, f.th.scale, f.th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         let (hits, tips) = (std::mem::take(&mut ui.hits), std::mem::take(&mut ui.tips));
         if let Some((mx, my)) = self.page.mouse {
             if let Some((_, text)) = tips.iter().find(|(r, _)| rect_has(r, mx, my)) {
@@ -335,27 +304,17 @@ impl DriveWin {
         }
         self.hits = hits;
         self.tips = tips;
-        self.page.content_h = end;
-        self.page.fit.apply(self.page.hwnd, end + pad, h);
-        if present {
-            if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
-                // the whole page, however tall (the window stops at the screen edge)
-                let full = end + pad;
-                let mut page = Canvas::new();
-                page.resize(w, full);
-                page.fill_rect(0, 0, w, full, pal.bg);
-                let mut ui = Ui { c: &mut page, t: &th, pal: &pal, mouse: None, hits: Vec::new(), tips: Vec::new() };
-                draw(&mut ui, m, self.selected, pad, w - pad * 2, th.s(18.0));
-                let _ = page.save_bmp(&std::path::Path::new(&dir).join("drives.bmp"));
-            }
-            unsafe {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(self.page.hwnd, &mut ps);
-                canvas.paint_dc(hdc);
-                let _ = EndPaint(self.page.hwnd, &ps);
-            }
+        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| present) {
+            // the whole page, however tall (the window stops at the screen edge)
+            let full = end + pad;
+            let mut page = Canvas::new();
+            page.resize(w, full);
+            page.fill_rect(0, 0, w, full, f.pal.bg);
+            let mut ui = Ui { c: &mut page, t: &f.th, pal: &f.pal, mouse: None, hits: Vec::new(), tips: Vec::new() };
+            draw(&mut ui, m, self.selected, pad, w - pad * 2, f.th.s(18.0));
+            let _ = page.save_bmp(&std::path::Path::new(&dir).join("drives.bmp"));
         }
-        self.page.canvas = Some(canvas);
+        self.page.finish(f, end, present);
     }
 }
 

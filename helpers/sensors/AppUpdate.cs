@@ -60,15 +60,7 @@ static class AppUpdate
         try
         {
             if (string.IsNullOrEmpty(sha256)) throw new Fail("hash", "no SHA-256 published");
-            Line("P", "download");
-            byte[] zip = Get(url, MaxZip, GitHub);
-            Line("P", "verify");
-            using (var sha = SHA256.Create())
-            {
-                string got = BitConverter.ToString(sha.ComputeHash(zip)).Replace("-", "");
-                if (!got.Equals(sha256, StringComparison.OrdinalIgnoreCase)) throw new Fail("hash", "SHA-256 mismatch");
-            }
-            Line("P", "unpack");
+            // the folder first: where it cannot be written, nothing is downloaded (every day again)
             string full = Path.GetFullPath(target);
             try
             {
@@ -79,6 +71,15 @@ static class AppUpdate
             {
                 throw new Fail("access", full);
             }
+            Line("P", "download");
+            byte[] zip = Get(url, MaxZip, GitHub);
+            Line("P", "verify");
+            using (var sha = SHA256.Create())
+            {
+                string got = BitConverter.ToString(sha.ComputeHash(zip)).Replace("-", "");
+                if (!got.Equals(sha256, StringComparison.OrdinalIgnoreCase)) throw new Fail("hash", "SHA-256 mismatch");
+            }
+            Line("P", "unpack");
             using (var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read))
             {
                 foreach (var entry in archive.Entries)

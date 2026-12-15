@@ -60,17 +60,6 @@ struct Record {
 
 const ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 
-fn root() -> String {
-    // development only: read a copy of the records (a test key) instead of the real ones
-    #[cfg(debug_assertions)]
-    if let Ok(r) = std::env::var("GIMBO_STATS_CONSENT_ROOT") {
-        if !r.is_empty() {
-            return r;
-        }
-    }
-    ROOT.to_string()
-}
-
 struct Key(HKEY);
 
 impl Drop for Key {
@@ -112,11 +101,11 @@ fn qword(key: &Key, sub: &str, value: &str) -> u64 {
 
 /// Windows keeps the camera records (10 version 1903 and later).
 pub fn supported() -> bool {
-    open(&format!("{}\\{}", root(), Device::Camera.key())).is_some()
+    open(&format!("{ROOT}\\{}", Device::Camera.key())).is_some()
 }
 
 fn records(device: Device) -> Vec<Record> {
-    let base = format!("{}\\{}", root(), device.key());
+    let base = format!("{ROOT}\\{}", device.key());
     let Some(key) = open(&base) else { return Vec::new() };
     let mut out = Vec::new();
     for name in subkeys(&key) {

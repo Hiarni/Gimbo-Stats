@@ -286,7 +286,8 @@ pub fn window_rect(hwnd: windows::Win32::Foundation::HWND) -> Vec<i32> {
 /// Put a window back where `saved` says (from `window_rect`), at least `min_w` x `min_h` pixels,
 /// shrunk to the work area of the screen it lands on. False when there is nothing saved or that
 /// place is on no screen any more (a monitor unplugged), or for screenshots (debug dump).
-pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w: i32, min_h: i32) -> bool {
+/// `min_dip`: the smallest size in DIP, scaled with the monitor the window goes to.
+pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_dip: (i32, i32)) -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
     use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
@@ -306,6 +307,10 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_w:
             return false;
         }
         let work = mi.rcWork;
+        // the scale of the monitor it goes to (it is still on the one it was created on)
+        let (mut dx, mut dy) = (96u32, 96u32);
+        let _ = windows::Win32::UI::HiDpi::GetDpiForMonitor(mon, windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        let (min_w, min_h) = (min_dip.0 * dx as i32 / 96, min_dip.1 * dy as i32 / 96);
         let w = (*w).max(min_w).min(work.right - work.left);
         let h = (*h).max(min_h).min(work.bottom - work.top);
         let x = (*x).clamp(work.left, work.right - w);

@@ -8,6 +8,7 @@ use crate::alerts::Metric;
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
+use crate::pagewin::Palette;
 use crate::metrics::MetricsData;
 use crate::util::{pcwstr, wide};
 use crate::widgets::{Kind, Theme};
@@ -22,7 +23,9 @@ const NAV_DIP: f32 = 200.0;
 const PICKER_DIP: f32 = 146.0;
 
 /// What a click on a control does.
-/// Smallest window height in DIP: the navigation column on the left and its links fit.
+/// Smallest window size in DIP: narrower, the alert rows overlap their labels; lower, the
+/// navigation column on the left and its links do not fit.
+pub const MIN_W_DIP: i32 = 820;
 pub const MIN_H_DIP: i32 = 530;
 
 pub enum Effect {
@@ -480,7 +483,7 @@ impl Settings {
                 let x = work.left + (work.right - work.left - w) / 2;
                 let y = work.top + (work.bottom - work.top - h) / 2;
                 // where the user left it last time, else centred; either way as tall as its page
-                let placed = crate::util::place_saved(self.hwnd, saved, (820.0 * s) as i32, (MIN_H_DIP as f32 * s) as i32);
+                let placed = crate::util::place_saved(self.hwnd, saved, (MIN_W_DIP, MIN_H_DIP));
                 if !placed {
                     let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER);
                 }
@@ -648,7 +651,7 @@ impl Settings {
             0x56 if ctrl => {
                 if let Some(text) = crate::util::get_clipboard() {
                     // lines and tabs become single spaces ("a\r\nb" is "a b"); other spaces stay
-                    e.insert(&text.split(['\r', '\n', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
+                    e.insert(text.split(['\r', '\n', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ").trim());
                     changed = true;
                 }
             }
@@ -981,7 +984,7 @@ impl Settings {
         self.canvas.resize(w, h);
         self.hits.clear();
         let light = th.light;
-        let pal = Palette::new(light, th.accent);
+        let pal = Palette::new(light);
         self.canvas.fill_rect(0, 0, w, h, pal.bg);
 
         // page content, scrolled
@@ -1090,26 +1093,6 @@ fn tf_ver() -> String {
     tf("settings.version", &[("v", crate::util::VERSION)])
 }
 
-/// Colours of the window, close to the Windows 11 Settings app.
-struct Palette {
-    bg: Color,
-    nav: Color,
-    card: Color,
-    card_border: Color,
-    control: Color,
-    accent: Color,
-}
-
-impl Palette {
-    fn new(light: bool, accent: Color) -> Self {
-        if light {
-            Palette { bg: Color::rgb(0xF3, 0xF3, 0xF3), nav: Color::rgb(0xEE, 0xEE, 0xEE), card: Color::rgb(0xFF, 0xFF, 0xFF), card_border: Color::rgba(0, 0, 0, 22), control: Color::rgba(0, 0, 0, 14), accent }
-        } else {
-            Palette { bg: Color::rgb(0x20, 0x20, 0x20), nav: Color::rgb(0x1B, 0x1B, 0x1B), card: Color::rgb(0x2B, 0x2B, 0x2B), card_border: Color::rgba(255, 255, 255, 14), control: Color::rgba(255, 255, 255, 18), accent }
-        }
-    }
-}
-
 struct Ui<'a> {
     c: &'a mut Canvas,
     t: &'a Theme,
@@ -1209,7 +1192,7 @@ impl Ui<'_> {
             }
             Some(hsv_to_rgb(h, fx, 1.0 - fy))
         });
-        self.c.stroke_round_rect_r(x0, top, fw, fh, rad, self.pal.card_border);
+        self.c.stroke_round_rect_r(x0, top, fw, fh, rad, self.pal.border);
         let sv = RECT { left: x0, top, right: x0 + fw, bottom: top + fh };
         let (mx, my) = (x0 as f32 + s * (fw - 1) as f32, top as f32 + (1.0 - v) * (fh - 1) as f32);
         let ring = self.t.s(6.0) as f32;
@@ -1260,7 +1243,7 @@ impl Ui<'_> {
             let r = RECT { left: bx, top: row_y, right: bx + bw, bottom: row_y + sw };
             let hov = self.hovered(&r);
             self.c.fill_round_rect(r.left, r.top, bw, sw, self.t.s(5.0) as f32, if hov { self.t.text.alpha(0.14) } else { self.pal.control });
-            self.c.stroke_round_rect_r(r.left, r.top, bw, sw, self.t.s(5.0) as f32, self.pal.card_border);
+            self.c.stroke_round_rect_r(r.left, r.top, bw, sw, self.t.s(5.0) as f32, self.pal.border);
             let (tw, th) = self.c.measure_text(&label, f);
             self.c.draw_text(&label, r.left + (bw - tw) / 2, r.top + (sw - th) / 2, f, self.t.text);
             // Done keeps nothing open; Default closes it like any other change
@@ -1332,7 +1315,7 @@ impl Ui<'_> {
         if h > 0 {
             let r = self.t.s(8.0) as f32;
             self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
-            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
+            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.border);
         }
         self.group = Some((self.y, true));
     }
@@ -1387,13 +1370,13 @@ impl Ui<'_> {
             // one box for the group: a thin line between its rows
             if !*first {
                 let line = self.t.s(1.0).max(1);
-                self.c.fill_rect(self.x + line, self.y, self.w - line * 2, line, self.pal.card_border);
+                self.c.fill_rect(self.x + line, self.y, self.w - line * 2, line, self.pal.border);
             }
             *first = false;
         } else {
             let r = self.t.s(6.0) as f32;
             self.c.fill_round_rect(self.x, self.y, self.w, h, r, self.pal.card);
-            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.card_border);
+            self.c.stroke_round_rect_r(self.x, self.y, self.w, h, r, self.pal.border);
         }
         let text_h = th + dh * dlines.len() as i32;
         let mut ty = if text_top { self.y + vpad } else { self.y + (h - extra_h - text_h) / 2 };
@@ -1418,7 +1401,7 @@ impl Ui<'_> {
         let r = RECT { left: x - self.t.s(8.0), top: row.0, right: self.x + self.w, bottom: row.0 + row.1 };
         let hov = self.hovered(&r) && !self.disabled;
         if on {
-            let fill = if self.disabled { self.t.dim.alpha(0.5) } else if hov { lighten(self.pal.accent) } else { self.pal.accent };
+            let fill = if self.disabled { self.t.dim.alpha(0.5) } else if hov { lighten(self.t.accent) } else { self.t.accent };
             self.c.fill_round_rect(x, y, tw, thh, rad, fill);
             self.c.fill_circle((x + tw) as f32 - rad, y as f32 + rad, rad - self.t.s(4.0) as f32, Color::rgb(255, 255, 255));
         } else {
@@ -1450,7 +1433,7 @@ impl Ui<'_> {
             let r = RECT { left: x, top: y, right: x + widths[i], bottom: y + hh };
             let on = selected == Some(i);
             if on {
-                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.accent);
+                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.t.accent);
             } else if self.hovered(&r) {
                 self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.control);
             }
@@ -1473,7 +1456,7 @@ impl Ui<'_> {
         let r = RECT { left: x, top: y, right: x + bw, bottom: y + bh };
         let rad = self.t.s(5.0) as f32;
         self.c.fill_round_rect(x, y, bw, bh, rad, if self.hovered(&r) { self.t.text.alpha(0.14) } else { self.pal.control });
-        self.c.stroke_round_rect_r(x, y, bw, bh, rad, self.pal.card_border);
+        self.c.stroke_round_rect_r(x, y, bw, bh, rad, self.pal.border);
         self.c.draw_text(label, x + (bw - tw) / 2, y + (bh - th) / 2, f, self.t.text);
         self.hit(r, e);
         if row.is_none() {
@@ -1524,14 +1507,14 @@ impl Ui<'_> {
         let th = self.t.s(4.0);
         let ty = y + (d - th) / 2;
         self.c.fill_round_rect(a - th / 2, ty, b - a + th, th, th as f32 / 2.0, self.t.dim.alpha(0.45));
-        self.c.fill_round_rect(a - th / 2, ty, tx - a + th, th, th as f32 / 2.0, self.pal.accent);
+        self.c.fill_round_rect(a - th / 2, ty, tx - a + th, th, th as f32 / 2.0, self.t.accent);
         // the thumb: a ring in the card colour with an accent dot that grows under the pointer
         let r = RECT { left: x, top: y, right: x + w, bottom: y + d };
         let (cx, cy) = (tx as f32, (y + rad) as f32);
         self.c.fill_circle(cx, cy, rad as f32, self.t.dim.alpha(0.5));
         self.c.fill_circle(cx, cy, rad as f32 - 1.0, self.pal.card);
         let dot = if self.hovered(&r) { 0.6 } else { 0.48 };
-        self.c.fill_circle(cx, cy, rad as f32 * dot, self.pal.accent);
+        self.c.fill_circle(cx, cy, rad as f32 * dot, self.t.accent);
         self.hit(r, Effect::Slide(s));
     }
 
@@ -1560,9 +1543,9 @@ impl Ui<'_> {
             self.pal.control
         };
         self.c.fill_round_rect(x, y, fw, fh, rad, fill);
-        self.c.stroke_round_rect_r(x, y, fw, fh, rad, self.pal.card_border);
+        self.c.stroke_round_rect_r(x, y, fw, fh, rad, self.pal.border);
         let line = if edit.is_some() { self.t.s(2.0) } else { self.t.s(1.0) };
-        self.c.fill_rect(x + self.t.s(3.0), y + fh - line, fw - self.t.s(6.0), line, if edit.is_some() { self.pal.accent } else { self.t.dim.alpha(0.6) });
+        self.c.fill_rect(x + self.t.s(3.0), y + fh - line, fw - self.t.s(6.0), line, if edit.is_some() { self.t.accent } else { self.t.dim.alpha(0.6) });
         let pad = self.t.s(10.0);
         let clear_w = if clearable && edit.is_none() && !value.is_empty() { self.t.s(28.0) } else { 0 };
         let (left, right) = (x + pad, x + fw - pad - clear_w);
@@ -1585,7 +1568,7 @@ impl Ui<'_> {
                 if a != b {
                     let (sx0, sx1) = ((ox + upto(self.c, a)).max(left), (ox + upto(self.c, b)).min(right));
                     if sx1 > sx0 {
-                        self.c.fill_rect(sx0, ty, sx1 - sx0, th, self.pal.accent.alpha(0.45));
+                        self.c.fill_rect(sx0, ty, sx1 - sx0, th, self.t.accent.alpha(0.45));
                     }
                 }
                 self.c.draw_text_between(&text, ox, ty, f, self.t.text, left, right);
@@ -1695,7 +1678,7 @@ impl Ui<'_> {
             let last = i == n - 1;
             let on = if last { own_on } else { selected == Some(i) };
             if on {
-                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.accent);
+                self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.t.accent);
             } else if self.hovered(&r) {
                 self.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, hh - 4, rad - 1.0, self.pal.control);
             }
@@ -2145,7 +2128,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             let hov = ui.hovered(&rr) && enabled;
             ui.c.fill_round_rect(rr.left, rr.top, bw, bw, rad, if hov { ui.t.text.alpha(0.14) } else { ui.pal.control });
             if active {
-                ui.c.stroke_round_rect_r(rr.left, rr.top, bw, bw, rad, ui.pal.accent);
+                ui.c.stroke_round_rect_r(rr.left, rr.top, bw, bw, rad, ui.t.accent);
             }
             let f = ui.f(13.0, FW_NORMAL);
             let (sw, sh) = ui.c.measure_text(sym, f);
@@ -2220,7 +2203,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         let rad = ui.t.s(5.0) as f32;
         ui.c.fill_round_rect(x, y, bw, hh, rad, if on || ui.hovered(&rr) { ui.t.text.alpha(0.12) } else { ui.pal.control });
         if on {
-            ui.c.stroke_round_rect_r(x, y, bw, hh, rad, ui.pal.accent);
+            ui.c.stroke_round_rect_r(x, y, bw, hh, rad, ui.t.accent);
         }
         let sx = x + ui.t.s(10.0);
         let sy = y + (hh - s) / 2;

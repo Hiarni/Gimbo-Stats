@@ -2501,12 +2501,15 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     let groups = crate::metrics::sensorview::build(m);
-    // the sensors of this GPU: by name, else the only one there is; with several cards one of
-    // another name could be another card, so then only the driver's own readings
+    // the sensors of this GPU: by name, else the only card the helper reports (as in the sensors
+    // window, whatever Windows counts), else only the driver's own readings
     let named = format!("gpu|{}|", m.gpu_name);
+    let mut cards: Vec<&str> = groups.iter().flat_map(|g| g.rows.iter()).filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next()).filter(|n| *n != "builtin").collect();
+    cards.sort_unstable();
+    cards.dedup();
     let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) {
         named.as_str()
-    } else if m.gpu_adapters.len() <= 1 {
+    } else if cards.len() == 1 {
         "gpu|"
     } else {
         "gpu|builtin|"

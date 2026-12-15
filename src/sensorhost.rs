@@ -220,6 +220,8 @@ pub struct Supervisor {
     stopped: bool,
     /// the last helper crashed: the next one is told so
     after_crash: Option<u64>,
+    /// the drives changed: start the helper afresh once it has run two minutes
+    restart_due: bool,
 }
 
 impl SensorHost {
@@ -271,14 +273,11 @@ impl Supervisor {
         }
     }
 
-    /// Start the helper afresh at the next sync (it reads the drives only at its start). Not
-    /// while none runs (the next start reads them anyway, after its wait) nor in its first two
-    /// minutes (still finding the hardware: a drive that comes and goes would never let it finish).
+    /// Start the helper afresh (it reads the drives only at its start). Not while none runs (the
+    /// next start reads them anyway, after its wait); in its first two minutes (still finding
+    /// the hardware: a drive that comes and goes would never let it finish) only once those end.
     pub fn restart(&mut self) {
-        if self.host.is_some() && self.started.is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(120)) {
-            self.host = None;
-            self.retry_at = None;
-        }
+        self.restart_due = self.host.is_some();
     }
 
     pub fn sync(&mut self, on: bool, interval_ms: u32, needs: &str) {
@@ -295,6 +294,11 @@ impl Supervisor {
         let now = std::time::Instant::now();
         if self.host.as_ref().is_some_and(|h| h.interval != interval_ms.clamp(1000, 10_000)) {
             // a new update interval: the helper takes it only at start
+            self.host = None;
+            self.retry_at = None;
+        }
+        if self.restart_due && self.started.is_some_and(|t| now.duration_since(t) >= std::time::Duration::from_secs(120)) {
+            self.restart_due = false;
             self.host = None;
             self.retry_at = None;
         }
@@ -323,9 +327,12 @@ impl Supervisor {
         if self.retry_at.is_some_and(|t| now < t) {
             return;
         }
-        self.host = SensorHost::start(interval_ms, needs, std::mem::take(&mut self.after_crash));
+        self.host = SensorHost::start(interval_ms, needs, self.after_crash);
         self.started = Some(now);
+        self.restart_due = false;
         if self.host.is_some() {
+            // told to the helper that started (a start that failed tells the next one)
+            self.after_crash = None;
             self.stopped = false;
             self.retry_at = None;
         } else {

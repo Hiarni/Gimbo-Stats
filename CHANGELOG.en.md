@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to seventh review of the whole program**: 53 fixes, mostly for sensor updates, installation, saving the settings, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to eighth review of the whole program**: 65 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-53.svg" alt="53 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-65.svg" alt="65 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -78,6 +78,18 @@
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | While Windows asks for administrator rights, Gimbo Stats keeps measuring and still handles sign-out and shutdown |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The minimum size of the settings follows the screen they are on, not the main screen |
 | <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Settings, drives and statistics windows no longer grow at every opening on a screen with another scaling |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: after switching from “Floating” back to “Automatic”, the taskbar’s task list no longer stays shrunk, also not after quitting |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: a long strip on a small screen shows only as many widgets as fit, instead of covering Start and making the task list vanish |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | When Explorer crashes, the floating strip goes away until the taskbar is back, instead of staying frozen on top of everything |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip follows an auto-hiding taskbar at once instead of up to 5 seconds later |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip is only placed again when it moved or is covered, not at every repaint |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update in a folder without write access no longer downloads the package every day before it fails |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The daily update check keeps running even if the clock was once set in the future |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | After an update or a restart with administrator rights, the new version waits up to a minute for the old one instead of quitting as well after 15 seconds |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A sensor update cut off during its test (sign-out, shutdown) is offered again and undone first when installing |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update of a portable copy only replaces program files beside it: a README.md or LICENSE of your own in the same folder stays |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A clock that is wrong for a moment no longer moves “counted since” for good and no longer deletes hourly values |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The drives and statistics windows no longer show an old highlight after a drag that ends outside or after closing |
 
 </details>
 

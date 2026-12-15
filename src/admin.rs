@@ -454,12 +454,14 @@ pub fn unsafe_location() -> Option<PathBuf> {
         .clone()
 }
 
-/// Wait (up to 15 s) for process `pid` to end: the copy that restarted this one elevated
-/// still holds the single-instance lock for a moment.
+/// Wait (up to a minute) for process `pid` to end: the copy that restarted this one (elevated,
+/// or after an update) still holds the single-instance lock while it quits, which can take a
+/// while (saving to a disk that has to spin up, a busy Explorer); given up sooner, this copy
+/// would find the lock and quit too, leaving none running.
 pub fn wait_for_pid(pid: u32) {
     unsafe {
         if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
-            let _ = WaitForSingleObject(h, 15_000);
+            let _ = WaitForSingleObject(h, 60_000);
             let _ = CloseHandle(h);
         }
     }
