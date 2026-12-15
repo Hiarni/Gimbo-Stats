@@ -681,11 +681,10 @@ impl Settings {
             0x1B => {
                 let (field, before, typed) = (e.field, e.before.clone(), e.string() != e.before);
                 self.end_edit();
-                if !typed {
-                    return None;
-                }
+                // (a hex code typed is stored as it goes: typed back to the old one, the setting
+                // is still a fixed colour, so the hex field restores in any case)
                 if field != Field::Hex {
-                    return self.edited(field, before);
+                    return if typed { self.edited(field, before) } else { None };
                 }
                 // the setting as it was (automatic, a palette name), not only its colour
                 let p = self.picker.as_mut()?;

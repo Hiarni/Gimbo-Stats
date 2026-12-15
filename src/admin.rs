@@ -394,7 +394,9 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
             }
             ok
         } else {
-            let ok = !task_present() || task(false);
+            // (without administrator rights an older task may not be visible: asked to remove it
+            // anyway, or an uninstall would leave it starting whatever is put at its path)
+            let ok = (elevated && !task_present()) || task(false);
             crate::util::set_run_entry(None, false);
             ok
         }

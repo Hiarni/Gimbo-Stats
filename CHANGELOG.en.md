@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to tenth review of the whole program**: 88 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to eleventh review of the whole program**: 103 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-88.svg" alt="88 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-103.svg" alt="103 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -113,6 +113,21 @@
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Several network changes in a row (VPN, WSL, a wobbly adapter) trigger just one external IP lookup |
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | A ping target with only IPv6 addresses is no longer looked up again every 5 seconds |
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Loose parts at the top of a window stay in their grey box when moved instead of stretching it over the next section |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling removes the administrator logon task even when it is not visible without administrator rights |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | An autostart that pointed at a portable copy points at the installed one after installing |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The installer waits up to 60 seconds for the running app to quit instead of ending with none running |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | A failed copy keeps the old program and its version in Apps instead of a new app with the old sensor helper |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | No second instance starts next to one running with administrator rights |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An interrupted update of the sensor library is undone at the next start |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Several DDR5 modules each show their own temperature |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | On Core Ultra laptops the built-in GPU is no longer counted twice in the total power |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two identical drives no longer appear twice in the sensor view |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The GPU window shows the new driver version after a driver update |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | A detail window closes when the monitor of its taskbar is unplugged |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | An unknown link speed (Bluetooth, tethering) no longer shows as a huge number |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip on other monitors follows an auto-hiding taskbar at once |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | When Explorer crashes, no floating strip of another monitor stays on top of everything |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: new notification icons or a changed search box no longer push the task buttons under others |
 
 </details>
 

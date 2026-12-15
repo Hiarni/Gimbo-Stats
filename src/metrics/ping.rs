@@ -118,7 +118,10 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
         };
         // the name did not resolve (no network yet after start or resume, VPN coming up):
         // ask again every few seconds instead of giving up for the session
-        let retry = probe.is_none() && !v6_only && !cur_host.is_empty() && resolved_at.elapsed() >= std::time::Duration::from_secs(5);
+        // (IPv6 often comes up before IPv4 after a start or wake-up: a name with only IPv6 then
+        // is asked again too, only less often)
+        let every = std::time::Duration::from_secs(if v6_only { 60 } else { 5 });
+        let retry = probe.is_none() && !cur_host.is_empty() && resolved_at.elapsed() >= every;
         if cur_host != host || retry {
             host = cur_host;
             probe = configured_probe(&host);

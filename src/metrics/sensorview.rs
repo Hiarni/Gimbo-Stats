@@ -206,12 +206,10 @@ fn nth_key(prefix: &str, list: &[(&str, Vec<&Reading>)], i: usize) -> String {
     }
 }
 
-/// "/nvme/1/temperature/0" -> "/nvme/1"; the name when the helper sent no identifier.
+/// "/nvme/1/temperature/0" -> "/nvme/1", "/memory/dimm/0/temperature/0" -> "/memory/dimm/0"
+/// (the sensor's kind and number off the end); the name when the helper sent no identifier.
 fn hw_key(r: &Reading) -> &str {
-    match r.id.match_indices('/').nth(2) {
-        Some((i, _)) => &r.id[..i],
-        None => &r.hw,
-    }
+    r.id.rsplitn(3, '/').nth(2).filter(|k| !k.is_empty()).unwrap_or(&r.hw)
 }
 
 fn is_board(hw_type: &str) -> bool {
@@ -229,8 +227,9 @@ fn gpu_power(rs: &[&Reading]) -> Option<f32> {
 }
 
 /// Integrated graphics draw from the CPU package: counting them again would add their power twice.
-fn integrated_gpu(hw_type: &str, name: &str) -> bool {
-    (hw_type == "GpuIntel" && !name.contains("Arc")) || (hw_type == "GpuAmd" && name.contains("Graphics"))
+/// (Core Ultra's built-in "Intel Arc Graphics" is one too: the helper marks it in its identifier.)
+fn integrated_gpu(r: &Reading, name: &str) -> bool {
+    r.id.starts_with("/gpu-intel-integrated") || (r.hw_type == "GpuIntel" && !name.contains("Arc")) || (r.hw_type == "GpuAmd" && name.contains("Graphics"))
 }
 
 /// The CPU temperature shown in the strip and the panel, best first (shared with
@@ -441,7 +440,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
     let mut system = Vec::new();
     let cpu_w: Vec<f32> = cpus.iter().filter_map(|(_, rs)| cpu_power(rs)).collect();
     if !cpu_w.is_empty() {
-        let gpu_w: f32 = gpus.iter().filter(|(name, rs)| !integrated_gpu(&rs[0].hw_type, name)).filter_map(|(_, rs)| gpu_power(rs)).sum();
+        let gpu_w: f32 = gpus.iter().filter(|(name, rs)| !integrated_gpu(rs[0], name)).filter_map(|(_, rs)| gpu_power(rs)).sum();
         let total = cpu_w.iter().sum::<f32>() + gpu_w;
         system.push(Row::new("system|power_total".into(), t("popup.power_total"), Value::Power(total), Track::AvgPeak));
     }
@@ -545,7 +544,8 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         // a second drive of the same model: its own row (and key)
         let n = seen.iter().filter(|s| **s == name).count();
         seen.push(name);
-        if n == 0 && m.disks.iter().any(|d| d.temp_c.is_some() && d.model.trim() == name.trim()) {
+        // (as many of this model as Windows already shows with a temperature are left out)
+        if n < m.disks.iter().filter(|d| d.temp_c.is_some() && d.model.trim() == name.trim()).count() {
             continue;
         }
         if let Some(r) = rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)) {
@@ -749,10 +749,13 @@ mod tests {
     fn identical_modules_each_get_their_own_chip() {
         use crate::metrics::smbios::MemModule;
         let module = |slot: &str| MemModule { slot: slot.into(), bank: String::new(), mem_type: "DDR5", speed: 6000, configured_speed: 6000, manufacturer: "G.Skill".into(), part: "F5-6000J3038F16G".into(), size: 16 << 30 };
-        let mut m = data(vec![
-            r("Memory", "G.Skill - F5-6000J3038F16G (#0)", "Temperature", "Temperature", 41.0),
-            r("Memory", "G.Skill - F5-6000J3038F16G (#1)", "Temperature", "Temperature", 47.0),
-        ]);
+        // the helper's identifiers: "/memory/dimm/N/…" (all under "/memory/dimm" would be one)
+        let dimm = |n: u32, v: f32| {
+            let mut x = r("Memory", &format!("G.Skill - F5-6000J3038F16G (#{n})"), "Temperature", "Temperature", v);
+            x.id = format!("/memory/dimm/{n}/temperature/0");
+            x
+        };
+        let mut m = data(vec![dimm(0, 41.0), dimm(1, 47.0)]);
         m.mem_modules = vec![module("DIMM A2"), module("DIMM B2")];
         let temps: Vec<f32> = memory_rows(&m)
             .into_iter()

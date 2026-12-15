@@ -180,7 +180,8 @@ fn close_running() -> bool {
     let waited = pid.is_some_and(|pid| unsafe {
         match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(h) => {
-                let _ = WaitForSingleObject(h, 10_000);
+                // as long as a restart after an update waits (a drive spinning up to save)
+                let _ = WaitForSingleObject(h, 60_000);
                 let _ = CloseHandle(h);
                 true
             }
@@ -220,7 +221,6 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut size: u64 = 0;
     std::fs::create_dir_all(dir)?;
-    size += copy_retry(exe, &dir.join("GimboStats.exe"))?;
     for f in ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.md", "README.en.md"] {
         if src.join(f).exists() {
             size += copy_retry(&src.join(f), &dir.join(f))?;
@@ -248,6 +248,9 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     if src.join("licenses").is_dir() {
         size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
     }
+    // the program last: a copy that failed before keeps the old one (and its version in Apps),
+    // not a new program with the old sensor helper
+    size += copy_retry(exe, &dir.join("GimboStats.exe"))?;
     if kept.get() {
         keep_library_config(&dir.join("sensors"));
     }
@@ -301,7 +304,10 @@ pub fn install(quiet: bool) -> bool {
     let installed = register(&dir, size);
     crate::log!("installed to {}", dir.display());
     crate::migrate::installed(&dir, &installed);
-    // the autostart value points at the installed copy
+    // an autostart there already (a portable copy's): the installed copy starts from now on
+    if crate::util::run_entry_exists() {
+        crate::util::set_run_entry(Some(&installed), true);
+    }
     if quiet {
         // scripted (winget, scripts): no questions, no autostart; started again only if the
         // install closed a running copy, so an upgrade does not leave the taskbar without it.

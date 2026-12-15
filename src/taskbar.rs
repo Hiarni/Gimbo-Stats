@@ -21,7 +21,9 @@ pub struct Taskbar {
     pub notify: Option<HWND>,
     /// Windows 10 only: the task-list host we shrink to make room.
     pub rebar: Option<HWND>,
-    pub rebar_original: Option<RECT>,
+    pub rebar_original: std::cell::Cell<Option<RECT>>,
+    /// Windows 10: the task list's rect we last asked for, and when
+    rebar_set: std::cell::Cell<Option<(RECT, std::time::Instant)>>,
     /// Windows 10: the taskbar's client size when `rebar_original` was taken
     size: (i32, i32),
     /// last rect handed to SetWindowPos (taskbar client coords), to skip repeating it
@@ -39,8 +41,8 @@ pub fn find(floating: bool) -> Option<Taskbar> {
     let notify = find_child(tray, "TrayNotifyWnd");
     // Windows 11 keeps an unused ReBarWindow32 around; only Windows 10 lays the task list out in it
     let rebar = if crate::util::is_windows11() { None } else { find_child(tray, "ReBarWindow32") };
-    let rebar_original = rebar.and_then(|r| child_rect(tray, r));
-    let mut tb = Taskbar { floating, tray, notify, rebar, rebar_original, size: (0, 0), placed: std::cell::Cell::new(None) };
+    let rebar_original = std::cell::Cell::new(rebar.and_then(|r| child_rect(tray, r)));
+    let mut tb = Taskbar { floating, tray, notify, rebar, rebar_original, rebar_set: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) };
     tb.size = tb.size_now();
     Some(tb)
 }
@@ -83,7 +85,7 @@ impl Taskbar {
     /// finds it); Windows 10 has a ClockButton. The task list there is never resized.
     pub fn secondary(tray: HWND, floating: bool) -> Taskbar {
         let notify = find_child(tray, "ClockButton");
-        Taskbar { floating, tray, notify, rebar: None, rebar_original: None, size: (0, 0), placed: std::cell::Cell::new(None) }
+        Taskbar { floating, tray, notify, rebar: None, rebar_original: Default::default(), rebar_set: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) }
     }
 
     /// The taskbar still exists; on Windows 10 also at the size its task list was measured at
@@ -205,7 +207,7 @@ impl Taskbar {
         let x = match (position, span) {
             ("left", Some((a, _))) => a + offset_px,
             // Windows 10: Start, Search and Task View sit left of the task list; start after them
-            ("left", None) => self.rebar_original.map_or(rc.left, |o| o.left) + offset_px,
+            ("left", None) => self.rebar_original().map_or(rc.left, |o| o.left) + offset_px,
             (_, Some((_, b))) => b - width - offset_px,
             (_, None) => {
                 let anchor = notify.map(|n| n.left).unwrap_or(rc.right);
@@ -214,7 +216,7 @@ impl Taskbar {
         };
         let x = x.max(rc.left);
         unsafe {
-            if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original) {
+            if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original()) {
                 // Windows 10: shrink the task list so it does not run underneath us.
                 if let Some(cur) = child_rect(self.tray, rebar) {
                     // never a negative width (a strip longer than the room left)
@@ -223,6 +225,7 @@ impl Taskbar {
                     if cur.right != desired_right || cur.left != desired_left {
                         // asynchronous: a hanging Explorer must not hang the strip with it
                         let _ = SetWindowPos(rebar, None, desired_left, cur.top, desired_right - desired_left, cur.bottom - cur.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                        self.rebar_set.set(Some((RECT { left: desired_left, right: desired_right, ..cur }, std::time::Instant::now())));
                     }
                 }
             }
@@ -271,17 +274,18 @@ impl Taskbar {
     fn place_vertical(&self, hwnd: HWND, len: i32, position: &str, offset_px: i32, rc: RECT, notify: Option<RECT>) -> RECT {
         let w = rc.right - rc.left;
         let y = match position {
-            "left" => self.rebar_original.map_or(rc.top, |o| o.top) + offset_px,
+            "left" => self.rebar_original().map_or(rc.top, |o| o.top) + offset_px,
             _ => notify.map(|n| n.top).unwrap_or(rc.bottom) - len - offset_px,
         };
         let y = y.max(rc.top);
         unsafe {
-            if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original) {
+            if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original()) {
                 if let Some(cur) = child_rect(self.tray, rebar) {
                     let desired_bottom = if position == "left" { orig.bottom } else { (y - 2).max(orig.top) };
                     let desired_top = if position == "left" { (y + len + 2).clamp(orig.top, orig.bottom) } else { orig.top };
                     if cur.bottom != desired_bottom || cur.top != desired_top {
                         let _ = SetWindowPos(rebar, None, cur.left, desired_top, cur.right - cur.left, desired_bottom - desired_top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                        self.rebar_set.set(Some((RECT { top: desired_top, bottom: desired_bottom, ..cur }, std::time::Instant::now())));
                     }
                 }
             }
@@ -297,9 +301,25 @@ impl Taskbar {
         }
     }
 
+    /// Windows 10: the task list's own rect, before we shrank it. Explorer lays the list out
+    /// anew (a tray icon came, the search box changed): it no longer sits where we put it a
+    /// moment ago, and where it sits now is its new own rect.
+    pub fn rebar_original(&self) -> Option<RECT> {
+        if let (Some(rebar), Some((set, at))) = (self.rebar, self.rebar_set.get()) {
+            // (a second for our own asynchronous move to land)
+            if at.elapsed() >= std::time::Duration::from_secs(1) {
+                if let Some(cur) = child_rect(self.tray, rebar).filter(|c| *c != set) {
+                    self.rebar_original.set(Some(cur));
+                    self.rebar_set.set(None);
+                }
+            }
+        }
+        self.rebar_original.get()
+    }
+
     /// Undo the Windows 10 task-list shrink.
     pub fn restore(&self) {
-        if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original) {
+        if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original()) {
             unsafe {
                 let _ = MoveWindow(rebar, orig.left, orig.top, orig.right - orig.left, orig.bottom - orig.top, true);
             }

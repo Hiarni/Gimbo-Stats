@@ -153,7 +153,8 @@ impl Net {
                 let len = (r.PhysicalAddressLength as usize).min(r.PhysicalAddress.len());
                 let mac = r.PhysicalAddress[..len].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":");
                 let up = r.OperStatus == IfOperStatusUp;
-                let speed = if up { r.TransmitLinkSpeed } else { 0 };
+                // (u64::MAX: the driver does not know, Bluetooth or some tethering)
+                let speed = if up && r.TransmitLinkSpeed != u64::MAX { r.TransmitLinkSpeed } else { 0 };
                 out.insert(
                     r.InterfaceLuid.Value,
                     IfaceSample { guid: r.InterfaceGuid, alias, description, kind, up, rx: r.InOctets, tx: r.OutOctets, mac, speed },

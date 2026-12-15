@@ -156,6 +156,19 @@ fn spawn(f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// A library update cut short (the app quit while it copied, the PC went off): its backup has
+/// no "done" mark, the folder a mix of old and new libraries. Put back before the sensors start
+/// (the helper's update to the version there does only that, and writes the config).
+pub fn finish_interrupted() {
+    let Some(dir) = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
+    let backup = dir.join("lhm-backup");
+    if backup.is_dir() && !backup.join("done").exists() {
+        let mut ok = false;
+        run_helper(&["--lhm-update", "0"], |parts| ok |= parts.first() == Some(&"OK"));
+        crate::log!("LibreHardwareMonitor: an update cut short {}", if ok { "was undone" } else { "could not be undone yet" });
+    }
+}
+
 /// Run the helper with `args`, handing each output line (split at tabs) to `on_line`.
 pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
     use std::os::windows::process::CommandExt;

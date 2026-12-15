@@ -292,9 +292,13 @@ fn cleanup_in(dir: &Path, portable: bool) {
         let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for e in entries.flatten() {
             let p = e.path();
-            let base = p.with_extension("");
-            let ours = n > 0 || !portable || program_file(&base) || base.extension().is_some_and(|x| x == "old");
-            if ours && e.file_type().is_ok_and(|t| t.is_file()) && p.extension().is_some_and(|x| x == "old") && base.is_file() {
+            // "x.old.old" (an update while this copy ran as "x.old") belongs to "x" as well
+            let mut root = p.clone();
+            while root.extension().is_some_and(|x| x == "old") {
+                root = root.with_extension("");
+            }
+            let ours = n > 0 || !portable || program_file(&root);
+            if ours && root != p && e.file_type().is_ok_and(|t| t.is_file()) && root.is_file() {
                 let _ = std::fs::remove_file(&p);
             }
         }
@@ -325,11 +329,11 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         };
-        for f in ["GimboStats.exe", "GimboStats.exe.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old"] {
+        for f in ["GimboStats.exe", "GimboStats.exe.old", "GimboStats.exe.old.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old"] {
             put(f);
         }
         super::cleanup_in(&d, true);
-        assert!(!d.join("GimboStats.exe.old").exists() && !d.join("sensors/a.dll.old").exists());
+        assert!(!d.join("GimboStats.exe.old").exists() && !d.join("GimboStats.exe.old.old").exists() && !d.join("sensors/a.dll.old").exists());
         assert!(!d.join("GimboStats-update").exists());
         // a folder "update" of the user's, files in other folders and the user's ".old" beside
         // a portable copy stay

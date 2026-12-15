@@ -531,6 +531,11 @@ impl Metrics {
             self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
             self.gpu_dev = gpu::Gpu::new();
             self.gpu_dev.update();
+            // (the windows show the new driver, as at the start)
+            d.gpu_name = self.gpu_dev.name.clone();
+            d.gpu_adapters = self.gpu_dev.adapters.clone();
+            d.gpu_primary = self.gpu_dev.primary().cloned();
+            d.vram_total = self.gpu_dev.vram_total;
         }
         d.vram_used = dedicated.unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;
@@ -707,12 +712,21 @@ pub fn push<T>(q: &mut VecDeque<T>, v: T) {
 fn same_drive_name(a: &str, b: &str) -> bool {
     let norm = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
     let (a, b) = (norm(a), norm(b));
-    !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
+    // (a short name, "SSD", "USB", is part of almost any other)
+    a == b && !a.is_empty() || a.len().min(b.len()) >= 4 && (a.contains(&b) || b.contains(&a))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_names_match_loosely_but_not_by_a_short_word() {
+        assert!(same_drive_name("SAMSUNG SSD 870 EVO", "Samsung SSD 870 EVO 1TB"));
+        assert!(same_drive_name("SSD", "ssd"));
+        assert!(!same_drive_name("SSD", "Samsung SSD 870 EVO"));
+        assert!(!same_drive_name("", ""));
+    }
 
     #[test]
     fn smart_follows_the_drive_not_only_its_number() {

@@ -84,6 +84,7 @@ const TIMER_DATA_RETRY: usize = 15;
 const TIMER_RESUME_RETRY: usize = 16;
 /// network changes arrive in bursts (a VPN, WSL, a wobbly adapter): handled once they settle
 const TIMER_NET_SETTLE: usize = 17;
+static NET_SETTLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// auto mode, floating because the taskbar refused the strip: how often embedding is retried
 const EMBED_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -437,7 +438,8 @@ fn main() {
         };
         let name = wide(&instance);
         let _mutex = CreateMutexW(None, false, pcwstr(&name));
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        // (an elevated copy's mutex refuses this one access: running too)
+        if _mutex.is_err() || GetLastError() == ERROR_ALREADY_EXISTS {
             log!("already running");
             return;
         }
@@ -445,6 +447,7 @@ fn main() {
     // what an update left behind: the old program files, the unpacked download (only the one
     // instance: a second start must not take the download of an update in progress)
     update::cleanup();
+    lhm::finish_interrupted();
     metrics::netproc::stop_stale();
 
     let hinstance: HINSTANCE = unsafe { GetModuleHandleW(None).expect("module handle").into() };
@@ -688,9 +691,11 @@ impl App {
                             let _ = DestroyWindow(self.bar);
                         }
                         self.bar = HWND::default();
-                        for s in self.others.drain(..) {
-                            s.destroy();
-                        }
+                    }
+                    // (a second taskbar's strip floats on its own when that taskbar took no
+                    // child window, also next to an embedded main strip)
+                    for s in self.others.drain(..) {
+                        s.destroy();
                     }
                     return false;
                 }
@@ -809,6 +814,10 @@ impl App {
             if want.contains(&tray) && unsafe { IsWindow(tray).as_bool() } {
                 i += 1;
             } else {
+                // its panel would stay open on the monitor left, sampling details
+                if tray == self.popup_tray {
+                    self.popup.hide("taskbar gone");
+                }
                 self.others.remove(i).destroy();
                 self.menu_strip = None;
             }
@@ -823,6 +832,18 @@ impl App {
         }
         for i in 0..self.others.len() {
             self.with_strip(i, |app| app.ensure_other_bar());
+        }
+        // a floating strip next to an embedded main one: kept over its taskbar by the z-order
+        // timer too (the main strip's floating mode runs it anyway)
+        if !self.floating {
+            let any = self.others.iter().any(|s| s.taskbar.as_ref().is_some_and(|t| t.floating));
+            unsafe {
+                if any {
+                    SetTimer(self.hidden, TIMER_ZORDER, 250, None);
+                } else {
+                    let _ = KillTimer(self.hidden, TIMER_ZORDER);
+                }
+            }
         }
     }
 
@@ -1592,7 +1613,7 @@ impl App {
             // Windows 11: only as many widgets as fit between the task list and the tray (or left
             // of the task list); the trailing ones wait until there is room again
             // (Windows 10: between Start, Search and Task View and the tray, the task list shrinks)
-            let spans = match (self.items.as_ref().and_then(|w| w.get()), tb.rebar_original) {
+            let spans = match (self.items.as_ref().and_then(|w| w.get()), tb.rebar_original()) {
                 (Some(occ), _) => Some(taskbar::free_spans(tb.client(), tb.notify_left(), occ, tb.origin_x(), theme.s(4.0))),
                 (None, Some(o)) => Some([(o.left, tb.notify_left()); 2]),
                 (None, None) => None,
@@ -2073,7 +2094,6 @@ impl App {
         self.zburst = ZBURST_TICKS;
     }
 
-    /// Read the taskbar buttons again now (every strip), not at the next 30-second round.
     /// Back from sleep: the collector samples again, alerts start afresh.
     fn on_resume(&mut self) {
         self.send(Cmd::Resume);
@@ -2081,6 +2101,7 @@ impl App {
         self.tick();
     }
 
+    /// Read the taskbar buttons again now (every strip), not at the next 30-second round.
     fn poke_items(&self) {
         for w in self.items.iter().chain(self.others.iter().filter_map(|s| s.items.as_ref())) {
             w.poke();
@@ -2215,8 +2236,9 @@ unsafe extern "system" fn shell_event_proc(
         with_app(|app| {
             // (not while it changes size or edge: the Windows 10 task list would be shrunk with
             // the old measures; the next tick finds the taskbar afresh)
-            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd && t.alive()) {
-                app.render();
+            // (a second taskbar's strip as well; the strips only, an open panel stays as it is)
+            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd && t.alive()) || app.others.iter().any(|s| s.tray() == hwnd) {
+                app.render_strip();
             }
         });
         return;
@@ -2280,6 +2302,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                     unsafe {
                         let _ = KillTimer(hwnd, TIMER_NET_SETTLE);
                     }
+                    NET_SETTLING.store(false, std::sync::atomic::Ordering::Relaxed);
                     extip::invalidate();
                     with_app(|app| app.send(Cmd::RefreshNet));
                 }
@@ -2312,10 +2335,12 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             LRESULT(0)
         }
         metrics::net::WM_APP_NET => {
-            // every notice starts the 2 s anew: one look at the interfaces (and the external IP)
-            // once they settle
-            unsafe {
-                SetTimer(hwnd, TIMER_NET_SETTLE, 2000, None);
+            // one look at the interfaces (and the external IP) 2 s after the first notice of a
+            // burst, however long the burst goes on
+            if !NET_SETTLING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                unsafe {
+                    SetTimer(hwnd, TIMER_NET_SETTLE, 2000, None);
+                }
             }
             LRESULT(0)
         }
