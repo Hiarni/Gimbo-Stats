@@ -529,13 +529,17 @@ impl Metrics {
         if dedicated.is_none() && !self.gpu_dev.luid.is_empty() && std::time::Instant::now() >= self.gpu_retry {
             // the adapter was restarted (driver update): found again, at most once a minute
             self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            self.gpu_dev = gpu::Gpu::new();
-            self.gpu_dev.update();
-            // (the windows show the new driver, as at the start)
-            d.gpu_name = self.gpu_dev.name.clone();
-            d.gpu_adapters = self.gpu_dev.adapters.clone();
-            d.gpu_primary = self.gpu_dev.primary().cloned();
-            d.vram_total = self.gpu_dev.vram_total;
+            // (none found while the driver still installs: the old one stays, asked again later)
+            let g = gpu::Gpu::new();
+            if !g.luid.is_empty() {
+                self.gpu_dev = g;
+                self.gpu_dev.update();
+                // (the windows show the new driver, as at the start)
+                d.gpu_name = self.gpu_dev.name.clone();
+                d.gpu_adapters = self.gpu_dev.adapters.clone();
+                d.gpu_primary = self.gpu_dev.primary().cloned();
+                d.vram_total = self.gpu_dev.vram_total;
+            }
         }
         d.vram_used = dedicated.unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;

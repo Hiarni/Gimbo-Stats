@@ -694,9 +694,7 @@ impl App {
                     }
                     // (a second taskbar's strip floats on its own when that taskbar took no
                     // child window, also next to an embedded main strip)
-                    for s in self.others.drain(..) {
-                        s.destroy();
-                    }
+                    self.drop_others();
                     return false;
                 }
             }
@@ -814,10 +812,7 @@ impl App {
             if want.contains(&tray) && unsafe { IsWindow(tray).as_bool() } {
                 i += 1;
             } else {
-                // its panel would stay open on the monitor left, sampling details
-                if tray == self.popup_tray {
-                    self.popup.hide("taskbar gone");
-                }
+                self.drop_panel_of(tray);
                 self.others.remove(i).destroy();
                 self.menu_strip = None;
             }
@@ -844,6 +839,22 @@ impl App {
                     let _ = KillTimer(self.hidden, TIMER_ZORDER);
                 }
             }
+        }
+    }
+
+    /// The strips on the other taskbars taken off (they are made again by the next tick).
+    fn drop_others(&mut self) {
+        for s in std::mem::take(&mut self.others) {
+            self.drop_panel_of(s.tray());
+            s.destroy();
+        }
+    }
+
+    /// A panel opened from the strip on `tray`, which goes: it would stay open on its own
+    /// (on a monitor unplugged even moved to the one left), sampling details.
+    fn drop_panel_of(&mut self, tray: HWND) {
+        if tray == self.popup_tray && self.popup.visible {
+            self.popup.hide("taskbar gone");
         }
     }
 
@@ -926,9 +937,7 @@ impl App {
         self.taskbar = taskbar::find(true);
         self.watch_floating(true);
         // the other strips follow (made again by the next tick)
-        for s in self.others.drain(..) {
-            s.destroy();
-        }
+        self.drop_others();
         self.embed_probe_at = std::time::Instant::now();
     }
 
@@ -971,9 +980,7 @@ impl App {
             tb.restore();
         }
         self.taskbar = taskbar::find(false);
-        for s in self.others.drain(..) {
-            s.destroy();
-        }
+        self.drop_others();
     }
 
     /// Floating mode: hooks and the z-order timer on (`on`) or off. The hooks only listen to the
@@ -2207,9 +2214,7 @@ impl App {
         if let Some(tb) = &self.taskbar {
             tb.restore();
         }
-        for s in self.others.drain(..) {
-            s.destroy();
-        }
+        self.drop_others();
         if let Some(c) = self.collector.take() {
             c.stop();
         }
@@ -2237,7 +2242,8 @@ unsafe extern "system" fn shell_event_proc(
             // (not while it changes size or edge: the Windows 10 task list would be shrunk with
             // the old measures; the next tick finds the taskbar afresh)
             // (a second taskbar's strip as well; the strips only, an open panel stays as it is)
-            if app.taskbar.as_ref().is_some_and(|t| t.tray == hwnd && t.alive()) || app.others.iter().any(|s| s.tray() == hwnd) {
+            // (the main strip is placed too: never while its taskbar changes)
+            if app.taskbar.as_ref().is_some_and(|t| t.alive() && (t.tray == hwnd || app.others.iter().any(|s| s.tray() == hwnd))) {
                 app.render_strip();
             }
         });
@@ -2338,8 +2344,9 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             // one look at the interfaces (and the external IP) 2 s after the first notice of a
             // burst, however long the burst goes on
             if !NET_SETTLING.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                unsafe {
-                    SetTimer(hwnd, TIMER_NET_SETTLE, 2000, None);
+                // (no timer: no flag left set for good, the next notice tries again)
+                if unsafe { SetTimer(hwnd, TIMER_NET_SETTLE, 2000, None) } == 0 {
+                    NET_SETTLING.store(false, std::sync::atomic::Ordering::Relaxed);
                 }
             }
             LRESULT(0)
@@ -2453,9 +2460,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                     app.hover = None;
                     app.hover_tracked = false;
                     app.drag = None;
-                    for s in app.others.drain(..) {
-                        s.destroy();
-                    }
+                    app.drop_others();
                     app.tick();
                 });
                 return LRESULT(0);
@@ -3138,12 +3143,13 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
             LRESULT(0)
         }
         WM_LBUTTONUP => {
-            let _ = ReleaseCapture();
+            // (released first: letting go of the capture sends WM_CAPTURECHANGED, which cancels)
             with_app(|app| win(app).release());
+            let _ = ReleaseCapture();
             LRESULT(0)
         }
         WM_CAPTURECHANGED => {
-            with_app(|app| win(app).release());
+            with_app(|app| win(app).cancel());
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {

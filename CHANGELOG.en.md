@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to eleventh review of the whole program**: 103 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to twelfth review of the whole program**: 116 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-103.svg" alt="103 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-116.svg" alt="116 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -113,7 +113,6 @@
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Several network changes in a row (VPN, WSL, a wobbly adapter) trigger just one external IP lookup |
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | A ping target with only IPv6 addresses is no longer looked up again every 5 seconds |
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Loose parts at the top of a window stay in their grey box when moved instead of stretching it over the next section |
-| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling removes the administrator logon task even when it is not visible without administrator rights |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | An autostart that pointed at a portable copy points at the installed one after installing |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The installer waits up to 60 seconds for the running app to quit instead of ending with none running |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | A failed copy keeps the old program and its version in Apps instead of a new app with the old sensor helper |
@@ -128,6 +127,20 @@
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip on other monitors follows an auto-hiding taskbar at once |
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | When Explorer crashes, no floating strip of another monitor stays on top of everything |
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: new notification icons or a changed search box no longer push the task buttons under others |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | An administrator logon task that started a portable copy starts the installed one after installing; “No” to the autostart question turns an existing autostart off |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A drive that no longer reports SMART values shows “no response” instead of its old temperature for weeks |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The crash protection for drives survives a clean-up of the temp folder |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | SMART values read through Windows name their drive and do not go to a new one after a USB swap |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | When a drag over the bars is cut off (Alt+Tab, a message box), the period stays as it was |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The statistics window repaints only when something under the mouse changes and no longer holds up the sampling meanwhile |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The tip and the drag pick the same bar at the border of two bars |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | A camera or microphone record a Store app left open no longer costs processor time |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | The charge curve starts afresh after sleep instead of joining the time before |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | In customise mode “more drives” opens the other drives |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The CPU and GPU table no longer asks for administrator rights while the sensor helper starts or when only the PawnIO driver is missing |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Voltages show the same number of decimals in the CPU and the sensors window |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “−” at an alert's duration no longer raises a shorter value set by hand |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | The time in sensors.log no longer depends on the regional settings |
 
 </details>
 

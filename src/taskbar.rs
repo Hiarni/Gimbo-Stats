@@ -22,8 +22,8 @@ pub struct Taskbar {
     /// Windows 10 only: the task-list host we shrink to make room.
     pub rebar: Option<HWND>,
     pub rebar_original: std::cell::Cell<Option<RECT>>,
-    /// Windows 10: the task list's rect we last asked for, and when
-    rebar_set: std::cell::Cell<Option<(RECT, std::time::Instant)>>,
+    /// Windows 10: the task list's rects of our own last moves (where it was, where we put it)
+    rebar_ours: std::cell::RefCell<Vec<RECT>>,
     /// Windows 10: the taskbar's client size when `rebar_original` was taken
     size: (i32, i32),
     /// last rect handed to SetWindowPos (taskbar client coords), to skip repeating it
@@ -42,7 +42,7 @@ pub fn find(floating: bool) -> Option<Taskbar> {
     // Windows 11 keeps an unused ReBarWindow32 around; only Windows 10 lays the task list out in it
     let rebar = if crate::util::is_windows11() { None } else { find_child(tray, "ReBarWindow32") };
     let rebar_original = std::cell::Cell::new(rebar.and_then(|r| child_rect(tray, r)));
-    let mut tb = Taskbar { floating, tray, notify, rebar, rebar_original, rebar_set: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) };
+    let mut tb = Taskbar { floating, tray, notify, rebar, rebar_original, rebar_ours: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) };
     tb.size = tb.size_now();
     Some(tb)
 }
@@ -85,7 +85,7 @@ impl Taskbar {
     /// finds it); Windows 10 has a ClockButton. The task list there is never resized.
     pub fn secondary(tray: HWND, floating: bool) -> Taskbar {
         let notify = find_child(tray, "ClockButton");
-        Taskbar { floating, tray, notify, rebar: None, rebar_original: Default::default(), rebar_set: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) }
+        Taskbar { floating, tray, notify, rebar: None, rebar_original: Default::default(), rebar_ours: Default::default(), size: (0, 0), placed: std::cell::Cell::new(None) }
     }
 
     /// The taskbar still exists; on Windows 10 also at the size its task list was measured at
@@ -225,7 +225,7 @@ impl Taskbar {
                     if cur.right != desired_right || cur.left != desired_left {
                         // asynchronous: a hanging Explorer must not hang the strip with it
                         let _ = SetWindowPos(rebar, None, desired_left, cur.top, desired_right - desired_left, cur.bottom - cur.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-                        self.rebar_set.set(Some((RECT { left: desired_left, right: desired_right, ..cur }, std::time::Instant::now())));
+                        self.ours(cur, RECT { left: desired_left, right: desired_right, ..cur });
                     }
                 }
             }
@@ -285,7 +285,7 @@ impl Taskbar {
                     let desired_top = if position == "left" { (y + len + 2).clamp(orig.top, orig.bottom) } else { orig.top };
                     if cur.bottom != desired_bottom || cur.top != desired_top {
                         let _ = SetWindowPos(rebar, None, cur.left, desired_top, cur.right - cur.left, desired_bottom - desired_top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-                        self.rebar_set.set(Some((RECT { top: desired_top, bottom: desired_bottom, ..cur }, std::time::Instant::now())));
+                        self.ours(cur, RECT { top: desired_top, bottom: desired_bottom, ..cur });
                     }
                 }
             }
@@ -302,19 +302,28 @@ impl Taskbar {
     }
 
     /// Windows 10: the task list's own rect, before we shrank it. Explorer lays the list out
-    /// anew (a tray icon came, the search box changed): it no longer sits where we put it a
-    /// moment ago, and where it sits now is its new own rect.
+    /// anew (a tray icon came, the search box changed): it sits where none of our own last
+    /// moves put it or found it (an asynchronous one may not have landed yet), and where it
+    /// sits now is its new own rect.
     pub fn rebar_original(&self) -> Option<RECT> {
-        if let (Some(rebar), Some((set, at))) = (self.rebar, self.rebar_set.get()) {
-            // (a second for our own asynchronous move to land)
-            if at.elapsed() >= std::time::Duration::from_secs(1) {
-                if let Some(cur) = child_rect(self.tray, rebar).filter(|c| *c != set) {
+        if let Some(rebar) = self.rebar {
+            let mut ours = self.rebar_ours.borrow_mut();
+            if !ours.is_empty() {
+                if let Some(cur) = child_rect(self.tray, rebar).filter(|c| !ours.contains(c)) {
                     self.rebar_original.set(Some(cur));
-                    self.rebar_set.set(None);
+                    ours.clear();
                 }
             }
         }
         self.rebar_original.get()
+    }
+
+    /// A move of the task list from `from` to `to`, kept with the few before it.
+    fn ours(&self, from: RECT, to: RECT) {
+        let mut ours = self.rebar_ours.borrow_mut();
+        ours.extend([from, to]);
+        let extra = ours.len().saturating_sub(6);
+        ours.drain(..extra);
     }
 
     /// Undo the Windows 10 task-list shrink.

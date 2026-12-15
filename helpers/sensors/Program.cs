@@ -1,4 +1,4 @@
-// Gimbo Stats sensor helper.
+﻿// Gimbo Stats sensor helper.
 //
 // Reads hardware sensors with LibreHardwareMonitorLib (MPL-2.0, unmodified) and prints them as
 // tab-separated lines, one batch per interval:
@@ -379,7 +379,7 @@ static class Program
             if (!s.Value.HasValue) continue;
             float v = s.Value.Value;
             if (float.IsNaN(v) || float.IsInfinity(v)) continue;
-            o.WriteLine(string.Join("\t", "S", hw.HardwareType.ToString(), Clean(hw.Name), s.SensorType.ToString(), Clean(s.Name), v.ToString("R", CultureInfo.InvariantCulture), s.Identifier.ToString()));
+            o.WriteLine(string.Join("\t", "S", hw.HardwareType.ToString(), Clean(hw.Name), s.SensorType.ToString(), Clean(s.Name), v.ToString("R", CultureInfo.InvariantCulture), Clean(s.Identifier.ToString())));
         }
         foreach (var sub in hw.SubHardware) Emit(o, sub, ring0);
     }
@@ -425,7 +425,7 @@ static class Program
         }
     }
 
-    static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Trim();
+    internal static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Trim();
 }
 
 sealed class UpdateVisitor : IVisitor
@@ -561,7 +561,7 @@ sealed class DriveWorker
         return t < 0 || marker.Substring(t + 1).Trim() == name;
     }
 
-    static string MarkerOf(int drive, string kind) => Path.Combine(Path.GetTempPath(), $"GimboStats.Sensors.drive{drive}.{kind}");
+    static string MarkerOf(int drive, string kind) => Path.Combine(Log.Dir(), $"GimboStats.Sensors.drive{drive}.{kind}");
 
     /// The marker of `kind` left for the drive `name`: under this number, else under any other
     /// (numbers shift when a USB drive comes or goes); one without a name only under this number.
@@ -569,7 +569,7 @@ sealed class DriveWorker
     {
         var own = MarkerOf(drive, kind);
         if (File.Exists(own) && SameDrive(File.ReadAllText(own), name)) return own;
-        foreach (var f in Directory.GetFiles(Path.GetTempPath(), $"GimboStats.Sensors.drive*.{kind}"))
+        foreach (var f in Directory.GetFiles(Log.Dir(), $"GimboStats.Sensors.drive*.{kind}"))
         {
             string text;
             try { text = File.ReadAllText(f); } catch { continue; }
@@ -582,7 +582,7 @@ sealed class DriveWorker
     static bool Fresh(string marker) => marker != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < AvoidFor;
 
     /// While the library opens the drives (it asks every one of them then).
-    static string OpeningMarker(string kind) => Path.Combine(Path.GetTempPath(), "GimboStats.Sensors.opening" + kind);
+    static string OpeningMarker(string kind) => Path.Combine(Log.Dir(), "GimboStats.Sensors.opening" + kind);
 
     public static void Opening(bool on)
     {
@@ -633,9 +633,16 @@ sealed class DriveWorker
     {
         try
         {
-            var dir = Path.GetTempPath();
-            // the markers of Windows Stats (the name until 2.3.5)
-            foreach (var old in Directory.GetFiles(dir, "WindowsStats.Sensors.drive*.*")) File.Delete(old);
+            var dir = Log.Dir();
+            // the markers of Windows Stats (the name until 2.3.5), and this helper's own up to
+            // 3.0.15, in the temp folder: moved over once
+            var temp = Path.GetTempPath();
+            foreach (var old in Directory.GetFiles(temp, "WindowsStats.Sensors.drive*.*")) File.Delete(old);
+            foreach (var old in Directory.GetFiles(temp, "GimboStats.Sensors.*"))
+            {
+                var to = Path.Combine(dir, Path.GetFileName(old));
+                try { if (File.Exists(to)) File.Delete(old); else File.Move(old, to); } catch { }
+            }
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crashed")) File.Delete(old);
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crash")) File.Delete(old);
             var left = Directory.GetFiles(dir, "GimboStats.Sensors.drive*.reading");
@@ -747,7 +754,7 @@ sealed class DriveWorker
                         // take seconds and holds the gate (the other drives) meanwhile
                         windowsAsked = true;
                         windowsAt = Environment.TickCount;
-                        try { win = WmiSmart.Read(drive); }
+                        try { win = WmiSmart.Read(drive, Hardware.Name); }
                         finally { Gate.Release(); }
                     }
                     else kept = true;
@@ -760,7 +767,9 @@ sealed class DriveWorker
                 }
                 if (win != null && (win.Length > 0 || got == null)) got = win;
             }
-            if (smart && !kept)
+            // (fresh only when values came: a drive that had them and has none now goes to
+            // "no response" instead of its old ones, its temperature among them, kept for weeks)
+            if (smart && !kept && (got?.Length > 0 || lines.Length == 0))
             {
                 smartAt = Environment.TickCount;
                 Interlocked.Exchange(ref smartWaits, 0);
@@ -826,7 +835,7 @@ static class WmiSmart
 
     /// The drive's D and A lines; empty: Windows has no SMART data for it; null: the query
     /// failed (asked again later).
-    public static string[] Read(int drive)
+    public static string[] Read(int drive, string model)
     {
         if (drive < 0) return new string[0];
         try
@@ -871,7 +880,9 @@ static class WmiSmart
             var lines = new System.Collections.Generic.List<string>
             {
                 string.Join("\t", "D", d, failing ? "Bad" : "Unknown", "", n(hours), n(cycles), "", "",
-                    temp > 0 && temp < 100 ? temp.ToString(CultureInfo.InvariantCulture) : "", "", "", "0", ""),
+                    temp > 0 && temp < 100 ? temp.ToString(CultureInfo.InvariantCulture) : "", "", "", "0", "",
+                    // (the name the app matches, as on the library's line)
+                    Program.Clean(model)),
             };
             lines.AddRange(attrs);
             return lines.ToArray();
@@ -910,17 +921,25 @@ static class Log
 {
     static readonly object Gate = new object();
 
+    /// The folder of Gimbo Stats' own files (also the crash markers: a cleaned-up temp folder
+    /// would lose them, and a drive that crashes the helper would be tried again).
+    public static string Dir()
+    {
+        string dir = Environment.GetEnvironmentVariable("GIMBO_STATS_HOME");
+        if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboStats");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     public static void Write(string text)
     {
         try
         {
-            string dir = Environment.GetEnvironmentVariable("GIMBO_STATS_HOME");
-            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboStats");
-            string path = Path.Combine(dir, "sensors.log");
+            string path = Path.Combine(Dir(), "sensors.log");
             lock (Gate)
             {
                 if (File.Exists(path) && new FileInfo(path).Length > 256 * 1024) File.Delete(path);
-                File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {text}\r\n");
+                File.AppendAllText(path, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] " + text + "\r\n");
             }
         }
         catch { }

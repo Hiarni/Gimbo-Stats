@@ -516,6 +516,10 @@ impl Popup {
         if !self.editing || !self.in_view(cy) || cx >= self.col_right {
             return false;
         }
+        // (the link to the further drives opens them also while customising: their ticks too)
+        if self.hit_at(x, y).is_some_and(|h| matches!(h.action, Action::MoreDisks)) {
+            return false;
+        }
         let ay = cy + self.scroll;
         // the innermost part under the mouse that has siblings to change places with
         let movable = |b: &&Band| ay >= b.y0 && ay < b.y1 && self.layout.places.get(&b.key).is_some_and(|p| p.0.len() > 1);
@@ -2308,7 +2312,6 @@ impl Ui<'_> {
     }
 }
 
-/// A row of the sensors panel by key: `prefix` names the hardware, `ends` the value.
 /// "Ø 1620 MHz · max. 2100 MHz": the running figures of a value as a small tag.
 fn stat_tag(s: Option<crate::metrics::sensorview::Stat>, f: impl Fn(f32) -> String) -> Option<String> {
     let s = s?;
@@ -2331,6 +2334,7 @@ fn stat_row(ui: &mut Ui, label: &str, value: &str, tag: Option<String>) {
     ui.tag_row(label, tag.as_deref().map(|s| (s, tc)), value, vc);
 }
 
+/// A row of the sensors panel by key: `prefix` names the hardware, `ends` the value.
 fn sensor_row<'a>(groups: &'a [crate::metrics::sensorview::Group], prefix: &str, ends: &[&str]) -> Option<&'a crate::metrics::sensorview::Row> {
     groups.iter().flat_map(|g| g.rows.iter()).find(|r| r.key.starts_with(prefix) && ends.iter().any(|e| r.key.ends_with(e)))
 }
@@ -2349,11 +2353,9 @@ fn watt_now(v: f32) -> String {
 fn watt(v: f32) -> String {
     format!("{v:.0} W")
 }
-fn volt_now(v: f32) -> String {
-    format!("{} V", crate::util::format_decimal(v as f64, 3))
-}
+/// (three places, as in the sensors panel)
 fn volt(v: f32) -> String {
-    format!("{} V", crate::util::format_decimal(v as f64, 2))
+    format!("{} V", crate::util::format_decimal(v as f64, 3))
 }
 
 /// The table "Usage and temperature": one line per sensor row found (label, how the current
@@ -2361,7 +2363,9 @@ fn volt(v: f32) -> String {
 fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)]) {
     if rows.is_empty() {
         // without administrator rights the helper reads no CPU power or voltage
-        let why = if m.helper_enabled && !(m.helper.elevated && m.helper.pawnio) { t("popup.needs_admin") } else { t("popup.not_available") };
+        // (as in the SMART and sensors panels: not while the helper still starts, nor when it
+        // has the rights and only the PawnIO driver is missing)
+        let why = if m.helper_enabled && m.helper.running && !m.helper.elevated { t("popup.needs_admin") } else { t("popup.not_available") };
         ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
         return;
     }
@@ -2374,8 +2378,6 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
             // a hot temperature keeps its warning colour
             let col = match r.value {
                 crate::metrics::sensorview::Value::Temp(v) => temp_color(v, ui.t.minor),
-                // current watts in red everywhere
-                crate::metrics::sensorview::Value::Power(_) => ui.t.minor,
                 _ => ui.t.minor,
             };
             let (a, lo, hi) = match m.sensor_stats.get(&r.key) {
@@ -2452,7 +2454,7 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
         rows.push((t("popup.temperature"), r, deg_now, deg));
     }
     if let Some(r) = sensor_row(&groups, "cpu|", &["|voltage"]) {
-        rows.push((t("popup.voltage"), r, volt_now, volt));
+        rows.push((t("popup.voltage"), r, volt, volt));
     }
     ui.group(&t("popup.usage_temp"));
     usage_table(ui, m, &rows);
@@ -3286,8 +3288,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
 }
 
 /// Value text and the short figure in front of it ("Ø 49° · max. 74°", "13%", "71%") of one
-/// row of the sensors panel.
-/// The value of a sensor row and its small tag; true when the tag is the average / maximum.
+/// row of the sensors panel; true when the tag is the average / maximum.
 fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sensorview::SensorStats) -> (String, Option<String>, bool) {
     use crate::metrics::sensorview::{Track, Value};
     use crate::util::format_decimal;

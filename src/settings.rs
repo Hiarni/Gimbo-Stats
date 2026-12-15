@@ -691,7 +691,10 @@ impl Settings {
                 if let Some(c) = Color::from_hex(&before) {
                     p.set_color(c);
                 }
-                p.last = Some(before);
+                // (only a colour picked in this picker is replaced among the recent ones)
+                if p.last.is_some() {
+                    p.last = Some(before);
+                }
                 let (target, raw) = (p.target, p.before_hex.clone()?);
                 self.invalidate();
                 return Some(cfg_fx(move |c| if raw.is_empty() { target.reset(c) } else { target.set(c, &raw) }));
@@ -1025,7 +1028,7 @@ impl Settings {
         let max_scroll = (self.content_h + bottom - h).max(0);
         self.scroll = self.scroll.min(max_scroll);
         let hover = self.mouse;
-        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, clip_top: 0, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors, groups_prev: &self.group_h, groups: Vec::new(), group: None, sub: false, disabled: false };
+        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors, groups_prev: &self.group_h, groups: Vec::new(), group: None, sub: false, disabled: false };
         match self.page {
             0 => page_general(&mut ui, cfg, autostart),
             1 => page_taskbar(&mut ui, cfg),
@@ -1135,7 +1138,6 @@ struct Ui<'a> {
     y: i32,
     hits: &'a mut Vec<Hit>,
     mouse: Option<(i32, i32)>,
-    clip_top: i32,
     /// the text field being edited, and where its text started on this paint
     edit: Option<&'a Edit>,
     edit_origin: Option<(i32, FontSpec)>,
@@ -1163,14 +1165,14 @@ impl Ui<'_> {
     }
 
     fn hit(&mut self, r: RECT, e: Effect) {
-        if r.bottom > self.clip_top && !self.disabled {
+        if r.bottom > 0 && !self.disabled {
             self.hits.push(Hit { rect: r, effect: e, keep_picker: false });
         }
     }
 
     /// A hit that belongs to the open colour picker (a click there leaves it open).
     fn hit_keep(&mut self, r: RECT, e: Effect) {
-        if r.bottom > self.clip_top && !self.disabled {
+        if r.bottom > 0 && !self.disabled {
             self.hits.push(Hit { rect: r, effect: e, keep_picker: true });
         }
     }
@@ -2314,7 +2316,7 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
                 r,
                 off2,
                 &format!("{} {}", rule.seconds, t("settings.seconds_short")),
-                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = x.seconds.saturating_sub(10).max(10) }),
+                cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = step_down(x.seconds as f32, 10.0, 10.0) as u32 }),
                 cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.seconds = step_up(x.seconds as f32, 10.0, 600.0) as u32 }),
             );
         }

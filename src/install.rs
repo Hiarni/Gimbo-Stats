@@ -308,6 +308,12 @@ pub fn install(quiet: bool) -> bool {
     if crate::util::run_entry_exists() {
         crate::util::set_run_entry(Some(&installed), true);
     }
+    // the same for the logon task of the administrator option (rights needed: asked below
+    // when not scripted)
+    if crate::admin::task_starts_other(&installed) {
+        let done = crate::admin::is_elevated() && crate::admin::create_task(&installed);
+        crate::log!("install: the logon task started another copy{}", if done { "; now this one" } else { "" });
+    }
     if quiet {
         // scripted (winget, scripts): no questions, no autostart; started again only if the
         // install closed a running copy, so an upgrade does not leave the taskbar without it.
@@ -318,11 +324,13 @@ pub fn install(quiet: bool) -> bool {
         }
         return true;
     }
-    if message(&t("install.autostart"), MB_YESNO | MB_ICONQUESTION) == IDYES {
-        // with the administrator option through the logon task (Windows asks once)
+    // with the administrator option through the logon task (Windows asks once); "no" turns an
+    // autostart there already off (a portable copy's, now pointing here)
+    let yes = message(&t("install.autostart"), MB_YESNO | MB_ICONQUESTION) == IDYES;
+    crate::admin::refresh_task();
+    if yes || crate::admin::autostart_enabled() {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
-        crate::admin::refresh_task();
-        crate::admin::set_autostart(true, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
+        crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
     }
     // started in its own folder: it must not keep the unpacked download folder in use
     let _ = std::process::Command::new(&installed).current_dir(&dir).spawn();

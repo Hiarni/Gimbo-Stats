@@ -253,6 +253,11 @@ pub trait Page {
     fn mouse_leave(&mut self);
     /// button up or capture lost
     fn release(&mut self);
+    /// Capture taken away mid-drag (Alt+Tab, a message box): what the drag would choose is
+    /// dropped; the button-up's `release` came before it otherwise.
+    fn cancel(&mut self) {
+        self.release()
+    }
     fn over_control(&self, x: i32, y: i32) -> bool;
     fn hide(&mut self) {
         self.page().hide()

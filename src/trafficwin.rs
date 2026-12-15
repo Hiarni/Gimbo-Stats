@@ -172,8 +172,11 @@ impl Page for TrafficWin {
     fn page(&mut self) -> &mut PageWin {
         &mut self.page
     }
-    /// Mouse moved: always redrawn (the chart follows the pointer).
+    /// Mouse moved: repainted when what is under the pointer changes, over the chart (its tip
+    /// follows the pointer), while dragging, or at the scroll bar; not for every move.
     fn mouse_move(&mut self, x: i32, y: i32) {
+        let under = |w: &Self, m: Option<(i32, i32)>| m.map(|(mx, my)| (w.hit_index(mx, my), w.slot_at(mx, my, false), w.page.bar.over(mx, my)));
+        let before = under(self, self.page.mouse);
         self.page.mouse = Some((x, y));
         if let Some(s) = self.page.bar.drag_to(y) {
             self.page.scroll = s;
@@ -183,7 +186,10 @@ impl Page for TrafficWin {
                 self.drag = Some((a, b));
             }
         }
-        self.page.invalidate();
+        let now = under(self, self.page.mouse);
+        if now != before || now.is_some_and(|u| u.1.is_some() || u.2) || self.drag.is_some() || self.page.bar.dragging() {
+            self.page.invalidate();
+        }
     }
     fn mouse_leave(&mut self) {
         if self.drag.is_none() {
@@ -215,6 +221,12 @@ impl Page for TrafficWin {
             }
         }
         self.page.invalidate();
+    }
+    fn cancel(&mut self) {
+        if self.drag.take().is_some() {
+            self.page.invalidate();
+        }
+        self.release();
     }
     fn over_control(&self, x: i32, y: i32) -> bool {
         self.hit_index(x, y).is_some()
@@ -404,11 +416,13 @@ impl TrafficWin {
         self.hits.clear();
         let mut chart = None;
         let mut hits = Vec::new();
-        let end = traffic::with(|st| {
+        // a copy: painting holds no lock the sampling waits on every second
+        let st = traffic::with(|st| st.clone());
+        let end = {
             let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, x: pad, w: w - pad * 2, y: f.th.s(18.0) - self.page.scroll, hits: &mut hits, mouse: self.page.mouse };
-            draw(&mut ui, self, st, cfg, &mut chart);
+            draw(&mut ui, self, &st, cfg, &mut chart);
             ui.y + self.page.scroll
-        });
+        };
         self.page.bar.draw(&mut f.canvas, f.th.scale, f.th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         self.hits = hits;
         self.chart = chart;
@@ -1028,8 +1042,8 @@ fn draw_chart(ui: &mut Ui, win: &TrafficWin, buckets: &[Bucket]) -> ChartGeom {
         if my < y || my >= y + h || mx < cx || mx >= cx + cw {
             return None;
         }
-        let i = ((mx - cx) as f32 / slot) as usize;
-        (i < buckets.len()).then_some(i)
+        // (the same rounding as the bars and the drag: a border pixel belongs to one slot)
+        (0..buckets.len()).find(|&i| mx < cx + (slot * (i + 1) as f32).round() as i32)
     });
     let sel = win.drag.map(|(a, b)| (a.min(b), a.max(b)));
     let scale = |v: u64| ch as f32 * (v as f64 / max as f64) as f32;

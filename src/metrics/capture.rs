@@ -270,8 +270,13 @@ pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
         return Vec::new();
     }
     // Store apps need the executable paths; collected only when such a record claims use
-    let needs_paths = records.iter().any(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_)));
-    let paths: Vec<(String, u64)> = if needs_paths { procs.iter().filter_map(|p| Some((image_path(p.pid)?, p.created as u64))).collect() } else { Vec::new() };
+    // (only processes started before the latest such record began can be its user: a record a
+    // crash left open would otherwise cost every process's path every round, for weeks)
+    let latest = records.iter().filter(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_))).map(|r| r.start).max();
+    let paths: Vec<(String, u64)> = match latest {
+        Some(latest) => procs.iter().filter(|p| p.created as u64 <= latest).filter_map(|p| Some((image_path(p.pid)?, p.created as u64))).collect(),
+        None => Vec::new(),
+    };
     // (as for a desktop program: one started after the use began is a new run, the record that
     // of one that crashed before saying it stopped)
     in_use(&records, now_filetime(), |r| match &r.owner {

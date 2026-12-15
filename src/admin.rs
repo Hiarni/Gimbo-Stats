@@ -244,6 +244,11 @@ pub fn repair_task() {
     crate::log!("autostart task: started {cmd}, which is gone; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
 }
 
+/// The logon task starts another copy than `exe` (a portable one), which is still there.
+pub fn task_starts_other(exe: &Path) -> bool {
+    task_command().is_some_and(|c| c.is_ascii() && !c.is_empty() && Path::new(&c).exists() && !c.eq_ignore_ascii_case(&exe.to_string_lossy()))
+}
+
 /// Remove the logon task `name` (this one's, or an old one; administrator rights needed).
 pub fn delete_task(name: &str) -> bool {
     let ok = run_schtasks(&["/Delete", "/TN", name, "/F"]);
@@ -394,9 +399,7 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
             }
             ok
         } else {
-            // (without administrator rights an older task may not be visible: asked to remove it
-            // anyway, or an uninstall would leave it starting whatever is put at its path)
-            let ok = (elevated && !task_present()) || task(false);
+            let ok = !task_present() || task(false);
             crate::util::set_run_entry(None, false);
             ok
         }

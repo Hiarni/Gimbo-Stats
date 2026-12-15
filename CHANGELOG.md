@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Vierte bis elfte Prüfung des ganzen Programms**: 103 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis zwölfte Prüfung des ganzen Programms**: 116 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-103.svg" alt="103 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-116.svg" alt="116 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -113,7 +113,6 @@
 | <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Mehrere Netzwerkmeldungen kurz hintereinander (VPN, WSL, wackelnder Adapter) lösen nur noch eine Abfrage der externen IP aus |
 | <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Ein Ping-Ziel mit nur IPv6-Adressen wird nicht mehr alle 5 Sekunden neu nachgeschlagen |
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Lose Teile oben im Fenster bleiben beim Verschieben im grauen Kasten, statt ihn über den nächsten Abschnitt zu ziehen |
-| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Die Deinstallation entfernt die Admin-Startaufgabe auch dann, wenn sie ohne Adminrechte nicht sichtbar ist |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Ein Autostart, der auf eine portable Kopie zeigte, zeigt nach der Installation auf die installierte |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Der Installer wartet bis zu 60 Sekunden auf das Beenden der laufenden App, statt danach gar keine laufen zu lassen |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Scheitert das Kopieren, bleibt das alte Programm samt Version unter Apps, statt neuer App mit altem Sensor-Helfer |
@@ -128,6 +127,20 @@
 | <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste auf weiteren Monitoren folgt einer automatisch ausgeblendeten Taskleiste sofort |
 | <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Stürzt Explorer ab, bleibt keine schwebende Leiste eines weiteren Monitors über allem stehen |
 | <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Neue Symbole im Infobereich oder ein umgestelltes Suchfeld schieben die Programmknöpfe nicht mehr unter andere |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Eine Admin-Startaufgabe, die eine portable Kopie startete, startet nach der Installation die installierte; „Nein“ bei der Autostart-Frage schaltet einen vorhandenen Autostart ab |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Eine SSD, die keine SMART-Werte mehr liefert, zeigt „keine Antwort“ statt wochenlang ihrer alten Temperatur |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Der Absturzschutz für Laufwerke übersteht das Aufräumen des Temp-Ordners |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | SMART-Werte über Windows nennen ihr Laufwerk und gehen nach einem USB-Tausch nicht an das neue |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Wird das Ziehen über die Balken unterbrochen (Alt+Tab, eine Meldung), bleibt der Zeitraum, wie er war |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Das Statistikfenster zeichnet nur noch neu, wenn sich unter der Maus etwas ändert, und hält die Messung dabei nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Tooltip und Ziehen treffen an der Grenze zweier Balken denselben Balken |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Ein liegengebliebener Kamera- oder Mikrofon-Eintrag einer Store-App kostet keine Rechenzeit mehr |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Die Ladekurve beginnt nach dem Ruhezustand neu, statt die Zeit davor anzuhängen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Im Anpassen-Modus öffnet „weitere Laufwerke“ die übrigen Laufwerke |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Die CPU- und GPU-Tabelle verlangt keine Adminrechte mehr, solange der Sensor-Helfer startet oder nur der Treiber PawnIO fehlt |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Spannungen zeigen im CPU- und im Sensorfenster gleich viele Nachkommastellen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „−“ bei der Alarmdauer erhöht einen kürzeren, von Hand eingetragenen Wert nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Die Zeit in sensors.log hängt nicht mehr von der Ländereinstellung ab |
 
 </details>
 

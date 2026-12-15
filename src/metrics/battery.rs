@@ -341,6 +341,12 @@ impl Track {
         if self.history.is_empty() && fake().is_some() {
             self.seed_fake(now, clock);
         }
+        // back from sleep: the points before would join those after as if no time had passed
+        // ("the last 3 hours" would not be)
+        if self.last.is_some_and(|t| now.duration_since(t).as_secs_f32() > 60.0) {
+            self.history.clear();
+            self.last_hist = None;
+        }
         if self.last_hist.is_none_or(|t| now.duration_since(t) >= HISTORY_EVERY) {
             if self.history.len() >= HISTORY_LEN {
                 self.history.pop_front();
@@ -579,6 +585,8 @@ mod tests {
         let slept = Battery { level: 0.45, ..on_bat };
         let after = Some(BatteryDetail { rate_mw: -8_000, remaining_mwh: 18_000, max_mwh: 40_000 });
         tr.update(Some(slept), after, t0 + Duration::from_secs(3610), 660);
+        // the curve starts afresh after the sleep, with the level now
+        assert_eq!(tr.history.iter().copied().collect::<Vec<_>>(), vec![0.45]);
         let u = tr.unplug.unwrap();
         assert_eq!(u.since, t0 + Duration::from_secs(3599));
         // the 5 % and 2 Wh lost asleep are taken off the start too
