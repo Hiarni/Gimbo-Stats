@@ -150,6 +150,8 @@ pub struct Store {
     /// data-cap warning already given: (period start, 80 or 100)
     pub warned: (Day, u32),
     total: (u64, u64),
+    /// samples dropped in a row as before "since" (not saved)
+    skipped: u32,
 }
 
 fn add_cell(cells: &mut Vec<Cell>, adapter: u16, rx: u64, tx: u64) {
@@ -176,9 +178,18 @@ impl Store {
         // a day before counting began is a clock set back for a moment (an empty BIOS battery,
         // before the time sync): counted, it would stay in the charts and in "since" for good
         // (a time zone change moves the day by one at most)
-        if (rx == 0 && tx == 0) || self.since.is_some_and(|s| day < s - 1) {
+        if rx == 0 && tx == 0 {
             return;
         }
+        // an hour of them: the clock is right and "since" came from a clock that ran ahead
+        if self.since.is_some_and(|s| day < s - 1) {
+            self.skipped += 1;
+            if self.skipped < 3600 {
+                return;
+            }
+            self.since = Some(day);
+        }
+        self.skipped = 0;
         let id = self.adapter_id(adapter);
         add_cell(self.days.entry(day).or_default(), id, rx, tx);
         add_cell(self.hours.entry(day as i64 * 24 + hour as i64).or_default(), id, rx, tx);
@@ -832,6 +843,18 @@ mod tests {
         s.prune(today);
         assert_eq!(s.hours.keys().copied().collect::<Vec<_>>(), vec![(today - 1) as i64 * 24 + 10]);
         assert_eq!(s.total(), (1814, 180));
+    }
+
+    #[test]
+    fn a_since_from_a_clock_ahead_gives_way_after_an_hour() {
+        let mut s = sample();
+        let real = s.since.unwrap() - 30;
+        for _ in 0..3599 {
+            s.add(real, 0, "Realtek PCIe GbE", 5, 5);
+        }
+        assert!(!s.days.contains_key(&real));
+        s.add(real, 0, "Realtek PCIe GbE", 5, 5);
+        assert_eq!((s.since, s.days.keys().next().copied()), (Some(real), Some(real)));
     }
 
     #[test]

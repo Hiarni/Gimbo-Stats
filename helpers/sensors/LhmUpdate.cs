@@ -129,9 +129,14 @@ static class LhmUpdate
             // keep the current files, then put the new ones in place
             Line("P", "install");
             if (Directory.Exists(backup)) Directory.Delete(backup, true);
-            Directory.CreateDirectory(backup);
+            // copied to a folder of its own first: a backup cut short (the PC went off) would
+            // count as whole, and putting it back would delete the libraries it lacks
+            string partial = backup + ".tmp";
+            if (Directory.Exists(partial)) Directory.Delete(partial, true);
+            Directory.CreateDirectory(partial);
             foreach (var f in Directory.GetFiles(Dir, "*.dll").Concat(Directory.GetFiles(Dir, "*.exe.config")))
-                File.Copy(f, Path.Combine(backup, Path.GetFileName(f)), true);
+                File.Copy(f, Path.Combine(partial, Path.GetFileName(f)), true);
+            Directory.Move(partial, backup);
             swapped = true;
             foreach (var f in Directory.GetFiles(staging, "*.dll"))
             {
@@ -174,7 +179,7 @@ static class LhmUpdate
     }
 
     /// In the backup folder: the update it was kept for succeeded.
-    const string Done = "done";
+    internal const string Done = "done";
 
     internal static string Code(Exception e)
     {
@@ -442,7 +447,7 @@ static class LhmUpdate
     }
 
     /// Put the saved files back and remove the ones the update added.
-    static void Restore(string backup)
+    internal static void Restore(string backup)
     {
         try
         {

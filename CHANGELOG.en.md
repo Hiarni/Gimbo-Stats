@@ -14,12 +14,12 @@
 
 ## 3.0.16
 
-- **Fourth to ninth review of the whole program**: 75 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to tenth review of the whole program**: 88 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-75.svg" alt="75 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-88.svg" alt="88 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -87,11 +87,11 @@
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The daily update check keeps running even if the clock was once set in the future |
 | <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | After an update or a restart with administrator rights, the new version waits up to a minute for the old one instead of quitting as well after 15 seconds |
 | <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A sensor update cut off during its test (sign-out, shutdown) is offered again and undone first when installing |
-| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | An update of a portable copy leaves a README.md of your own in the same folder alone |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A portable copy in Downloads or on the desktop leaves other files beside it alone: no “.old” files deleted at start, no README, LICENSE.txt or Install.cmd replaced by an update |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A clock that is wrong for a moment no longer moves “counted since” for good and no longer deletes hourly values |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The drives and statistics windows no longer show an old highlight after a drag that ends outside or after closing |
 | <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert due during a full-screen game, a presentation or Focus comes afterwards instead of being lost |
-| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert’s duration can no longer be set below 10 seconds (the card said “for 0 s” and named no program) |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A CPU or RAM alert’s duration can no longer be set below 10 seconds, not even by hand in the settings file (the card said “for 0 s” and named no program) |
 | <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Camera and microphone alerts read more naturally |
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | With a left-aligned taskbar the strip no longer covers the weather / widgets button |
 | <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | After a change of resolution, scaling or monitor the strip reads the taskbar buttons again at once instead of up to 30 seconds later |
@@ -100,6 +100,19 @@
 | <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A USB drive that gets the number of one just pulled no longer shows that one’s SMART values |
 | <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A huge data cap entered by hand no longer triggers the warning too early |
 | <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | From the 501st hidden part on, the newest one stays hidden instead of coming back after a restart |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Waking from sleep while the app is busy no longer leaves the strip frozen on the values from before sleep |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A sensor update whose test never finished (PC switched off) is undone before an app update or a winget install, and no longer puts old libraries over the new version later |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A backup cut short before a sensor update no longer deletes intact libraries when it is put back |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A second update after a failed restart works instead of reporting “access denied” |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | After an app update, libraries only a sensor update brought still load correctly |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Quitting the app during a download or sensor update ends the helper too: winget no longer fails on a file in use |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Esc in the colour code field no longer fixes the colour: “Automatic” and palette colours stay |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A Store app like Teams that crashes mid-call no longer counts as using the camera or microphone after its next start |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A hanging drive no longer holds up saving the traffic statistics |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | With a detail window open, the program no longer reads all battery data anew every second |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Several network changes in a row (VPN, WSL, a wobbly adapter) trigger just one external IP lookup |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | A ping target with only IPv6 addresses is no longer looked up again every 5 seconds |
+| <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | Loose parts at the top of a window stay in their grey box when moved instead of stretching it over the next section |
 
 </details>
 

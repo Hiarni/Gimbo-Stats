@@ -108,7 +108,7 @@ pub struct Config {
     pub net_chart_rx: bool,
     pub net_chart_tx: bool,
     /// Show the external IP in the network popup: asked from Cloudflare (1.1.1.1) while the popup
-    /// is open. Off by default; the first click on "Fetch" turns it on.
+    /// is open. On by default; the settings turn it off.
     pub external_ip: bool,
     /// Monthly data volume in GB for the traffic warning (80 % and 100 %); 0 = off.
     pub traffic_cap_gb: u32,
@@ -591,7 +591,8 @@ impl Config {
             if !r.threshold.is_finite() {
                 r.threshold = 0.0;
             }
-            r.seconds = r.seconds.min(86_400);
+            // the settings go no lower: a load alert at once names no program (none sampled yet)
+            r.seconds = if r.metric.names_culprit() { r.seconds.clamp(10, 86_400) } else { r.seconds.min(86_400) };
         }
         // presets added in later versions (microphone, camera) appear, switched off
         for preset in crate::alerts::default_rules() {

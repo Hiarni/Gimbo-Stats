@@ -271,10 +271,12 @@ pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
     }
     // Store apps need the executable paths; collected only when such a record claims use
     let needs_paths = records.iter().any(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_)));
-    let paths: Vec<String> = if needs_paths { procs.iter().filter_map(|p| image_path(p.pid)).collect() } else { Vec::new() };
+    let paths: Vec<(String, u64)> = if needs_paths { procs.iter().filter_map(|p| Some((image_path(p.pid)?, p.created as u64))).collect() } else { Vec::new() };
+    // (as for a desktop program: one started after the use began is a new run, the record that
+    // of one that crashed before saying it stopped)
     in_use(&records, now_filetime(), |r| match &r.owner {
         Owner::Desktop(path) => desktop_running(path, r.start, procs),
-        Owner::Packaged(family) => paths.iter().any(|p| path_in_package(p, family)),
+        Owner::Packaged(family) => paths.iter().any(|(p, created)| *created <= r.start && path_in_package(p, family)),
     })
 }
 

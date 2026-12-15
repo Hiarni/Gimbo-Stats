@@ -56,7 +56,7 @@ pub fn needs(popup: Option<crate::widgets::Kind>, disk_alert: bool) -> String {
 }
 
 /// A job object that kills its processes when its last handle closes.
-fn kill_on_close_job(child: &Child) -> Option<windows::Win32::Foundation::HANDLE> {
+pub(crate) fn kill_on_close_job(child: &Child) -> Option<windows::Win32::Foundation::HANDLE> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::System::JobObjects::*;

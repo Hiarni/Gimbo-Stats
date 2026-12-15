@@ -80,6 +80,10 @@ const WATCH_MS: u32 = 5000;
 const TIMER_GLIDE: usize = 13;
 /// a sample arrived while the app was busy (a modal loop inside a handler): take it shortly
 const TIMER_DATA_RETRY: usize = 15;
+/// woken while the app was busy: the collector is told shortly (it would sleep on for good)
+const TIMER_RESUME_RETRY: usize = 16;
+/// network changes arrive in bursts (a VPN, WSL, a wobbly adapter): handled once they settle
+const TIMER_NET_SETTLE: usize = 17;
 /// auto mode, floating because the taskbar refused the strip: how often embedding is retried
 const EMBED_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -2070,6 +2074,13 @@ impl App {
     }
 
     /// Read the taskbar buttons again now (every strip), not at the next 30-second round.
+    /// Back from sleep: the collector samples again, alerts start afresh.
+    fn on_resume(&mut self) {
+        self.send(Cmd::Resume);
+        self.alerts.reset();
+        self.tick();
+    }
+
     fn poke_items(&self) {
         for w in self.items.iter().chain(self.others.iter().filter_map(|s| s.items.as_ref())) {
             w.poke();
@@ -2258,6 +2269,20 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                         }
                     }
                 }
+                TIMER_RESUME_RETRY => {
+                    if with_app(App::on_resume).is_some() {
+                        unsafe {
+                            let _ = KillTimer(hwnd, TIMER_RESUME_RETRY);
+                        }
+                    }
+                }
+                TIMER_NET_SETTLE => {
+                    unsafe {
+                        let _ = KillTimer(hwnd, TIMER_NET_SETTLE);
+                    }
+                    extip::invalidate();
+                    with_app(|app| app.send(Cmd::RefreshNet));
+                }
                 TIMER_GLIDE => {
                     with_app(|app| app.glide_frame());
                 }
@@ -2287,8 +2312,11 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             LRESULT(0)
         }
         metrics::net::WM_APP_NET => {
-            extip::invalidate();
-            with_app(|app| app.send(Cmd::RefreshNet));
+            // every notice starts the 2 s anew: one look at the interfaces (and the external IP)
+            // once they settle
+            unsafe {
+                SetTimer(hwnd, TIMER_NET_SETTLE, 2000, None);
+            }
             LRESULT(0)
         }
         winnotify::WM_APP_NOTIFY_CLICK => {
@@ -2325,11 +2353,11 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 // sent on every resume (a resume by the user also sends PBT_APMRESUMESUSPEND)
                 PBT_APMRESUMEAUTOMATIC => {
                     log!("system resumed");
-                    with_app(|app| {
-                        app.send(Cmd::Resume);
-                        app.alerts.reset();
-                        app.tick();
-                    });
+                    if with_app(App::on_resume).is_none() {
+                        unsafe {
+                            SetTimer(hwnd, TIMER_RESUME_RETRY, 100, None);
+                        }
+                    }
                 }
                 _ => {}
             }

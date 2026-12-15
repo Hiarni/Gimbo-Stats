@@ -200,8 +200,8 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
 /// `portable`: a copy that may sit in Downloads or on the desktop, so in this folder (not its
-/// subfolders, which are the program's) a README of the user's own stays; the program's other
-/// files (Install.cmd, licenses) are replaced as usual.
+/// subfolders, which are the program's) only program files replace one of the same name: a
+/// README, LICENSE.txt or Install.cmd there may be another program's or the user's.
 fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -212,13 +212,15 @@ fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>,
             swap_into(&src, &dst, done, false)?;
             continue;
         }
-        let readme = entry.file_name().to_str().is_some_and(|n| n.to_ascii_lowercase().starts_with("readme") && n.to_ascii_lowercase().ends_with(".md"));
-        if portable && readme && dst.exists() {
+        if portable && !program_file(&dst) && dst.exists() {
             continue;
         }
         let old = if dst.exists() {
-            let old = old_name(&dst);
-            let _ = std::fs::remove_file(&old);
+            // a ".old" still in use (this copy runs as one after a failed restart): one more ".old"
+            let mut old = old_name(&dst);
+            while std::fs::remove_file(&old).is_err() && old.exists() && old.as_os_str().len() < 400 {
+                old = old_name(&old);
+            }
             std::fs::rename(&dst, &old)?;
             Some(old)
         } else {
@@ -233,6 +235,11 @@ fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, Option<PathBuf>)>,
         done.push((dst, old));
     }
     Ok(())
+}
+
+/// A file only the program has (beside a portable copy, other files may be anyone's).
+fn program_file(p: &Path) -> bool {
+    p.extension().and_then(|x| x.to_str()).is_some_and(|x| ["exe", "dll", "config"].iter().any(|e| x.eq_ignore_ascii_case(e)))
 }
 
 fn old_name(p: &Path) -> PathBuf {
@@ -269,21 +276,25 @@ const STAGING: &str = "GimboStats-update";
 /// there are never touched.
 pub fn cleanup() {
     let Some(dir) = install_dir() else { return };
-    cleanup_in(&dir);
+    cleanup_in(&dir, !crate::install::installed_here());
 }
 
-fn cleanup_in(dir: &Path) {
+/// `portable`: in the program folder itself only the program files' "x.old" (beside a portable
+/// copy in Downloads a "Letter.docx.old" is the user's).
+fn cleanup_in(dir: &Path, portable: bool) {
     let _ = std::fs::remove_dir_all(dir.join(STAGING));
     // up to 3.0.10 the download was unpacked to "update": only removed when it holds our program
     let legacy = dir.join("update");
     if legacy.join("GimboStats.exe").is_file() {
         let _ = std::fs::remove_dir_all(&legacy);
     }
-    for d in [dir.to_path_buf(), dir.join("sensors"), dir.join("licenses")] {
+    for (n, d) in [dir.to_path_buf(), dir.join("sensors"), dir.join("licenses")].into_iter().enumerate() {
         let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for e in entries.flatten() {
             let p = e.path();
-            if e.file_type().is_ok_and(|t| t.is_file()) && p.extension().is_some_and(|x| x == "old") && p.with_extension("").is_file() {
+            let base = p.with_extension("");
+            let ours = n > 0 || !portable || program_file(&base) || base.extension().is_some_and(|x| x == "old");
+            if ours && e.file_type().is_ok_and(|t| t.is_file()) && p.extension().is_some_and(|x| x == "old") && base.is_file() {
                 let _ = std::fs::remove_file(&p);
             }
         }
@@ -314,16 +325,17 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         };
-        for f in ["GimboStats.exe", "GimboStats.exe.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe"] {
+        for f in ["GimboStats.exe", "GimboStats.exe.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old"] {
             put(f);
         }
-        super::cleanup_in(&d);
+        super::cleanup_in(&d, true);
         assert!(!d.join("GimboStats.exe.old").exists() && !d.join("sensors/a.dll.old").exists());
         assert!(!d.join("GimboStats-update").exists());
-        // a folder "update" of the user's and files in other folders stay
-        assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists());
+        // a folder "update" of the user's, files in other folders and the user's ".old" beside
+        // a portable copy stay
+        assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists() && d.join("Brief.docx.old").exists());
         put("update/GimboStats.exe");
-        super::cleanup_in(&d);
+        super::cleanup_in(&d, true);
         assert!(!d.join("update").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -339,11 +351,24 @@ mod tests {
         std::fs::write(from.join("a.exe"), "new").unwrap();
         std::fs::write(from.join("sensors").join("b.dll"), "new").unwrap();
         std::fs::write(to.join("a.exe"), "old").unwrap();
-        // a portable copy (as in tests): the user's own README beside it stays
-        std::fs::write(from.join("README.md"), "new").unwrap();
-        std::fs::write(to.join("README.md"), "mine").unwrap();
+        // a portable copy (as in tests): a README and a LICENSE.txt beside it may be anyone's
+        for f in ["README.md", "LICENSE.txt"] {
+            std::fs::write(from.join(f), "new").unwrap();
+            std::fs::write(to.join(f), "mine").unwrap();
+        }
+        // this copy running as "a.exe.old" after a failed restart: moved aside once more
+        std::fs::write(to.join("a.exe.old"), "running").unwrap();
+        let running = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).share_mode(0).open(to.join("a.exe.old")).unwrap()
+        };
         swap(&from, &to).unwrap();
+        drop(running);
+        assert_eq!(std::fs::read_to_string(to.join("a.exe.old")).unwrap(), "running");
+        assert_eq!(std::fs::read_to_string(to.join("a.exe.old.old")).unwrap(), "old");
         assert_eq!(std::fs::read_to_string(to.join("README.md")).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(to.join("LICENSE.txt")).unwrap(), "mine");
+
         assert_eq!(std::fs::read_to_string(to.join("a.exe")).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(to.join("sensors").join("b.dll")).unwrap(), "new");
         assert_eq!(old_name(&to.join("a.exe")), to.join("a.exe.old"));

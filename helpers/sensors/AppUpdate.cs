@@ -111,6 +111,10 @@ static class AppUpdate
     {
         string staged = Path.Combine(staging, "sensors");
         if (!Directory.Exists(staged)) return;
+        // a library update whose test never passed (the PC went off) is undone first: kept as
+        // "newer", its backup would later put old libraries over the new version's
+        string backup = Path.Combine(Dir, "lhm-backup");
+        if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, LhmUpdate.Done))) LhmUpdate.Restore(backup);
         var kept = new List<string>();
         foreach (string file in Directory.GetFiles(staged, "*.dll"))
         {
@@ -122,6 +126,9 @@ static class AppUpdate
                 kept.Add(current);
             }
         }
+        // libraries only a library update brought stay in the folder: they need their redirects too
+        var inZip = new HashSet<string>(Directory.GetFiles(staged, "*.dll").Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+        kept.AddRange(Directory.GetFiles(Dir, "*.dll").Where(f => !inZip.Contains(Path.GetFileName(f)) && !kept.Contains(f)));
         string config = Path.Combine(staged, "GimboStats.Sensors.exe.config");
         if (kept.Count > 0 && File.Exists(config))
             LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);

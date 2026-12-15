@@ -139,6 +139,19 @@ impl ColorTarget {
         }
     }
 
+    /// The setting as stored: a hex code, a palette name, "" for automatic.
+    fn raw(self, c: &Config) -> String {
+        match self {
+            ColorTarget::Accent => c.accent.clone(),
+            ColorTarget::Module(k) => c.colors.get(k).cloned().unwrap_or_default(),
+            ColorTarget::Text => c.text_color.clone(),
+            ColorTarget::Small => c.small_text_color.clone(),
+            ColorTarget::Stats => c.stats_text_color.clone(),
+            ColorTarget::Rx => c.rx_color.clone(),
+            ColorTarget::Tx => c.tx_color.clone(),
+        }
+    }
+
     /// Back to the automatic colour.
     fn reset(self, c: &mut Config) {
         match self {
@@ -199,6 +212,9 @@ struct Picker {
     hue: RECT,
     /// the colour this picker set last (the recent list keeps one entry per picking)
     last: Option<String>,
+    /// the setting as it was when the hex field got the focus ("" automatic, a palette name):
+    /// Esc puts it back
+    before_hex: Option<String>,
 }
 
 /// The two drag areas of the picker.
@@ -211,7 +227,7 @@ enum Effect2 {
 impl Picker {
     fn new(target: ColorTarget, c: Color) -> Self {
         let (h, s, v) = rgb_to_hsv(c);
-        Picker { target, h, s, v, drag: None, sv: RECT::default(), hue: RECT::default(), last: None }
+        Picker { target, h, s, v, drag: None, sv: RECT::default(), hue: RECT::default(), last: None, before_hex: None }
     }
 
     fn color(&self) -> Color {
@@ -581,6 +597,9 @@ impl Settings {
                 Field::GpuName => cfg.gpu_name.clone(),
                 Field::Hex => self.picker.as_ref().map(|p| p.color().hex()).unwrap_or_default(),
             };
+            if let Some(p) = self.picker.as_mut().filter(|_| field == Field::Hex) {
+                p.before_hex = Some(p.target.raw(cfg));
+            }
             let text: Vec<char> = before.chars().collect();
             let n = text.len();
             self.edit = Some(Edit { field, text, caret: n, anchor: 0, before, blink_on: true, high: None });
@@ -660,9 +679,23 @@ impl Settings {
                 return None;
             }
             0x1B => {
-                let (field, before) = (e.field, e.before.clone());
+                let (field, before, typed) = (e.field, e.before.clone(), e.string() != e.before);
                 self.end_edit();
-                return self.edited(field, before);
+                if !typed {
+                    return None;
+                }
+                if field != Field::Hex {
+                    return self.edited(field, before);
+                }
+                // the setting as it was (automatic, a palette name), not only its colour
+                let p = self.picker.as_mut()?;
+                if let Some(c) = Color::from_hex(&before) {
+                    p.set_color(c);
+                }
+                p.last = Some(before);
+                let (target, raw) = (p.target, p.before_hex.clone()?);
+                self.invalidate();
+                return Some(cfg_fx(move |c| if raw.is_empty() { target.reset(c) } else { target.set(c, &raw) }));
             }
             _ => return None,
         }

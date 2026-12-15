@@ -100,6 +100,8 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
     let mut host = String::new();
     let mut probe: Option<Probe> = None;
     let mut resolved_at = std::time::Instant::now();
+    // the name has only IPv6 addresses: no echo to send, and no point asking every 5 s
+    let mut v6_only = false;
     loop {
         let cur_host = {
             let mut s = m.lock().unwrap();
@@ -116,10 +118,11 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
         };
         // the name did not resolve (no network yet after start or resume, VPN coming up):
         // ask again every few seconds instead of giving up for the session
-        let retry = probe.is_none() && !cur_host.is_empty() && resolved_at.elapsed() >= std::time::Duration::from_secs(5);
+        let retry = probe.is_none() && !v6_only && !cur_host.is_empty() && resolved_at.elapsed() >= std::time::Duration::from_secs(5);
         if cur_host != host || retry {
             host = cur_host;
             probe = configured_probe(&host);
+            v6_only = probe.is_none() && has_v6_only(&host);
             resolved_at = std::time::Instant::now();
         }
         if handle.is_none() {
@@ -161,6 +164,13 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
         let s = m.lock().unwrap();
         let _ = cv.wait_timeout(s, Duration::from_secs(1)).unwrap();
     }
+}
+
+/// The name resolves, but only to IPv6 addresses (this ping speaks IPv4).
+fn has_v6_only(host: &str) -> bool {
+    let Ok(addrs) = format!("{}:0", host.trim()).to_socket_addrs() else { return false };
+    let addrs: Vec<_> = addrs.collect();
+    !addrs.is_empty() && addrs.iter().all(|a| a.is_ipv6())
 }
 
 fn resolve(host: &str) -> Option<Ipv4Addr> {

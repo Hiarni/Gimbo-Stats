@@ -176,6 +176,9 @@ pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
             return;
         }
     };
+    // ends with the app: one left running holds its files (an installer gives up) or copies
+    // libraries while the next start already runs the sensors
+    let job = crate::sensorhost::kill_on_close_job(&child);
     if let Some(out) = child.stdout.take() {
         let mut reader = std::io::BufReader::new(out);
         let mut raw = Vec::new();
@@ -191,6 +194,9 @@ pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
         }
     }
     let _ = child.wait();
+    if let Some(j) = job {
+        let _ = unsafe { windows::Win32::Foundation::CloseHandle(j) };
+    }
 }
 
 /// `a` is a later release than `b` (numeric parts; a pre-release before its release).

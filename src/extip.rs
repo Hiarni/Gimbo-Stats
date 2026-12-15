@@ -1,4 +1,4 @@
-//! The public (external) IPv4 address. Off by default; when the user turns it on it is asked from
+//! The public (external) IPv4 address. On by default (the settings turn it off); it is asked from
 //! Cloudflare (https://1.1.1.1/cdn-cgi/trace, the line `ip=…`) only while the network popup is
 //! open, at most every few minutes and again after the network changed. Nothing else is sent.
 

@@ -184,8 +184,16 @@ impl MetricsData {
     /// drive with its number.
     /// The SMART data of drive `d`: by its number, and by its name when the helper sent one
     /// (another drive plugged in under that number until the helper reads the drives again).
+    /// Names differ at times (Windows names a USB enclosure's bridge, the helper the drive in
+    /// it): then by the number while neither name belongs to another drive.
     pub fn smart_of(&self, d: &disks::PhysicalDisk) -> Option<&crate::sensorhost::SmartDrive> {
-        self.smart.iter().find(|s| s.index == d.index && (s.model.trim().is_empty() || s.model.trim().eq_ignore_ascii_case(d.model.trim())))
+        let s = self.smart.iter().find(|s| s.index == d.index)?;
+        if s.model.trim().is_empty() || same_drive_name(&s.model, &d.model) {
+            return Some(s);
+        }
+        // shortcut: a stick swapped for one of another name gets the old values until the helper reads the drives again (2 min); a size from the helper would tell them apart
+        let named_elsewhere = self.disks.iter().any(|o| o.index != d.index && same_drive_name(&s.model, &o.model)) || self.smart.iter().any(|o| o.index != d.index && same_drive_name(&o.model, &d.model));
+        (!named_elsewhere).then_some(s)
     }
 
     pub fn disk_temp(&self, d: &disks::PhysicalDisk) -> Option<f32> {
@@ -291,6 +299,8 @@ pub struct Metrics {
     /// when the adapter may be looked for again (its counters vanished: a driver update gives it
     /// a new LUID)
     gpu_retry: std::time::Instant,
+    /// next read of the battery packs (makers, wear: a device listing and several driver calls)
+    packs_due: std::time::Instant,
     procs: processes::Processes,
     /// Display order: hardware index of each displayed core (P-cores first, then E-cores).
     /// Windows numbers cores in die order, which interleaves P and E clusters on Arrow Lake.
@@ -367,6 +377,7 @@ impl Metrics {
             pdh,
             gpu_dev,
             gpu_retry: std::time::Instant::now(),
+            packs_due: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             cpu_order,
             cpu_utility: true,
@@ -486,6 +497,7 @@ impl Metrics {
         // memory needs no second sample: shown at once (CPU, disk and network follow shortly)
         self.data.top_mem = self.procs.top_mem.clone();
         self.data.mem_processes = self.procs.mem_total;
+        self.packs_due = std::time::Instant::now();
         self.update_details();
     }
 
@@ -522,8 +534,13 @@ impl Metrics {
         }
         d.vram_used = dedicated.unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;
-        d.battery_detail = battery::detail();
-        d.battery_packs = if d.battery.is_some() { battery::packs() } else { Vec::new() };
+        // (the battery's detail comes with every sample; its packs change slowly: every 30 s)
+        if d.battery.is_none() {
+            d.battery_packs.clear();
+        } else if std::time::Instant::now() >= self.packs_due {
+            self.packs_due = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            d.battery_packs = battery::packs();
+        }
         if let Some(p) = self.pdh.as_ref() {
             for (index, r, w) in p.per_disk() {
                 if let Some(disk) = d.disks.iter_mut().find(|disk| disk.index == index) {
@@ -685,6 +702,14 @@ pub fn push<T>(q: &mut VecDeque<T>, v: T) {
     q.push_back(v);
 }
 
+/// Two names of one drive: letters and digits alike, one may hold the other ("Samsung SSD
+/// 870 EVO 1TB" and "SAMSUNG SSD 870 EVO").
+fn same_drive_name(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+    let (a, b) = (norm(a), norm(b));
+    !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -694,8 +719,13 @@ mod tests {
         let disk = |model: &str| disks::PhysicalDisk { index: 2, model: model.into(), key: model.into(), bus: "USB", size: 0, read_bps: 0.0, write_bps: 0.0, enabled: true, temp_c: None, temp_misses: 0, ssd: None, letters: Vec::new() };
         let m = MetricsData { smart: vec![crate::sensorhost::SmartDrive { index: 2, model: "SanDisk Extreme ".into(), hours: 7, ..Default::default() }], ..Default::default() };
         assert_eq!(m.smart_of(&disk("SanDisk Extreme")).map(|s| s.hours), Some(7));
-        // another stick under the same number until the helper reads the drives again
-        assert!(m.smart_of(&disk("Kingston DataTraveler")).is_none());
+        // a USB enclosure: Windows names the bridge, the helper the drive in it
+        assert!(m.smart_of(&disk("ASMT 2115")).is_some());
+        // the helper's name belongs to another drive present: not this one's
+        let mut m2 = MetricsData { smart: m.smart.clone(), ..Default::default() };
+        m2.disks = vec![disk("SanDisk Extreme"), disks::PhysicalDisk { index: 5, ..disk("SanDisk Extreme") }];
+        m2.disks[0].index = 5;
+        assert!(m2.smart_of(&disk("Kingston DataTraveler")).is_none());
         // an older helper or a fallback without a name: by the number as before
         let m = MetricsData { smart: vec![crate::sensorhost::SmartDrive { index: 2, ..Default::default() }], ..Default::default() };
         assert!(m.smart_of(&disk("Kingston DataTraveler")).is_some());

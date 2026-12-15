@@ -386,18 +386,19 @@ static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// A window opened: the physical disks are looked for again at once (one plugged in since).
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A thread for the slow jobs: the traffic file every 15 s if due, the lowest drive and the
-/// physical disks once a minute, the drive list every second while a window shows it, the
-/// drive temperatures when the sampling asks for them. It ends
-/// when the collector is gone.
+/// A thread for the slow jobs: the lowest drive and the physical disks once a minute, the drive
+/// list every second while a window shows it, the drive temperatures when the sampling asks for
+/// them. It ends when the collector is gone. The traffic file has a thread of its own: a drive
+/// hanging here must not keep the counts from being saved.
 fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
     use std::sync::atomic::Ordering::Relaxed;
+    let _ = std::thread::Builder::new().name("traffic-save".into()).spawn(|| loop {
+        crate::traffic::save_if_due();
+        std::thread::sleep(Duration::from_secs(15));
+    });
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().name("chores".into()).spawn(move || {
         for n in 0u64.. {
-            if n % 15 == 0 {
-                crate::traffic::save_if_due();
-            }
             let mut out = Vec::new();
             if n % 60 == 0 {
                 out.push(Chore::LowDrive(crate::metrics::drives::lowest_fixed()));

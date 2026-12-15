@@ -1019,8 +1019,12 @@ struct Layout {
 impl Layout {
     fn new(root: &[(Band, Vec<Band>)], order: &[String]) -> Layout {
         let mut l = Layout::default();
+        // the loose parts before the first block (in the window's first tinted group) trade
+        // places only among themselves: one moved below a block would end that group there
+        let split = root.iter().position(|r| !r.1.is_empty()).unwrap_or(root.len());
         let tops: Vec<Band> = root.iter().map(|r| r.0.clone()).collect();
-        let shifts = l.place(&tops, order, 0);
+        let mut shifts = l.place(&tops[..split], order, 0);
+        shifts.extend(l.place(&tops[split..], order, 0));
         for ((b, kids), d) in root.iter().zip(shifts) {
             let inner = l.place(kids, order, d);
             match (kids.first(), kids.last()) {
@@ -1243,9 +1247,9 @@ impl Ui<'_> {
         !self.editing && self.is_hidden(&self.base_key(&key_part(part)))
     }
 
-    /// `hides` for a part of the section `scope`, asked before that section is drawn.
-    fn hides_in(&self, scope: &str, part: &str) -> bool {
-        !self.editing && self.is_hidden(&format!("{}/{}/{}", self.kind, scope, key_part(part)))
+    /// `hides` for a part of the section headed `heading`, asked before that section is drawn.
+    fn hides_in(&self, heading: &str, part: &str) -> bool {
+        !self.editing && self.is_hidden(&format!("{}/{}/{}", self.kind, key_part(heading), key_part(part)))
     }
 
     fn mark(&mut self, key: String) -> Mark {
@@ -2788,13 +2792,15 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     ui.row_colored(&write, &format_bytes_rate(m.disk_write), WRITE);
     // several drives: one table row each; a single drive keeps its card
     // (rows hidden while customising count too: one left keeps its card)
-    let shown = disks_shown(m, ui.disks_hidden, |d| ui.hides_in("smart.drives_heading", &d.key));
+    let heading = t("smart.drives_heading");
+    let shown = disks_shown(m, ui.disks_hidden, |d| ui.hides_in(&heading, &d.key));
     if shown >= 2 {
         ui.group(&t("smart.drives_heading"));
         disk_table(ui, m);
     }
     // one card per drive: its volumes, temperature, rates and SMART
-    for (n, d) in m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key)) {
+    let cards: Vec<(usize, &crate::metrics::disks::PhysicalDisk)> = m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key) && !ui.hides_in(&heading, &d.key)).collect();
+    for (n, d) in cards {
         let dc = ui.on_off(ui.t.dim, d.enabled);
         ui.group_r(&d.model, &d.model, &crate::drivewin::disk_kind(d), dc);
         let start = ui.here();
@@ -3433,9 +3439,10 @@ fn disks_shown(m: &MetricsData, disks_hidden: &[String], row_hidden: impl Fn(&cr
     m.disks.iter().filter(|d| !disks_hidden.contains(&d.key) && !row_hidden(d)).count()
 }
 
-/// The key of a drive's row in the disk window's table (as `Ui::hides_in` builds it).
+/// The key of a drive's row in the disk window's table (as `Ui::hides_in` builds it: the
+/// heading's text stands for several keys, the section takes the one `key_part` finds).
 fn table_row_key(kind: &str, d: &crate::metrics::disks::PhysicalDisk) -> String {
-    format!("{kind}/smart.drives_heading/{}", key_part(&d.key))
+    format!("{kind}/{}/{}", key_part(&t("smart.drives_heading")), key_part(&d.key))
 }
 
 /// The maker of a GPU by its name ("NVIDIA GeForce RTX 4070", "AMD Radeon RX 7800 XT").
@@ -3491,5 +3498,15 @@ mod tests {
         assert_eq!(l.shift_at(55), 0);
         assert_eq!(l.places["p"].1, 1);
         assert_eq!(*l.places["p"].0, keys(&["q", "p"]));
+    }
+
+    #[test]
+    fn loose_parts_before_the_first_block_stay_among_themselves() {
+        let b = |k: &str, y0, y1| Band { key: k.into(), y0, y1 };
+        // loose "load" 0..20, then block "s" 30..60: "load" saved below "s" stays above it
+        let root = vec![(b("load", 0, 20), vec![]), (b("s", 30, 60), vec![b("p", 40, 50)])];
+        let l = Layout::new(&root, &keys(&["s", "load"]));
+        assert_eq!((l.shift_at(5), l.shift_at(35)), (0, 0));
+        assert_eq!(*l.places["load"].0, keys(&["load"]));
     }
 }

@@ -53,7 +53,8 @@ fn installed_dir() -> PathBuf {
 /// This copy is the installed one.
 pub fn installed_here() -> bool {
     // Windows paths: the same folder whatever the case ("C:\Users\…\programs" from a shortcut)
-    let same = |a: &Path, b: &Path| a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();
+    let norm = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let same = |a: &Path, b: &Path| norm(a) == norm(b);
     let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     here.is_some_and(|h| same(&h, &install_dir()) || same(&h, &installed_dir()))
 }
@@ -228,8 +229,15 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     // a sensor library its own update made newer than the one here stays, as with an in-app
     // update (an upgrade through winget must not take the user back to an older one)
     let kept = std::cell::Cell::new(false);
+    // the rest of a library update its test never passed (the PC went off): the package's
+    // libraries replace it whole, and its backup would later put old ones over the new files
+    let backup = dir.join("sensors").join("lhm-backup");
+    let unfinished = backup.is_dir() && !backup.join("done").exists();
+    if unfinished {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
     let newer_there = |from: &Path, to: &Path| {
-        let dll = from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
+        let dll = !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
         let stays = dll && matches!((crate::lhm::product_version(to), crate::lhm::product_version(from)), (Some(a), Some(b)) if crate::lhm::newer(&a, &b));
         kept.set(kept.get() || stays);
         stays
