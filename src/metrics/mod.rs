@@ -681,12 +681,7 @@ impl Metrics {
         let mut gpus = sensors::gpus();
         // an adapter never seen before (a driver update gives the card a new one; a powered-down
         // card of a laptop leaves the list and comes back with its old one: no change)
-        for g in &gpus {
-            if !self.gpu_luids.contains(&g.luid) {
-                self.gpu_changed |= !self.gpu_luids.is_empty();
-                self.gpu_luids.push(g.luid);
-            }
-        }
+        self.gpu_changed |= note_adapters(&mut self.gpu_luids, gpus.iter().map(|g| g.luid));
         let luid = |g: &sensors::GpuSensor| format!("luid_0x{:08X}_0x{:08X}", g.luid.1 as u32, g.luid.0);
         if gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
@@ -759,6 +754,21 @@ fn same_drive_name(a: &str, b: &str) -> bool {
     a == b && !a.is_empty() || a.len().min(b.len()) >= 4 && (a.contains(&b) || b.contains(&a))
 }
 
+
+/// Add the adapters not seen before to `seen`; true when one came after the first listing
+/// (a driver update), not for those of the first listing itself (a PC with two adapters).
+fn note_adapters(seen: &mut Vec<(u32, i32)>, now: impl Iterator<Item = (u32, i32)>) -> bool {
+    let first = seen.is_empty();
+    let mut new = false;
+    for l in now {
+        if !seen.contains(&l) {
+            seen.push(l);
+            new = true;
+        }
+    }
+    new && !first
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -819,6 +829,16 @@ mod tests {
 
     fn storage(hw: &str, id: &str, value: f32) -> crate::sensorhost::Reading {
         crate::sensorhost::Reading { hw_type: "Storage".into(), hw: hw.into(), kind: "Temperature".into(), name: "Temperature".into(), value, id: id.into() }
+    }
+
+    #[test]
+    fn only_a_later_adapter_counts_as_changed() {
+        let mut seen = Vec::new();
+        // two adapters at the first listing: no change
+        assert!(!super::note_adapters(&mut seen, [(1, 0), (2, 0)].into_iter()));
+        assert!(!super::note_adapters(&mut seen, [(2, 0)].into_iter()));
+        // a new one after a driver update
+        assert!(super::note_adapters(&mut seen, [(1, 0), (3, 0)].into_iter()));
     }
 
     #[test]

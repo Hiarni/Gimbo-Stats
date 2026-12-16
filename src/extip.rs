@@ -124,10 +124,16 @@ impl Drop for Handle {
     }
 }
 
+/// Through the proxy Windows finds, else directly: a proxy setting that does not work (a PAC
+/// script of an old network, a security tool's) would leave the address "not reachable".
 fn fetch() -> Option<String> {
+    fetch_via(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY).or_else(|| fetch_via(WINHTTP_ACCESS_TYPE_NO_PROXY))
+}
+
+fn fetch_via(access: WINHTTP_ACCESS_TYPE) -> Option<String> {
     unsafe {
         let agent = wide("Gimbo Stats");
-        let session = Handle(WinHttpOpen(pcwstr(&agent), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0));
+        let session = Handle(WinHttpOpen(pcwstr(&agent), access, None, None, 0));
         if session.0.is_null() {
             return None;
         }
@@ -187,5 +193,11 @@ mod tests {
         assert_eq!(parse(body).as_deref(), Some("203.0.113.47"));
         assert_eq!(parse("ip=not an ip\n"), None);
         assert_eq!(parse("h=x\n"), None);
+    }
+
+    #[test]
+    #[ignore = "asks Cloudflare over the network"]
+    fn fetches_the_address() {
+        assert!(fetch().is_some());
     }
 }

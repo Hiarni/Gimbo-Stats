@@ -218,6 +218,8 @@ Copy-Item -Recurse -Force .\* $dir
   auch zum Installieren. Alles Einstellbare ist im Einstellungsfenster.
 - **Ziehen und Ablegen:** Widgets in der Leiste umsortieren.
 - **Doppelklick:** Task-Manager.
+- **Tastatur:** Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und
+  den Pfeiltasten; Esc schließt sie.
 - Unter Windows 11 verdeckt die Leiste nie die Programmsymbole: Ist auf der gewählten Seite kein
   Platz, wechselt sie die Seite; reicht auch das nicht, werden die hinteren Widgets ausgeblendet, bis
   wieder Platz ist.

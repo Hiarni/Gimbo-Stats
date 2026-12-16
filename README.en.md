@@ -211,6 +211,8 @@ Copy-Item -Recurse -Force .\* $dir
   installed from there too. Everything you can set is in the settings window.
 - **Drag and drop:** reorder the widgets on the strip.
 - **Double click:** Task Manager.
+- **Keyboard:** the drives, statistics and settings windows scroll with Page Up/Down, Home, End and
+  the arrow keys; Esc closes them.
 - On Windows 11 the strip never covers the task list buttons: if the chosen side has no room it
   moves to the other side, and if that is not enough either, the trailing widgets are hidden until
   there is space again.

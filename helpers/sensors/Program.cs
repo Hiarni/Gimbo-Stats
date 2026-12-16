@@ -562,7 +562,7 @@ sealed class DriveWorker
 
     string Marker(string kind) => MarkerOf(drive, kind);
 
-    /// A marker's text: "<time>\t<model serial>" (before 3.0.16 the model only, before 3.0.12 only the time).
+    /// A marker's text: "<time>\t<model serial>" (before 3.5.0 the model only, before 3.0.12 only the time).
     static string MarkerText(string name) => DateTime.Now.ToString("s") + "\t" + name;
 
     /// The marker was left for this drive; one without a name counts for the number as before.

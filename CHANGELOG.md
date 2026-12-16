@@ -12,14 +12,14 @@
 
 </div>
 
-## 3.0.16
+## 3.5.0
 
-- **Vierte bis sechzehnte Prüfung des ganzen Programms**: 156 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
+- **Vierte bis siebzehnte Prüfung des ganzen Programms**: 157 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
 - **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
 - **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-156.svg" alt="156 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-157.svg" alt="157 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
@@ -181,6 +181,7 @@
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Rechner mit mehr als 64 Threads: Kernbalken und CPU-Last kommen immer aus derselben Prozessorgruppe wie die Angaben zu Kernen und Sockeln |
 | <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Der Balken „Belegt“ beim Grafikspeicher misst gegen den dedizierten Speicher wie der Task-Manager; bei Prozessorgrafik sah er bisher fast leer aus |
 | <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Ein maximiertes Statistik-, Laufwerk- oder Einstellungsfenster bleibt maximiert, wenn man es erneut öffnet oder die Textgröße ändert |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die externe IP wird auch gefunden, wenn die Proxy-Einstellung von Windows nicht funktioniert: dann fragt das Programm direkt |
 
 </details>
 

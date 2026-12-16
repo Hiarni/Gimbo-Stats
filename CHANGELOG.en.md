@@ -12,14 +12,14 @@
 
 </div>
 
-## 3.0.16
+## 3.5.0
 
-- **Fourth to sixteenth review of the whole program**: 156 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
+- **Fourth to seventeenth review of the whole program**: 157 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
 - **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
 - **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-156.svg" alt="156 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-157.svg" alt="157 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -181,6 +181,7 @@
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | PCs with more than 64 threads: core bars and CPU load always come from the same processor group as the core and socket details |
 | <picture><img src="https://img.shields.io/badge/Detail_window-EC4899?style=flat-square" alt="Detail window"></picture> | The “In use” bar of the video memory measures against the dedicated memory like Task Manager; with integrated graphics it looked almost empty |
 | <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | A maximized statistics, drives or settings window stays maximized when it is opened again or the text size changes |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The external IP is found even when Windows' proxy setting does not work: then the program asks directly |
 
 </details>
 
