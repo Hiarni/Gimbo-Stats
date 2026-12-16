@@ -2,7 +2,8 @@
 // the settings, or once a day when automatic updates are on); swapping the files and restarting
 // is done by Gimbo Stats, which has to stop this helper for it.
 //
-//   --app-check                       prints  L <version> <zip url> <sha256> <release page>
+//   --app-check                       prints  L <version> <zip url> <sha256> <release page>,
+//                                     then N <line> for each line of the release notes
 //   --app-download <url> <sha256> <dir>  downloads the zip, checks its SHA-256 and unpacks it into
 //                                     <dir> (emptied first); drops files that would downgrade a
 //                                     newer LibreHardwareMonitor installed by its own update
@@ -55,6 +56,7 @@ static class AppUpdate
                 string notes = rel.ContainsKey("body") ? rel["body"] as string ?? "" : "";
                 if (!Trusted(notes, name, tag, sha, ReleaseKey)) throw new Fail("sign", name);
                 Line("L", tag.TrimStart('v', 'V'), url, sha, page);
+                foreach (string l in notes.Split('\n')) Line("N", l.TrimEnd('\r'));
                 return 0;
             }
             throw new Fail("net", "no zip in the release");

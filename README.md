@@ -80,7 +80,8 @@
   und startet neu. Installiert wird nur ein Release mit gültiger Gimbo-Signatur: Die Prüfsumme ist
   mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Ein übernommenes
   GitHub-Konto allein kann so kein falsches Update verteilen. Ab Werk sucht Gimbo Stats einmal am Tag selbst und installiert ein Update, sobald
-  kein Fenster offen ist (beides abschaltbar).
+  kein Fenster offen ist (beides abschaltbar). Ein gefundenes Update zeigt gleich, was neu ist, und
+  unter „Änderungen“ steht der ganze Changelog aller Versionen zum Aufklappen, auch offline.
 - **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke merken sich die Größe, die Sie
   ihnen geben; beim ersten Öffnen richten sie sich nach dem Inhalt, höchstens 70 % der
   Bildschirmhöhe, der Rest scrollt mit einer schmalen Bildlaufleiste wie in Windows 11.

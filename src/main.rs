@@ -9,6 +9,7 @@
 mod admin;
 mod anim;
 mod canvas;
+mod changelog;
 mod cli;
 mod collector;
 mod config;
@@ -1867,7 +1868,7 @@ impl App {
             Effect::UpdateInstall => update::install(),
             Effect::LhmInstall => lhm::install(),
             // handled by the settings window itself
-            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::OpenPickerShown(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) => {}
+            Effect::Focus(_) | Effect::OpenPicker(..) | Effect::OpenPickerShown(..) | Effect::ClosePicker | Effect::PickSv | Effect::PickHue | Effect::PickColor(_) | Effect::Slide(_) | Effect::Fold(_) => {}
             Effect::Cfg(f) => {
                 let before = self.cfg.clone();
                 f(&mut self.cfg);

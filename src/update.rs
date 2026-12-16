@@ -39,6 +39,8 @@ pub struct Release {
     sha256: String,
     /// the release on GitHub (what is new)
     pub page: String,
+    /// its release notes (the highlights shown in the settings)
+    pub notes: String,
 }
 
 static STATE: Mutex<State> = Mutex::new(State::Idle);
@@ -104,7 +106,13 @@ pub fn check(auto: bool) {
         let mut error = None;
         crate::lhm::run_helper(&["--app-check"], |parts| match parts {
             ["L", version, url, sha, page, ..] => {
-                found = Some(Release { version: version.to_string(), url: url.to_string(), sha256: sha.to_string(), page: page.to_string() });
+                found = Some(Release { version: version.to_string(), url: url.to_string(), sha256: sha.to_string(), page: page.to_string(), notes: String::new() });
+            }
+            ["N", line @ ..] => {
+                if let Some(r) = found.as_mut() {
+                    r.notes.push_str(&line.join(" "));
+                    r.notes.push('\n');
+                }
             }
             ["ERR", code, rest @ ..] => {
                 crate::log!("update check failed: {code} {}", rest.join(" "));

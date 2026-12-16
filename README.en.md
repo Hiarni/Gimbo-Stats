@@ -77,7 +77,8 @@
   restarts. Only a release with a valid Gimbo signature is installed: the checksum is signed with
   the Gimbo key, which stays on the developer's PC. A taken-over GitHub account alone cannot ship a
   false update this way. By default Gimbo Stats looks once a day by itself and installs an update when no
-  window is open (both can be switched off).
+  window is open (both can be switched off). An update found shows at once what is new, and
+  "Changes" holds the whole changelog of every version to fold open, offline too.
 - **Windows sized to their content**: settings, statistics and drives remember the size you give
   them; the first time they fit their content, at most 70 % of the screen height, the rest scrolls
   with a slim scroll bar as in Windows 11.

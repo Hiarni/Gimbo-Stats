@@ -68,6 +68,16 @@ pub enum Effect {
     PickColor(Color),
     /// press on a slider: set the value there, dragging goes on setting it
     Slide(Slider),
+    /// open or shut a part of the changelog
+    Fold(String),
+}
+
+/// How a line under a row looks: a main point (✓), a small heading, a fix (•).
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Point,
+    Head,
+    Fix,
 }
 
 /// A whole-number setting on a slider (min..=max).
@@ -412,6 +422,8 @@ pub struct Settings {
     /// heights of the group boxes of the last layout, in page order: a box is filled before its
     /// rows are drawn, so its height comes from the layout before (laid out again when it changed)
     group_h: Vec<i32>,
+    /// the open parts of the changelog
+    folds: Vec<String>,
     regrouping: bool,
 }
 
@@ -458,7 +470,7 @@ impl Settings {
         };
         // tests open a given page: GIMBO_STATS_SETTINGS_PAGE=<0..8>
         let page = std::env::var("GIMBO_STATS_SETTINGS_PAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAGES.len() - 1);
-        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None, group_h: Vec::new(), regrouping: false })
+        Some(Self { hwnd, canvas: Canvas::new(), visible: false, page, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), hits: Vec::new(), mouse: None, edit: None, picker: None, slide: None, edit_origin: None, group_h: Vec::new(), folds: Vec::new(), regrouping: false })
     }
 
     fn dpi(&self) -> u32 {
@@ -937,6 +949,15 @@ impl Settings {
                 self.close_picker();
                 None
             }
+            Effect::Fold(key) => {
+                if let Some(i) = self.folds.iter().position(|k| *k == key) {
+                    self.folds.remove(i);
+                } else {
+                    self.folds.push(key);
+                }
+                self.invalidate();
+                None
+            }
             Effect::PickSv => self.start_drag(Effect2::Sv, x, y),
             Effect::PickHue => self.start_drag(Effect2::Hue, x, y),
             Effect::Slide(s) => {
@@ -997,6 +1018,13 @@ impl Settings {
                 std::env::remove_var("GIMBO_STATS_SETTINGS_SCROLL");
             }
         }
+        // screenshots of the changelog opened: GIMBO_STATS_SETTINGS_FOLDS=cl:3.5.2,cl:earlier
+        if std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+            if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_FOLDS") {
+                self.folds = v.split(',').map(str::to_string).collect();
+                std::env::remove_var("GIMBO_STATS_SETTINGS_FOLDS");
+            }
+        }
         // screenshots of the colour picker: GIMBO_STATS_SETTINGS_PICKER=accent|cpu|text|rx
         if self.picker.is_none() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
             if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_PICKER") {
@@ -1030,7 +1058,7 @@ impl Settings {
         let max_scroll = (self.content_h + bottom - h).max(0);
         self.scroll = self.scroll.min(max_scroll);
         let hover = self.mouse;
-        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors, groups_prev: &self.group_h, groups: Vec::new(), group: None, sub: false, disabled: false };
+        let mut ui = Ui { c: &mut self.canvas, t: &th, pal: &pal, x: nav + th.s(24.0), w: w - nav - th.s(48.0), y: th.s(20.0) - self.scroll, hits: &mut self.hits, mouse: hover, edit: self.edit.as_ref(), edit_origin: None, picker: self.picker.as_mut(), recent: &cfg.recent_colors, groups_prev: &self.group_h, folds: &self.folds, groups: Vec::new(), group: None, sub: false, disabled: false };
         match self.page {
             0 => page_general(&mut ui, cfg, autostart),
             1 => page_taskbar(&mut ui, cfg),
@@ -1148,6 +1176,8 @@ struct Ui<'a> {
     recent: &'a [String],
     /// group box heights of the last layout, and the ones of this one
     groups_prev: &'a [i32],
+    /// the open parts of the changelog
+    folds: &'a [String],
     groups: Vec<i32>,
     /// the open group box: its top, and whether no row is in it yet
     group: Option<(i32, bool)>,
@@ -1426,6 +1456,71 @@ impl Ui<'_> {
         let top = self.y;
         self.y += h + if grouped { 0 } else { self.t.s(4.0) };
         (top, h)
+    }
+
+    /// A row with lines under its text: the highlights of an update, a version of the changelog.
+    /// `control_w` px stay free on the right; returns the row and the height of its head (for a
+    /// button beside the title).
+    fn row_lines(&mut self, title: &str, desc: &str, control_w: i32, lines: &[(Look, String)]) -> ((i32, i32), i32) {
+        let pad = self.t.s(16.0);
+        let indent = if self.sub { self.t.s(22.0) } else { 0 };
+        let w = self.w - pad * 2 - indent - self.t.s(8.0);
+        let mut laid = Vec::new();
+        let mut h = 0;
+        for (look, text) in lines {
+            let (dip, weight, mark, gap) = match look {
+                Look::Point => (12.5, FW_NORMAL, "✓  ", 3.0),
+                Look::Head => (12.0, FW_SEMIBOLD, "", 10.0),
+                Look::Fix => (12.0, FW_NORMAL, "•  ", 1.0),
+            };
+            let f = self.f(dip, weight);
+            let hang = if mark.is_empty() { 0 } else { self.c.measure_text(mark, f).0 };
+            h += self.t.s(gap);
+            for (i, l) in self.c.wrap(text, f, w - hang).into_iter().enumerate() {
+                let lh = self.c.measure_text("X", f).1;
+                laid.push((h, if i == 0 { mark } else { "" }, hang, l, f, *look));
+                h += lh;
+            }
+        }
+        let extra = if laid.is_empty() { 0 } else { h + self.t.s(12.0) };
+        let r = self.row_full(title, desc, control_w, extra, extra > 0);
+        let head = r.1 - extra;
+        let (x, top) = (self.x + pad + indent, r.0 + head - self.t.s(6.0));
+        for (y, mark, hang, l, f, look) in laid {
+            let c = if look == Look::Point { self.t.text } else { self.t.dim };
+            if !mark.is_empty() {
+                self.c.draw_text(mark, x, top + y, f, if look == Look::Point { self.t.accent } else { c });
+            }
+            self.c.draw_text(&l, x + hang, top + y, f, c);
+        }
+        (r, head)
+    }
+
+    /// A part of the changelog that opens and shuts with a click on its head (an arrow on the
+    /// right); `teaser` stands under the title while it is shut. Returns whether it is open.
+    fn fold_row(&mut self, key: &str, title: &str, teaser: &str, lines: &[(Look, String)]) -> bool {
+        let open = self.folds.iter().any(|k| k == key);
+        let arrow = self.t.s(28.0);
+        // the teaser on one line, cut with "…"
+        let df = self.f(11.5, FW_NORMAL);
+        let indent = if self.sub { self.t.s(22.0) } else { 0 };
+        let tw = self.w - self.t.s(32.0) - arrow - indent - self.c.measure_text("…", df).0;
+        let teaser = match self.c.wrap(teaser, df, tw).as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [first, ..] => format!("{}…", first.trim_end()),
+        };
+        let (r, head) = self.row_lines(title, if open { "" } else { &teaser }, arrow, if open { lines } else { &[] });
+        let f = self.f(16.0, FW_NORMAL);
+        let mark = if open { "▾" } else { "▸" };
+        let (mw, mh) = self.c.measure_text(mark, f);
+        self.c.draw_text(mark, self.x + self.w - self.t.s(16.0) - mw, r.0 + (head - mh) / 2, f, self.t.dim);
+        let hit = RECT { left: self.x, top: r.0, right: self.x + self.w, bottom: r.0 + head };
+        if self.hovered(&hit) {
+            self.c.fill_rect(self.x + 1, r.0 + 1, self.w - 2, head - 2, self.t.text.alpha(0.04));
+        }
+        self.hit(hit, Effect::Fold(key.to_string()));
+        open
     }
 
     /// Toggle switch at the right end of a row.
@@ -1851,6 +1946,7 @@ fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.toggle(r, on, cfg_fx(move |c| c.update_auto = !on));
     ui.sub = false;
     ui.disabled = false;
+    changelog(ui);
 
     ui.group(&t("settings.config_file"));
     let path = Config::path();
@@ -1884,6 +1980,56 @@ fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.button(Some(r), &t("settings.open"), Effect::Open(crate::update::PROJECT_PAGE.to_string()));
 }
 
+/// "12 fixes"; `more` = after main points ("and 12 fixes").
+fn fixes_text(n: usize, more: bool) -> String {
+    let key = match (more, n) {
+        (false, 1) => "settings.changelog_fix",
+        (false, _) => "settings.changelog_fixes",
+        (true, 1) => "settings.update_more_fix",
+        (true, _) => "settings.update_more_fixes",
+    };
+    tf(key, &[("n", &n.to_string())])
+}
+
+/// The changelog built into the app, as in Gimbo Wall: this version, then the earlier ones
+/// folded under one head (five, the rest on request), each with its main points and fixes.
+fn changelog(ui: &mut Ui) {
+    const SHOWN_EARLIER: usize = 5;
+    // shortcut: parsed on every paint (about 0.1 MB, well under a millisecond); cache it if the page grows slow
+    let entries = crate::changelog::load(crate::i18n::current() == "de");
+    let lines = |e: &crate::changelog::Entry| {
+        let mut l: Vec<(Look, String)> = e.points.iter().map(|p| (Look::Point, p.clone())).collect();
+        if !e.fixes.is_empty() {
+            l.push((Look::Head, fixes_text(e.fixes.len(), false)));
+            l.extend(e.fixes.iter().map(|f| (Look::Fix, f.clone())));
+        }
+        l
+    };
+    ui.group(&t("settings.changelog"));
+    for (i, e) in entries.iter().enumerate() {
+        if i == 0 {
+            ui.fold_row(&format!("cl:{}", e.version), &tf("settings.changelog_current", &[("v", &e.version)]), "", &lines(e));
+            continue;
+        }
+        if i == 1 {
+            let n = entries.len() - 1;
+            if !ui.fold_row("cl:earlier", &t("settings.changelog_earlier"), &tf("settings.changelog_earlier_desc", &[("n", &n.to_string())]), &[]) {
+                break;
+            }
+            ui.sub = true;
+        }
+        if i == 1 + SHOWN_EARLIER {
+            let rest = entries.len() - i;
+            let key = if rest == 1 { "settings.changelog_show_older_one" } else { "settings.changelog_show_older" };
+            if !ui.fold_row("cl:older", &tf(key, &[("n", &rest.to_string())]), "", &[]) {
+                break;
+            }
+        }
+        ui.fold_row(&format!("cl:{}", e.version), &e.version, e.points.first().map_or("", |p| p.as_str()), &lines(e));
+    }
+    ui.sub = false;
+}
+
 /// The installed version and its update (a click, or the daily check when it is on).
 fn app_update(ui: &mut Ui) {
     use crate::update::{State, Step};
@@ -1910,10 +2056,19 @@ fn app_update(ui: &mut Ui) {
     match &state {
         State::Available(rel) => {
             ui.button(Some(r), &tf("settings.lhm_install", &[("v", &rel.version)]), Effect::UpdateInstall);
-            if !rel.page.is_empty() {
+            let (points, fixes) = crate::changelog::highlights(&rel.notes, crate::i18n::current() == "de");
+            let mut lines: Vec<(Look, String)> = points.into_iter().map(|p| (Look::Point, p)).collect();
+            if fixes > 0 {
+                lines.push((Look::Head, fixes_text(fixes, !lines.is_empty())));
+            }
+            if !rel.page.is_empty() || !lines.is_empty() {
                 // a row of its own in the group, like every other button
-                let r = ui.row(&t("settings.update_whats_new"), "");
-                ui.button(Some(r), &t("settings.open"), Effect::Open(rel.page.clone()));
+                let open = t("settings.open");
+                let cw = ui.c.measure_text(&open, ui.f(12.5, FW_NORMAL)).0 + ui.t.s(44.0);
+                let (r, head) = ui.row_lines(&tf("settings.update_highlights", &[("v", &rel.version)]), "", cw, &lines);
+                if !rel.page.is_empty() {
+                    ui.button(Some((r.0, head)), &open, Effect::Open(rel.page.clone()));
+                }
             }
         }
         State::Checking | State::Busy(_) => {}

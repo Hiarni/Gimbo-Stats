@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.5.2
+
+- **Changelog in den Einstellungen**: Unter Updates und Info steht jetzt der ganze Changelog zum Aufklappen, wie in Gimbo Wall: die eigene Version, darunter die früheren mit ihren Neuerungen und Fehlerbehebungen. Er steckt im Programm und ist auch offline lesbar.
+- **Was ist neu beim Update**: Ein gefundenes Update zeigt gleich unter der Versionszeile seine Neuerungen und die Zahl der Fehlerbehebungen, ohne erst die Seite auf GitHub zu öffnen.
+
 ## 3.5.1
 
 - **Signierte Updates**: Gimbo Stats installiert ein Update nur noch, wenn es mit dem Gimbo-Schlüssel signiert ist, der nur auf dem PC des Entwicklers liegt. Ein übernommenes GitHub-Konto allein kann so kein falsches Update an installierte Kopien verteilen. Ein Update ohne gültige Signatur meldet „keine gültige Gimbo-Signatur“ und bleibt liegen. Das Update auf 3.5.1 selbst läuft noch ohne diese Prüfung, weil 3.5.0 sie nicht kennt.

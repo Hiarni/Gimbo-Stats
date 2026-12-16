@@ -12,6 +12,11 @@
 
 </div>
 
+## 3.5.2
+
+- **Changelog in the settings**: Updates and info now holds the whole changelog to fold open, as in Gimbo Wall: this version, below it the earlier ones with their new features and fixes. It is built into the program and readable offline too.
+- **What's new with an update**: An update found shows its new features and the number of fixes right under the version line, without opening the page on GitHub first.
+
 ## 3.5.1
 
 - **Signed updates**: Gimbo Stats installs an update only when it is signed with the Gimbo key, which stays on the developer's PC. A taken-over GitHub account alone cannot ship a false update to installed copies this way. An update without a valid signature reports "no valid Gimbo signature" and is left alone. The update to 3.5.1 itself still runs without this check, since 3.5.0 does not know it.
