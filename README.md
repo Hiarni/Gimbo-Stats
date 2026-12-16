@@ -77,7 +77,9 @@
   Benachrichtigungscenter (Einstellungen > Benachrichtigungen; mit der installierten Kopie).
 - **Updates**: Einstellungen > Updates und Info zeigt die Version; ein Klick sucht auf GitHub nach einer
   neuen, ein zweiter lädt sie, prüft sie gegen die SHA-256-Prüfsumme von GitHub, ersetzt die Dateien
-  und startet neu. Ab Werk sucht Gimbo Stats einmal am Tag selbst und installiert ein Update, sobald
+  und startet neu. Installiert wird nur ein Release mit gültiger Gimbo-Signatur: Die Prüfsumme ist
+  mit dem Gimbo-Schlüssel signiert, der nur auf dem PC des Entwicklers liegt. Ein übernommenes
+  GitHub-Konto allein kann so kein falsches Update verteilen. Ab Werk sucht Gimbo Stats einmal am Tag selbst und installiert ein Update, sobald
   kein Fenster offen ist (beides abschaltbar).
 - **Fenster nach Inhalt**: Einstellungen, Statistik und Laufwerke merken sich die Größe, die Sie
   ihnen geben; beim ersten Öffnen richten sie sich nach dem Inhalt, höchstens 70 % der

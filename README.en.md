@@ -74,7 +74,9 @@
   Windows and then stay in the notification centre (Settings > Notifications; with the installed copy).
 - **Updates**: Settings > Updates and info shows the version; a click looks for a new one on GitHub, a second
   one downloads it, checks it against the SHA-256 checksum GitHub publishes, replaces the files and
-  restarts. By default Gimbo Stats looks once a day by itself and installs an update when no
+  restarts. Only a release with a valid Gimbo signature is installed: the checksum is signed with
+  the Gimbo key, which stays on the developer's PC. A taken-over GitHub account alone cannot ship a
+  false update this way. By default Gimbo Stats looks once a day by itself and installs an update when no
   window is open (both can be switched off).
 - **Windows sized to their content**: settings, statistics and drives remember the size you give
   them; the first time they fit their content, at most 70 % of the screen height, the rest scrolls

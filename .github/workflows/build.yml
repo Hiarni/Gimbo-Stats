@@ -2,7 +2,9 @@ name: Build
 
 # Every push builds and tests the package. On main, a version from Cargo.toml without a tag yet
 # becomes a release: tag v<version>, the installer, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
-# (scripts/release-notes.py). Always a full release marked "Latest", also for "-beta" versions.
+# (scripts/release-notes.py) with the SHA-256 of both packages. The release starts as a draft: it is
+# signed with the Gimbo release key on the developer's PC and published from there
+# (GitHub-Tools\release-signing\sign-release.py); the app installs no update without that signature.
 on:
   push:
     branches: [main]
@@ -62,6 +64,9 @@ jobs:
                          'sensors\GimboStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing in the package: $f" }
           }
+          # the signature check of the updater (real Gimbo key, refused cases)
+          $self = & (Join-Path $dir 'sensors\GimboStats.Sensors.exe') --app-selftest | Out-String
+          if ($LASTEXITCODE -ne 0 -or $self.Trim() -ne 'OK') { throw "signature self-test: $self" }
           $exe = Join-Path $dir 'GimboStats.exe'
           $product = (Get-Item $exe).VersionInfo.ProductVersion
           if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
@@ -87,14 +92,21 @@ jobs:
           zip="dist/GimboStats-$VERSION-x64.zip"
           # the installer: the main download
           setup="dist/GimboStats-Setup-$VERSION-x64.exe"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            assets=$(gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true)
-            # the upload of a first run failed: hand the packages in now
-            for f in "$setup" "$zip"; do
-              if [ -n "$assets" ] && ! echo "$assets" | grep -qx "$(basename "$f")"; then gh release upload "$tag" "$f"; fi
-            done
-            echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
+          python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          # the signing on the developer's PC checks these against the files and signs them
+          printf '\n---\n\n| Datei / File | SHA-256 |\n|---|---|\n| `%s` | `%s` |\n| `%s` | `%s` |\n' \
+            "$(basename "$setup")" "$(sha256sum "$setup" | cut -d' ' -f1)" "$(basename "$zip")" "$(sha256sum "$zip" | cut -d' ' -f1)" >> notes.md
+          # a draft has no tag yet: the release itself tells whether this version was released
+          if gh release view "$tag" >/dev/null 2>&1; then
+            assets=$(gh release view "$tag" --json assets -q '.assets[].name')
+            draft=$(gh release view "$tag" --json isDraft -q .isDraft)
+            if [ "$draft" != "true" ] && echo "$assets" | grep -qx "$(basename "$setup")" && echo "$assets" | grep -qx "$(basename "$zip")"; then
+              echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
+              exit 0
+            fi
+            # a run before failed or this is a draft built again: these packages, back to a draft, sign anew
+            gh release upload "$tag" "$setup" "$zip" --clobber
+            gh release edit "$tag" --notes-file notes.md --draft=true
             exit 0
           fi
-          python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh release create "$tag" "$setup" "$zip" --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          gh release create "$tag" "$setup" "$zip" --draft --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA"

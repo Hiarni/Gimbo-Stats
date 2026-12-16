@@ -1901,6 +1901,7 @@ fn app_update(ui: &mut Ui) {
         State::Failed(code) => t(match code.as_str() {
             "net" => "settings.update_err_net",
             "hash" => "settings.update_err_hash",
+            "sign" => "settings.update_err_sign",
             "access" => "settings.update_err_access",
             _ => "settings.lhm_err_other",
         }),

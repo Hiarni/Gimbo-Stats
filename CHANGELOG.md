@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.5.1
+
+- **Signierte Updates**: Gimbo Stats installiert ein Update nur noch, wenn es mit dem Gimbo-Schlüssel signiert ist, der nur auf dem PC des Entwicklers liegt. Ein übernommenes GitHub-Konto allein kann so kein falsches Update an installierte Kopien verteilen. Ein Update ohne gültige Signatur meldet „keine gültige Gimbo-Signatur“ und bleibt liegen. Das Update auf 3.5.1 selbst läuft noch ohne diese Prüfung, weil 3.5.0 sie nicht kennt.
+
 ## 3.5.0
 
 - **Vierte bis siebzehnte Prüfung des ganzen Programms**: 157 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten

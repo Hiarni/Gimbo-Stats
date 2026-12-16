@@ -2,6 +2,10 @@
 
 Gimbo Stats releases are currently **unsigned**. No SignPath subscription, Foundation approval or signing certificate is claimed by this policy. Unsigned releases must continue to be described as unsigned.
 
+## Release signature (in use since 3.5.1)
+
+Independent of Authenticode, every release is signed with the Gimbo release key (ECDSA P-256, one key for all Gimbo apps, kept only on the maintainer's PC). The signature covers `"<package name>\n<sha256>"` of each package and stands in a hidden `<!-- gimbo-signature … -->` block at the end of the release notes. The built-in updater installs a package only when that signature matches the public key compiled into the sensor helper and GitHub's SHA-256 of the download. A release is created as a draft by CI and published only after it has been signed. This does not remove the SmartScreen warning.
+
 ## Intended signing process
 
 If code signing is approved and configured, only Gimbo Stats binaries built from the reviewed source in [Hiarni/Gimbo-Stats](https://github.com/Hiarni/Gimbo-Stats) will be submitted. The source commit, CI run and artifact digest must be recorded for each request. A successful CI build alone is not permission to sign or publish a release.

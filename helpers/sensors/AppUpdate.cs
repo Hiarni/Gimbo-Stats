@@ -9,7 +9,10 @@
 //
 // Output lines (tab-separated): L ..., P <step>, OK, ERR <code> <detail>
 // Codes: net (GitHub not reachable or no release), hash (the download does not match the SHA-256
-// GitHub publishes for it), access (no write access), other.
+// GitHub publishes for it), sign (the release has no valid Gimbo signature over that SHA-256),
+// access (no write access), other.
+//
+//   --app-selftest                    checks the signature test (OK or ERR other <case>)
 
 using System;
 using System.Collections.Generic;
@@ -20,12 +23,16 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using static LhmUpdate;
 
 static class AppUpdate
 {
     const string Latest = "https://api.github.com/repos/Hiarni/Gimbo-Stats/releases/latest";
     const int MaxZip = 64 * 1024 * 1024;
+    /// The public half of the Gimbo release key (ECDSA P-256, the same for all Gimbo apps): an
+    /// update is taken only with its signature, a taken-over GitHub account alone cannot ship one.
+    const string ReleaseKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY17IkfehibhVpfmGC4h0kt1b6QXaCzVynZzdr0Ibz7iSvvnkT+8VSGMuR5zUBccxXTsyIMCxtP+lw90BXVDVWg==";
 
     public static int Check()
     {
@@ -45,6 +52,8 @@ static class AppUpdate
                 string url = a.ContainsKey("browser_download_url") ? a["browser_download_url"] as string ?? "" : "";
                 string digest = a.ContainsKey("digest") ? a["digest"] as string ?? "" : "";
                 string sha = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest.Substring(7) : "";
+                string notes = rel.ContainsKey("body") ? rel["body"] as string ?? "" : "";
+                if (!Trusted(notes, name, tag, sha, ReleaseKey)) throw new Fail("sign", name);
                 Line("L", tag.TrimStart('v', 'V'), url, sha, page);
                 return 0;
             }
@@ -145,6 +154,73 @@ static class AppUpdate
         string config = Path.Combine(staged, "GimboStats.Sensors.exe.config");
         if (kept.Count > 0 && File.Exists(config))
             LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);
+    }
+
+    /// The checksum counts only for a package of this very release and with the Gimbo signature over it.
+    internal static bool Trusted(string notes, string name, string tag, string sha256, string publicKey)
+    {
+        return sha256.Length == 64 && name.IndexOf("-" + tag.TrimStart('v', 'V') + "-", StringComparison.OrdinalIgnoreCase) >= 0
+            && IsSigned(notes, name, sha256, publicKey);
+    }
+
+    /// The line "<name> <base64>" of the hidden block at the end of the release notes, signed over
+    /// "<name>\n<sha256 in lower case>" (tool: GitHub-Tools\release-signing).
+    internal static bool IsSigned(string notes, string name, string sha256, string publicKey)
+    {
+        if (string.IsNullOrEmpty(notes)) return false;
+        var m = Regex.Match(notes, "^" + Regex.Escape(name) + @" ([A-Za-z0-9+/]+={0,2})\s*$", RegexOptions.Multiline);
+        if (!m.Success) return false;
+        try
+        {
+            // .NET Framework reads no SubjectPublicKeyInfo: for P-256 it is 27 fixed bytes, then X and Y
+            byte[] spki = Convert.FromBase64String(publicKey);
+            if (spki.Length != 91 || spki[26] != 4) return false;
+            byte[] blob = new byte[72];
+            BitConverter.GetBytes(0x31534345).CopyTo(blob, 0); // "ECS1": ECDSA P-256 public key
+            BitConverter.GetBytes(32).CopyTo(blob, 4);
+            Array.Copy(spki, 27, blob, 8, 64);
+            using (var key = CngKey.Import(blob, CngKeyBlobFormat.EccPublicBlob))
+            using (var ecdsa = new ECDsaCng(key))
+                return ecdsa.VerifyData(Encoding.UTF8.GetBytes(name + "\n" + sha256.ToLowerInvariant()),
+                    Convert.FromBase64String(m.Groups[1].Value), HashAlgorithmName.SHA256);
+        }
+        catch (Exception e) when (e is FormatException || e is CryptographicException) { return false; }
+    }
+
+    /// A signature made with the real key (gimbo-sign) and the cases an update must be refused in.
+    public static int SelfTest()
+    {
+        const string name = "GimboStats-0.0.1-x64.zip";
+        const string sha = "82f1531e7c48de4644ac3b0a58e5a1e096407de8e8f5c4fec28fcd43694eec9b";
+        const string notes = "Notes\n\n<!-- gimbo-signature\nGimboStats-0.0.1-x64.zip YxFCVC8s7bha90LYQvkS3Ptr2PuiFm7ejd5bqtjDMEAlgbf8g1I8JdxdnQ29BQ4CA2DlUAeHmx5d0kzg4LqDjQ==\n-->\n";
+        string foreign;
+        using (var other = new ECDsaCng(256))
+        {
+            byte[] pub = other.Key.Export(CngKeyBlobFormat.EccPublicBlob);
+            byte[] spki = Convert.FromBase64String(ReleaseKey);
+            Array.Copy(pub, 8, spki, 27, 64);
+            foreign = Convert.ToBase64String(spki);
+        }
+        var cases = new (string Case, bool Got, bool Want)[]
+        {
+            ("signed", Trusted(notes, name, "v0.0.1", sha, ReleaseKey), true),
+            ("signed, digest in capitals", Trusted(notes, name, "v0.0.1", sha.ToUpperInvariant(), ReleaseKey), true),
+            ("no signature", Trusted("Notes", name, "v0.0.1", sha, ReleaseKey), false),
+            ("other checksum", Trusted(notes, name, "v0.0.1", "0" + sha.Substring(1), ReleaseKey), false),
+            ("foreign key", Trusted(notes, name, "v0.0.1", sha, foreign), false),
+            ("old package in a new release", Trusted(notes, name, "v0.0.2", sha, ReleaseKey), false),
+            ("no checksum", Trusted(notes, name, "v0.0.1", "", ReleaseKey), false),
+        };
+        foreach (var c in cases)
+        {
+            if (c.Got != c.Want)
+            {
+                Line("ERR", "other", c.Case);
+                return 1;
+            }
+        }
+        Line("OK");
+        return 0;
     }
 
     /// The release API and its downloads (GitHub sends those on to its object storage).
