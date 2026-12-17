@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.5.3
+
+- **Icon without the G**: the program, installer, Start menu, Windows notifications and README now show the Gimbo Stats icon without the small G, like the other Gimbo apps.
+
 ## 3.5.2
 
 - **Changelog in the settings**: Updates and info now holds the whole changelog to fold open, as in Gimbo Wall: this version, below it the earlier ones with their new features and fixes. It is built into the program and readable offline too.

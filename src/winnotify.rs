@@ -27,9 +27,9 @@ pub const WM_APP_NOTIFY_CLICK: u32 = WM_APP + 10;
 
 /// The app icon for the notifications, written once into the settings folder. Raise the number
 /// with every new icon (docs/icon.png) and add the old name below.
-const NOTIFY_ICON: &str = "notify-icon-v2.png";
-/// earlier notification icons: notify-icon.png up to 3.0.6 (the blue Gimbo icon)
-const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png"];
+const NOTIFY_ICON: &str = "notify-icon-v3.png";
+/// earlier notification icons: notify-icon.png up to 3.0.6 (the blue Gimbo icon), -v2 up to 3.5.2 (with the G)
+const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png", "notify-icon-v2.png"];
 
 /// Registers the app id (display name and icon); cheap, done before every notification so a
 /// moved settings folder or a renamed app heals itself.
