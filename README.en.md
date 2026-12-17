@@ -204,7 +204,7 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item -Recurse -Force .\* $dir
 ```
 
-> The executable is not code-signed. Some antivirus products flag new unsigned programs by
+> The executable has no code signing certificate (Authenticode). Some antivirus products flag new programs without one by
 > heuristics; the source is here, and you can build it yourself (see [Build](#build)).
 
 ## Usage
@@ -314,8 +314,9 @@ carries the ZIP and installs it with `GimboStats.exe --install`). Icon, version 
 embedded by `build.rs`.
 
 On GitHub, `.github/workflows/build.yml` builds and tests every push to `main`. With a new version in `Cargo.toml` and a
-section for it in both changelogs it creates the release (tag `v<version>`, package, text from the changelogs through
-`scripts\release-notes.py`) and marks it as the latest version, also for a beta.
+section for it in both changelogs it creates the release as a draft (tag `v<version>`, package, text from the changelogs through
+`scripts\release-notes.py`, plus a table of SHA-256 checksums). It is published only once it is signed with the
+Gimbo key; then it is the latest version, also for a beta.
 
 ## Command line
 
@@ -341,8 +342,8 @@ Taskbar integration and real sensors can only be checked on Windows 10/11 hardwa
 
 ## FAQ and known limitations
 
-**Why do SmartScreen or antivirus products warn about the download?** The executable is unsigned.
-SmartScreen can warn about an unrecognized publisher, and antivirus heuristics may flag a new
+**Why do SmartScreen or antivirus products warn about the download?** The executable has no code
+signing certificate. SmartScreen can warn about an unrecognized publisher, and antivirus heuristics may flag a new
 release. Download only from this repository's Releases page.
 
 **Why is CPU temperature unavailable?** It needs the sensor helper, the PawnIO driver and Windows
@@ -363,7 +364,9 @@ version and steps to reproduce. Remove private information from
 
 ## Code signing policy
 
-Releases are currently unsigned. See the [code signing and privacy policy](CODE_SIGNING.md).
+The executable has no code signing certificate (Authenticode). Every release since 3.5.1 carries the Gimbo
+signature, though: the SHA-256 checksums of the packages are signed with the Gimbo key, and the updater installs
+only packages with a valid signature. See the [code signing and privacy policy](CODE_SIGNING.md).
 
 ## Acknowledgements
 

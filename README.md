@@ -211,8 +211,8 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 Copy-Item -Recurse -Force .\* $dir
 ```
 
-> Die exe ist nicht signiert. Manche Virenscanner melden neue, unsignierte Programme heuristisch; der
-> Quellcode liegt hier, und du kannst es selbst bauen (siehe [Selbst bauen](#selbst-bauen)).
+> Die exe hat kein Code-Signing-Zertifikat (Authenticode). Manche Virenscanner melden neue Programme ohne
+> Zertifikat heuristisch; der Quellcode liegt hier, und du kannst es selbst bauen (siehe [Selbst bauen](#selbst-bauen)).
 
 ## Bedienung
 
@@ -324,8 +324,9 @@ Sensor-Hilfsprogramm, Lizenzen, `Install.cmd`), dazu der Installer `dist\GimboSt
 und Manifest bettet `build.rs` ein.
 
 Auf GitHub baut und testet `.github/workflows/build.yml` jeden Push auf `main`. Steht in `Cargo.toml` eine neue Version und in
-beiden Changelogs ein Abschnitt dazu, legt er das Release an (Tag `v<version>`, Paket, Text aus den Changelogs über
-`scripts\release-notes.py`) und markiert es als neueste Version, auch bei einer Beta.
+beiden Changelogs ein Abschnitt dazu, legt er das Release als Entwurf an (Tag `v<version>`, Paket, Text aus den Changelogs über
+`scripts\release-notes.py`, dazu eine Tabelle der SHA-256-Prüfsummen). Veröffentlicht wird es erst, wenn es mit dem
+Gimbo-Schlüssel signiert ist; dann ist es die neueste Version, auch bei einer Beta.
 
 ## Kommandozeile
 
@@ -351,7 +352,7 @@ Taskleisten-Einbindung und echte Sensoren lassen sich nur auf Windows-10/11-Hard
 
 ## Fragen und bekannte Grenzen
 
-**Warum warnen SmartScreen oder Virenscanner beim Download?** Die exe ist nicht signiert. SmartScreen
+**Warum warnen SmartScreen oder Virenscanner beim Download?** Die exe hat kein Code-Signing-Zertifikat. SmartScreen
 kann vor einem unbekannten Herausgeber warnen, und Virenscanner melden neue Versionen manchmal
 heuristisch. Lade nur von der Releases-Seite dieses Repos.
 
@@ -373,7 +374,9 @@ Anhängen entfernen.
 
 ## Code-Signatur
 
-Die Releases sind derzeit nicht signiert. Siehe [Richtlinie zu Code-Signatur und Datenschutz](CODE_SIGNING.md) (Englisch).
+Die exe hat kein Code-Signing-Zertifikat (Authenticode). Jedes Release seit 3.5.1 trägt aber die Gimbo-Signatur:
+Die SHA-256-Prüfsummen der Pakete sind mit dem Gimbo-Schlüssel signiert, und die Update-Funktion installiert nur
+Pakete mit gültiger Signatur. Siehe [Richtlinie zu Code-Signatur und Datenschutz](CODE_SIGNING.md) (Englisch).
 
 ## Danke
 
