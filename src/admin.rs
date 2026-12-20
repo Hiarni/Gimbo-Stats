@@ -78,9 +78,46 @@ pub fn task_name() -> String {
     }
 }
 
+/// A program of System32, from Windows itself, not from %SystemRoot% or PATH: the user can set
+/// those (HKCU\Environment) and an elevated copy would then start their program.
+pub fn system_exe(name: &str) -> PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    let system = if n > 0 && n < buf.len() { PathBuf::from(String::from_utf16_lossy(&buf[..n])) } else { PathBuf::from(r"C:\Windows\System32") };
+    system.join(name)
+}
+
 fn schtasks() -> PathBuf {
-    let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    system.join(r"System32\schtasks.exe")
+    system_exe("schtasks.exe")
+}
+
+/// The folders only administrators can change by default (the two Program Files), from Windows
+/// itself: %ProgramFiles% and the like can be set by the user. Not the Windows folder: users may
+/// create folders in some of its subfolders (Temp, Tasks).
+fn protected_dirs() -> Vec<PathBuf> {
+    use windows::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, KF_FLAG_DEFAULT};
+    [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86]
+        .iter()
+        .filter_map(|id| unsafe {
+            let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+            let s = p.to_string().ok();
+            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+            s.map(PathBuf::from)
+        })
+        .collect()
+}
+
+/// `dir` lies in a folder only administrators can change (see `protected_dirs`).
+fn is_protected(dir: &Path) -> bool {
+    let lower = |p: &Path| {
+        let mut s = p.display().to_string().to_lowercase();
+        if !s.ends_with('\\') {
+            s.push('\\');
+        }
+        s
+    };
+    let d = lower(dir);
+    protected_dirs().iter().any(|base| d.starts_with(&lower(base)))
 }
 
 fn run_schtasks(args: &[&str]) -> bool {
@@ -191,6 +228,12 @@ pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
 
 /// Create (or replace) the logon task for `exe`. Needs administrator rights.
 pub fn create_task(exe: &Path) -> bool {
+    // a task that starts a copy only administrators can change is never pointed at one any
+    // program can swap (an installer or a portable copy turning the option on)
+    if task_starts_protected_other(exe) && !exe.parent().is_some_and(is_protected) {
+        crate::log!("autostart task: starts a copy in a protected folder; not pointed at {}", exe.display());
+        return false;
+    }
     let Some(sid) = user_sid() else {
         crate::log!("autostart task: no user SID");
         return false;
@@ -205,7 +248,16 @@ pub fn create_task(exe: &Path) -> bool {
     // be new: nothing put there beforehand is read by schtasks
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let file = std::env::temp_dir().join(format!("GimboStats-task-{}-{n}.xml", std::process::id()));
+    // in Windows' own Temp: a file the elevated copy makes there belongs to the administrators,
+    // so no program of the user can rewrite it before schtasks reads it (in %TEMP% it could)
+    let name = format!("GimboStats-task-{}-{n}.xml", std::process::id());
+    let mut win = [0u16; 260];
+    let len = unsafe { windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(Some(&mut win)) } as usize;
+    let file = if len > 0 && len < win.len() && is_elevated() {
+        PathBuf::from(String::from_utf16_lossy(&win[..len])).join("Temp").join(&name)
+    } else {
+        std::env::temp_dir().join(&name)
+    };
     let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| {
         use std::io::Write;
         f.write_all(&bytes)
@@ -253,6 +305,12 @@ pub fn repair_task() {
     let Ok(exe) = std::env::current_exe() else { return };
     let ok = create_task(&exe);
     crate::log!("autostart task: started {cmd}, which is gone; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
+}
+
+/// The logon task starts another copy than `exe` that sits where only administrators can change
+/// it (Program Files, as the README advises): an installer in the profile leaves that task alone.
+pub fn task_starts_protected_other(exe: &Path) -> bool {
+    task_starts_other(exe) && task_command().is_some_and(|c| Path::new(&c).parent().is_some_and(is_protected))
 }
 
 /// The logon task starts another copy than `exe` (a portable one), which is still there.
@@ -453,19 +511,7 @@ pub fn unsafe_location() -> Option<PathBuf> {
                     Err(_) => None,
                 };
             }
-            let lower = |p: &Path| {
-                let mut s = p.display().to_string().to_lowercase();
-                if !s.ends_with('\\') {
-                    s.push('\\');
-                }
-                s
-            };
-            let d = lower(&dir);
-            let safe = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot"]
-                .iter()
-                .filter_map(std::env::var_os)
-                .any(|base| d.starts_with(&lower(Path::new(&base))));
-            (!safe).then_some(dir)
+            (!is_protected(&dir)).then_some(dir)
         })
         .clone()
 }
@@ -486,6 +532,17 @@ pub fn wait_for_pid(pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_folders_come_from_windows() {
+        let pf = protected_dirs();
+        assert!(pf.len() >= 2, "{pf:?}");
+        assert!(is_protected(&pf[0].join("Gimbo Stats")));
+        assert!(!is_protected(&std::env::temp_dir()));
+        // a folder that only starts like Program Files is not inside it
+        assert!(!is_protected(Path::new(&format!("{}x", pf[0].display()))));
+        assert!(schtasks().is_file());
+    }
 
     #[test]
     fn arguments_are_quoted_like_the_parser_expects() {

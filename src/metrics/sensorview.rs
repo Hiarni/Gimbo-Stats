@@ -246,7 +246,7 @@ fn gpu_power(rs: &[&Reading]) -> Option<f32> {
 
 /// Integrated graphics draw from the CPU package: counting them again would add their power twice.
 /// (Core Ultra's built-in "Intel Arc Graphics" is one too: the helper marks it in its identifier.)
-fn integrated_gpu(r: &Reading, name: &str) -> bool {
+pub fn integrated_gpu(r: &Reading, name: &str) -> bool {
     r.id.starts_with("/gpu-intel-integrated") || (r.hw_type == "GpuIntel" && !name.contains("Arc")) || (r.hw_type == "GpuAmd" && name.contains("Graphics"))
 }
 
@@ -478,13 +478,6 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         let g = cpu_group(nth_key("cpu", &cpus, i), name, rs, if i == 0 { board_vcore } else { None });
         if !g.rows.is_empty() {
             groups.push(g);
-        }
-    }
-    if cpus.is_empty() {
-        // without the helper: what Windows reports
-        if let Some(v) = m.cpu_temp.filter(|v| temp_ok(*v)) {
-            let title = if m.cpu_name.is_empty() { t("popup.cpu") } else { m.cpu_name.clone() };
-            groups.push(Group { title, rows: vec![Row::new("cpu|builtin|temp".into(), t("popup.temperature"), Value::Temp(v), Track::AvgPeak)] });
         }
     }
 

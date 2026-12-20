@@ -166,7 +166,12 @@ impl Net {
     }
 
     pub fn update(&mut self) {
-        let Some(cur) = Self::sample() else { return };
+        let Some(cur) = Self::sample() else {
+            // no counters this time: the bytes of the last sample must not be counted again
+            self.deltas.clear();
+            self.dt = 0.0;
+            return;
+        };
         self.apply(cur, Instant::now());
     }
 

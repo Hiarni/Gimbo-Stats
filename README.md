@@ -63,7 +63,7 @@
   Textfarben), Sensoren, Benachrichtigungen, Datenschutz sowie Updates und Info.
 - **Einstellungsdatei**: Unter Einstellungen > Updates und Info lässt sie sich öffnen, in eine Datei
   sichern, aus einer Sicherung wiederherstellen oder auf Werkseinstellungen zurücksetzen (die
-  bisherige bleibt als `config.toml.bak`). Was du in `config.toml` von Hand änderst, übernimmt Gimbo
+  bisherige bleibt als `config-<Datum>-<Uhrzeit>.bak`). Was du in `config.toml` von Hand änderst, übernimmt Gimbo
   Stats beim Speichern sofort; eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, eine
   Benachrichtigung nennt die Stelle, und deine Fassung bleibt als `config.toml.bad` erhalten.
 - **Benachrichtigungen**, z. B. „warnen, wenn die CPU-Last 60 Sekunden über 90 % liegt“. Werte, die

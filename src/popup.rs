@@ -117,6 +117,9 @@ pub struct Popup {
     /// the process list as shown when the mouse entered it: rows keep their places while the
     /// mouse is over the list so a click lands on the row that was aimed at
     frozen: Option<Vec<crate::metrics::processes::ProcInfo>>,
+    /// the order of the disk window's drive rows when last sorted: kept while the mouse is on the
+    /// window (a drive around 60 °C would move under the click otherwise)
+    disk_order: Vec<String>,
     /// index of the hit under the mouse; a change redraws (hover highlights)
     hit_hover: Option<usize>,
     /// mouse position in content coords while it is over the popup
@@ -285,6 +288,7 @@ impl Popup {
             copied: None,
             locks: Vec::new(),
             frozen: None,
+            disk_order: Vec::new(),
             hit_hover: None,
             mouse: None,
             tip: None,
@@ -704,6 +708,8 @@ impl Popup {
         // them in their places (while customising always, for the arrows)
         let mut layout: Option<Layout> = None;
         let mut scratch = None;
+        // the measuring pass sorts the drives as the drawing pass will (same rows, same heights)
+        let mut order_scratch = self.disk_order.clone();
         let (end_y, groups) = loop {
         // pass 1: content on a tall transparent canvas
         self.content.resize(w - pad * 2, (max_h - pad * 2).max(t.s(40.0)));
@@ -732,6 +738,8 @@ impl Popup {
             // the measuring pass leaves the frozen process list alone and sees no mouse
             measuring,
             frozen: if measuring { &mut scratch } else { &mut self.frozen },
+            disk_order: if measuring { &mut order_scratch } else { &mut self.disk_order },
+            hold_disks: self.mouse.is_some(),
             mouse: if measuring { None } else { self.mouse },
             copied: copied.clone(),
             kind: kind_key,
@@ -867,7 +875,8 @@ impl Popup {
             let cy = (self.anchor.top + self.anchor.bottom) / 2;
             let y = (cy - h / 2).clamp(mon.top + margin, (mon.bottom - margin - h).max(mon.top + margin));
             let x = if self.tray.left > mon.left + 10 { self.tray.left - w - margin } else { self.tray.right + margin };
-            (x, y)
+            // a wide window on a narrow (portrait) screen: rather over the taskbar than off the screen
+            (x.clamp(mon.left + margin, (mon.right - margin - w).max(mon.left + margin)), y)
         } else {
             let cx = (self.anchor.left + self.anchor.right) / 2;
             let x = (cx - w / 2).clamp(mon.left + margin, (mon.right - margin - w).max(mon.left + margin));
@@ -960,6 +969,9 @@ struct Ui<'a> {
     /// the first of two passes (it only measures): leaves the icon cache alone
     measuring: bool,
     frozen: &'a mut Option<Vec<crate::metrics::processes::ProcInfo>>,
+    disk_order: &'a mut Vec<String>,
+    /// the mouse is on the window (in both passes, unlike `mouse`): the drive rows keep their order
+    hold_disks: bool,
     /// mouse position in content coords, when over the popup
     mouse: Option<(i32, i32)>,
     /// text just copied and the flash progress 0..1
@@ -1193,14 +1205,15 @@ impl Ui<'_> {
     fn title_r(&mut self, title: &str, subtitle: &str, right: &str) {
         let f = FontSpec { px: self.t.s(15.0 * self.t.title_scale), weight: FW_SEMIBOLD };
         let th = self.c.measure_text(title, f).1;
-        // "Customise" / "Done" at the right while the mouse is over the window (or customising)
-        let mut title_w = self.full_w;
+        // "Customise" / "Done" at the right while the mouse is over the window (or customising);
+        // its room is kept free always, or the window would widen as the mouse comes in
+        let fp = self.font(9.5, FW_SEMIBOLD);
+        let label = if self.editing { t("popup.done") } else { t("popup.customize") };
+        let (bw, bh) = self.c.measure_text(&label, fp);
+        let px = self.t.s(8.0);
+        let (pw, ph) = (bw + px * 2, bh + self.t.s(4.0));
+        let title_w = self.full_w - pw - self.t.s(8.0);
         if self.editing || self.mouse.is_some() {
-            let fp = self.font(9.5, FW_SEMIBOLD);
-            let label = if self.editing { t("popup.done") } else { t("popup.customize") };
-            let (bw, bh) = self.c.measure_text(&label, fp);
-            let px = self.t.s(8.0);
-            let (pw, ph) = (bw + px * 2, bh + self.t.s(4.0));
             let x = self.full_w - pw;
             let y = self.y + (th - ph) / 2;
             let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + pw && my >= y && my < y + ph);
@@ -1208,7 +1221,6 @@ impl Ui<'_> {
             self.c.fill_round_rect(x, y, pw, ph, ph as f32 / 2.0, self.t.accent.alpha(a));
             self.c.draw_text(&label, x + px, y + (ph - bh) / 2, fp, self.t.text);
             self.hits.push(Hit { x, y, w: pw, h: ph, action: Action::Customize });
-            title_w = x - self.t.s(8.0);
         }
         let (_, h) = self.clipped(title, self.x0, self.y, title_w, f, self.t.text);
         self.y += h;
@@ -2221,21 +2233,8 @@ impl Ui<'_> {
     fn stats_since(&mut self, m: &MetricsData) {
         let mk = self.begin("note");
         let text = tf("popup.since_app_start", &[("when", &m.sensor_stats.since_text())]);
-        let f = self.font(9.0, FW_NORMAL);
-        let fp = self.font(9.0, FW_SEMIBOLD);
-        let label = t("popup.reset_stats");
-        let (bw, bh) = self.c.measure_text(&label, fp);
-        let px = self.t.s(8.0);
-        let (pw, ph) = (bw + px * 2, bh + self.t.s(4.0));
-        let (x, y) = (self.right() - pw, self.y + self.t.s(2.0));
-        let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + pw && my >= y && my < y + ph);
-        self.c.fill_round_rect(x, y, pw, ph, ph as f32 / 2.0, self.t.accent.alpha(if hovered { 0.35 } else { 0.18 }));
-        self.c.draw_text(&label, x + px, y + (ph - bh) / 2, fp, self.t.text);
-        self.hits.push(Hit { x, y, w: pw, h: ph, action: Action::ResetStats });
-        let th = self.c.measure_text(&text, f).1;
-        let dim = self.t.dim.alpha(0.85);
-        self.clipped(&text, self.x0, y + (ph - th) / 2, x - self.x0 - self.t.s(8.0), f, dim);
-        self.y = y + ph + self.t.s(4.0);
+        self.y += self.t.s(2.0);
+        self.pill_line(&text, &t("popup.reset_stats"), Action::ResetStats, 9.0, 9.0);
         self.end(mk);
     }
 
@@ -2294,8 +2293,13 @@ impl Ui<'_> {
     }
 
     fn pill_row_raw(&mut self, label: &str, button: &str, action: Action) {
-        let f = self.font(11.0, FW_NORMAL);
-        let fp = self.font(9.5, FW_SEMIBOLD);
+        self.pill_line(label, button, action, 11.0, 9.5);
+    }
+
+    /// A dim text with a small button at the right end of the line (sizes in points).
+    fn pill_line(&mut self, label: &str, button: &str, action: Action, label_pt: f32, button_pt: f32) {
+        let f = self.font(label_pt, FW_NORMAL);
+        let fp = self.font(button_pt, FW_SEMIBOLD);
         let h = self.c.measure_text("X", f).1;
         let (bw, bh) = self.c.measure_text(button, fp);
         let px = self.t.s(7.0);
@@ -2846,24 +2850,13 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
         let dc = ui.on_off(ui.t.dim, d.enabled);
         ui.group_r(&d.model, &d.model, &crate::drivewin::disk_kind(d), dc);
         let start = ui.here();
-        for l in &d.letters {
-            let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
-            let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
-            // a volume over several drives (spanned, striped): its bar on the first one
-            let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
-            if on.len() > 1 && on[0] != n {
-                let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
-                ui.row_lv(&label, &tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), dc, dc);
-                continue;
+        for v in volume_cells(m, n, d) {
+            match v.frac {
+                _ if v.faded => ui.row_lv(&v.label, &v.value, dc, dc),
+                None => ui.row(&v.label, &v.value),
+                // nearly full: warm from 85 %, critical from 95 %
+                Some(frac) => ui.bar_row(&v.label, frac, &v.value, load_color(frac, ui.t.accent)),
             }
-            let label = if on.len() > 1 { tf("smart.spans", &[("label", &label), ("n", &on.len().to_string())]) } else { label };
-            if v.readonly {
-                ui.row(&label, &tf("popup.total", &[("size", &format_bytes(v.total))]));
-                continue;
-            }
-            let frac = v.total.saturating_sub(v.free) as f32 / v.total.max(1) as f32;
-            // nearly full: warm from 85 %, critical from 95 %
-            ui.bar_row(&label, frac, &format_bytes(v.free), load_color(frac, ui.t.accent));
         }
         if let Some(tc) = m.disk_temp(d) {
             let col = disk_temp_color(tc, ui.t.minor);
@@ -2953,6 +2946,30 @@ struct VolCell {
     faded: bool,
 }
 
+/// The volumes of disk `n`: a bar with the free space each; a volume over several drives
+/// (spanned, striped) has its bar on the first one and a faded "part i of n" on the others.
+fn volume_cells(m: &MetricsData, n: usize, d: &crate::metrics::disks::PhysicalDisk) -> Vec<VolCell> {
+    let mut vols = Vec::new();
+    for l in &d.letters {
+        let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
+        let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
+        let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
+        if on.len() > 1 && on[0] != n {
+            let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
+            vols.push(VolCell { label, frac: None, value: tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), faded: true });
+            continue;
+        }
+        let label = if on.len() > 1 { tf("smart.spans", &[("label", &label), ("n", &on.len().to_string())]) } else { label };
+        if v.readonly {
+            vols.push(VolCell { label, frac: None, value: tf("popup.total", &[("size", &format_bytes(v.total))]), faded: false });
+            continue;
+        }
+        let frac = v.total.saturating_sub(v.free) as f32 / v.total.max(1) as f32;
+        vols.push(VolCell { label, frac: Some(frac), value: format_bytes(v.free), faded: false });
+    }
+    vols
+}
+
 /// The drives as a table, one row each: model, volumes with their bars, temperature, rates
 /// and SMART (rating, life, use and the way to all values in the drives window).
 fn disk_table(ui: &mut Ui, m: &MetricsData) {
@@ -2984,24 +3001,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
         .enumerate()
         .filter(|(_, d)| !ui.disks_hidden.contains(&d.key))
         .map(|(n, d)| {
-            let mut vols = Vec::new();
-            for l in &d.letters {
-                let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
-                let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
-                let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
-                if on.len() > 1 && on[0] != n {
-                    let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
-                    vols.push(VolCell { label, frac: None, value: tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), faded: true });
-                    continue;
-                }
-                let label = if on.len() > 1 { tf("smart.spans", &[("label", &label), ("n", &on.len().to_string())]) } else { label };
-                if v.readonly {
-                    vols.push(VolCell { label, frac: None, value: tf("popup.total", &[("size", &format_bytes(v.total))]), faded: false });
-                    continue;
-                }
-                let frac = v.total.saturating_sub(v.free) as f32 / v.total.max(1) as f32;
-                vols.push(VolCell { label, frac: Some(frac), value: format_bytes(v.free), faded: false });
-            }
+            let vols = volume_cells(m, n, d);
             let temp = m.disk_temp(d).map(|tc| {
                 let col = disk_temp_color(tc, ui.t.minor);
                 (format!("{tc:.0} \u{00B0}C"), col)
@@ -3020,7 +3020,17 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     // drives with a warning first (SMART caution, bad or no answer, warm), then in their order;
     // past the set number the rest is folded away
     let warn = |r: &Row| r.smart.is_some_and(|s| crate::drivewin::health(s) >= 2) || r.temp.as_ref().is_some_and(|(_, c)| *c != ui.t.minor);
-    rows.sort_by_key(|r| !warn(r));
+    // the mouse is on the window: the rows keep their places, so a click lands where aimed;
+    // a drive that turns to a warning (or one not in the list before) still moves up
+    let order = &*ui.disk_order;
+    let pos = |r: &Row| order.iter().position(|k| *k == r.d.key);
+    let held = ui.hold_disks && !order.is_empty() && rows.iter().all(|r| pos(r).is_some_and(|i| !warn(r) || i < ui.disk_rows.max(1) as usize));
+    if held {
+        rows.sort_by_key(|r| pos(r).unwrap_or(usize::MAX));
+    } else {
+        rows.sort_by_key(|r| !warn(r));
+        *ui.disk_order = rows.iter().map(|r| r.d.key.clone()).collect();
+    }
     // a row the user hid takes no place among the shown ones
     rows.retain(|r| !ui.hides(&r.d.key));
     let limit = (ui.disk_rows.max(1) as usize).max(rows.iter().filter(|r| warn(r)).count());
@@ -3259,7 +3269,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         // measured values white, average / min / max grey (as in every table)
         let now_c = ui.t.minor;
         ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, now_c, true), (a, dim, false), (lo, dim, false), (hi, dim, false)], part: None }]);
-        ui.note(&tf("popup.since_app_start", &[("when", &crate::util::start_text())]));
+        ui.stats_since(m);
         if let Some(u) = tr.unplug {
             let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), crate::util::start_text()) } else { (t("popup.since_unplug"), crate::util::clock_text(u.clock)) };
             ui.group_r(&head, "popup.since_unplug", &right, ui.t.dim);
@@ -3331,23 +3341,21 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
 /// row of the sensors panel; true when the tag is the average / maximum.
 fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sensorview::SensorStats) -> (String, Option<String>, bool) {
     use crate::metrics::sensorview::{Track, Value};
-    use crate::util::format_decimal;
-    let ghz = |mhz: f32| format!("{} GHz", format_decimal(mhz as f64 / 1000.0, 2));
     // the short form of a tracked number: degrees without the unit letter, whole watts
     let short = |v: f32| match r.value {
-        Value::Temp(_) => format!("{v:.0}\u{00B0}"),
-        Value::Power(_) => format!("{v:.0} W"),
-        Value::ClockGhz(_) => ghz(v),
-        Value::ClockMhz(_) => format!("{v:.0} MHz"),
-        Value::Voltage(_) => format!("{} V", format_decimal(v as f64, 3)),
+        Value::Temp(_) => deg(v),
+        Value::Power(_) => watt(v),
+        Value::ClockGhz(_) => ghz_short(v),
+        Value::ClockMhz(_) => mhz_short(v),
+        Value::Voltage(_) => volt(v),
         _ => String::new(),
     };
     let (value, tag) = match &r.value {
-        Value::Temp(v) => (format!("{v:.0} \u{00B0}C"), None),
-        Value::Power(v) => (format!("{} W", format_decimal(*v as f64, 1)), None),
-        Value::Voltage(v) => (format!("{} V", format_decimal(*v as f64, 3)), None),
-        Value::ClockGhz(v) => (ghz(*v), None),
-        Value::ClockMhz(v) => (format!("{v:.0} MHz"), None),
+        Value::Temp(v) => (deg_now(*v), None),
+        Value::Power(v) => (watt_now(*v), None),
+        Value::Voltage(v) => (volt(*v), None),
+        Value::ClockGhz(v) => (ghz_short(*v), None),
+        Value::ClockMhz(v) => (mhz_short(*v), None),
         Value::Vram { used_mb, total_mb } => {
             const MB: f64 = 1024.0 * 1024.0;
             let used = format_bytes((*used_mb as f64 * MB) as u64);
@@ -3457,6 +3465,9 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     }
     ui.group_end();
     if !groups.is_empty() {
+        // a part of its own, not one of the last block: hiding or moving that block leaves it be
+        ui.close_block();
+        ui.scope = key_part("popup.since_app_start");
         ui.stats_since(m);
     }
 }

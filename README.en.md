@@ -61,7 +61,7 @@
   Notifications, Privacy, and Updates and info.
 - **Settings file**: under Settings > Updates and info it can be opened, backed up to a file,
   restored from a backup or reset to the factory settings (the previous one stays as
-  `config.toml.bak`). What you change in `config.toml` by hand, Gimbo Stats takes over as soon as you
+  `config-<date>-<time>.bak`). What you change in `config.toml` by hand, Gimbo Stats takes over as soon as you
   save; a file with a typo leaves the settings as they are, a notification names the spot, and your
   version is kept as `config.toml.bad`.
 - **Notifications**, e.g. "warn when CPU usage stays above 90% for 60 seconds". Values the device

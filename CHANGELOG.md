@@ -12,6 +12,40 @@
 
 </div>
 
+## 3.5.5
+
+- **Achtzehnte Prüfung des ganzen Programms**: 20 Fehlerbehebungen, vor allem für die Administrator-Option, das Speichern der Einstellungen, den Datenverkehr beim Beenden und die schwebende Leiste
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-20.svg" alt="20 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Installieren und Deinstallieren lassen eine Anmeldeaufgabe für eine Kopie unter „Programme“ in Ruhe, statt sie auf die Kopie im Benutzerordner umzubiegen oder zu löschen |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Mit Administratorrechten vertraut Gimbo Stats nur noch Ordnern unter „Programme“, startet schtasks und den Editor aus dem Systemordner und legt die Aufgabendatei im Windows-Temp ab |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Mit Administratorrechten öffnen Links, Warnkarten und Textdateien über den normalen Explorer, also ohne Administratorrechte |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Der Build auf GitHub behält das Zugriffstoken nicht im ausgecheckten Repo |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ohne .NET 4.8 bietet Windows nicht mehr bei jeder Update-Suche einen .NET-Download an |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine von Hand geänderte config.toml, die noch nicht übernommen war, bleibt vor dem Speichern als config-Datum-Uhrzeit.bad erhalten; eine ältere config.toml.bad wird nicht mehr überschrieben |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Wiederherstellen und Werkseinstellungen bewahren die bisherigen Einstellungen jedes Mal unter eigenem Namen auf (config-Datum-Uhrzeit.bak) |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Werkseinstellungen lassen GPU- und Akku-Anzeigen weg, wenn der PC sie nicht liefern kann |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Hängt der Sensor-Helfer, gelten seine letzten Werte nach spätestens 10 Sekunden nicht mehr als aktuell und lösen keine Warnungen aus |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Die GPU-Temperatur kommt nicht mehr vom Grafikteil des Prozessors, wenn die Grafikkarte selbst keine meldet |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-14B8A6?style=flat-square" alt="Laufwerke"></picture> | Die Zeilen der Laufwerkstabelle springen nicht mehr unter der Maus; eine neue Warnung rückt trotzdem nach oben |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die letzten Sekunden vor dem Beenden kommen noch in die Statistik |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine fehlgeschlagene Messung zählt die Bytes der vorigen nicht noch einmal |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Das Akku-Fenster hat jetzt auch „Zurücksetzen“, und der Knopf setzt den Entladeverbrauch mit neu an |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Nimmt die Taskleiste die Leiste nicht auf, erscheint sie im Modus „auto“ wieder schwebend, statt ganz zu fehlen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Im Sensoren-Fenster gehört „Werte seit … Zurücksetzen“ nicht mehr zum letzten Kasten und verschwindet nicht mit ihm |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ein Fenster wird nicht mehr breiter, sobald die Maus hineinkommt und „Anpassen“ erscheint |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Neben einer senkrechten Taskleiste bleibt ein breites Fenster auch auf schmalen Bildschirmen ganz sichtbar |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Größen knapp unter 1 GB stehen als „1,00 GB“ statt „1024 MB“ |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Aufgeräumt: ungenutzte Texte und ein toter Zweig entfernt, doppelte Helfer zusammengelegt |
+
+</details>
+
 ## 3.5.4
 
 - **Werte zurücksetzen**: Unter den Werten seit dem Start (Ø, Min. und Max. von Temperaturen, Takten und Verbrauch) steht in den Fenstern CPU, GPU und Sensoren jetzt „Zurücksetzen“. Ein Klick lässt sie ab sofort neu zählen, ohne Gimbo Stats neu zu starten.

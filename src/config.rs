@@ -397,12 +397,24 @@ pub fn faulty_file(path: &std::path::Path, text: &str) -> bool {
 /// read is the fallback when the file cannot be copied (held without read sharing).
 fn keep_bad(path: &std::path::Path, text: &str) -> bool {
     let bad = path.with_extension("toml.bad");
+    // one kept before (perhaps the only copy of the user's settings) moves aside, not overwritten
+    if bad.exists() {
+        let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
+        let _ = std::fs::rename(&bad, path.with_file_name(format!("config-{stamp}.bad")));
+    }
     std::fs::copy(path, &bad).is_ok() || std::fs::write(&bad, text).is_ok()
 }
 
 /// The file was read (and taken over or found faulty): saving may write it again.
 pub fn read_ok() {
     UNREAD.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// config.toml changed since this program last read or wrote it, without taking the change in
+/// (`changed_on_disk` does that, once per change).
+fn changed_since_read() -> bool {
+    let now = file_stamp();
+    STAMP.lock().is_ok_and(|s| s.is_some() && now.is_some() && now != *s)
 }
 
 /// config.toml changed since this program last read or wrote it (once per change).
@@ -647,6 +659,15 @@ impl Config {
         }
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
+        }
+        // changed by hand since the last tick and not taken over yet: that version is kept
+        // (as traffic.csv does) instead of being written over without a trace
+        if changed_since_read() {
+            // a name of its own: config.toml.bad may hold a file that did not parse at start
+            let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
+            let kept = path.with_file_name(format!("config-{stamp}.bad"));
+            let ok = std::fs::copy(&path, &kept).is_ok();
+            crate::log!("config: changed outside since it was read, written over by a change in the app; the file is kept as {} ({})", kept.display(), if ok { "done" } else { "failed" });
         }
         match self.to_document() {
             Ok(doc) => {

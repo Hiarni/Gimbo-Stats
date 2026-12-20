@@ -78,6 +78,22 @@ fn query(buf: &mut Vec<u8>) -> bool {
     false
 }
 
+/// The records of a filled `buf`, one per process, with its image name (None for the idle
+/// process and System, which have none).
+fn walk(buf: &[u8], mut f: impl FnMut(&SystemProcessInformation, Option<String>)) {
+    let mut off = 0usize;
+    while off + std::mem::size_of::<SystemProcessInformation>() <= buf.len() {
+        let p = unsafe { &*(buf.as_ptr().add(off) as *const SystemProcessInformation) };
+        let name = (!p.image_name.buffer.is_null() && p.image_name.length > 0)
+            .then(|| String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p.image_name.buffer, (p.image_name.length / 2) as usize) }));
+        f(p, name);
+        if p.next_entry_offset == 0 {
+            break;
+        }
+        off += p.next_entry_offset as usize;
+    }
+}
+
 /// Every process now (one NtQuerySystemInformation call into `buf`, grown as needed).
 pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
     if buf.is_empty() {
@@ -87,27 +103,12 @@ pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
     if !query(buf) {
         return out;
     }
-    let mut off = 0usize;
-    loop {
-        if off + std::mem::size_of::<SystemProcessInformation>() > buf.len() {
-            break;
-        }
-        let p = unsafe { &*(buf.as_ptr().add(off) as *const SystemProcessInformation) };
+    walk(buf, |p, name| {
         let pid = p.unique_process_id as u32;
-        if pid != 0 && !p.image_name.buffer.is_null() && p.image_name.length > 0 {
-            let s = unsafe { std::slice::from_raw_parts(p.image_name.buffer, (p.image_name.length / 2) as usize) };
-            out.push(Entry {
-                pid,
-                name: String::from_utf16_lossy(s),
-                commit: p.private_page_count as u64,
-                created: p.create_time,
-            });
+        if let (true, Some(name)) = (pid != 0, name) {
+            out.push(Entry { pid, name, commit: p.private_page_count as u64, created: p.create_time });
         }
-        if p.next_entry_offset == 0 {
-            break;
-        }
-        off += p.next_entry_offset as usize;
-    }
+    });
     out
 }
 
@@ -192,26 +193,17 @@ impl Processes {
         let net = super::netproc::totals();
         let mut cur: HashMap<(u32, i64), (i64, i64, u64, u64)> = HashMap::new();
         let mut all: Vec<ProcInfo> = Vec::new();
-        let mut off = 0usize;
-        loop {
-            if off + std::mem::size_of::<SystemProcessInformation>() > self.buf.len() {
-                break;
-            }
-            let p = unsafe { &*(self.buf.as_ptr().add(off) as *const SystemProcessInformation) };
+        let (prev, cores) = (&self.prev, self.cores);
+        walk(&self.buf, |p, name| {
             let pid = p.unique_process_id as u32;
-            let name = if p.image_name.buffer.is_null() || p.image_name.length == 0 {
-                if pid == 0 { "System Idle".to_string() } else { "System".to_string() }
-            } else {
-                let s = unsafe { std::slice::from_raw_parts(p.image_name.buffer, (p.image_name.length / 2) as usize) };
-                String::from_utf16_lossy(s)
-            };
+            let name = name.unwrap_or_else(|| if pid == 0 { "System Idle".into() } else { "System".into() });
             let t = p.kernel_time + p.user_time;
             let xfer = p.read_transfer_count.saturating_add(p.write_transfer_count);
             let key = (pid, p.create_time);
             let (nrx, ntx) = net.as_ref().and_then(|n| n.get(&pid)).copied().unwrap_or((0, 0));
-            let (cpu, io, rx, tx) = match (self.prev.get(&key), dt > 0.0) {
+            let (cpu, io, rx, tx) = match (prev.get(&key), dt > 0.0) {
                 (Some((pt, px, prx, ptx)), true) => (
-                    ((t - pt) as f64 / 1e7 / dt / self.cores as f64).clamp(0.0, 1.0) as f32,
+                    ((t - pt) as f64 / 1e7 / dt / cores as f64).clamp(0.0, 1.0) as f32,
                     ((xfer - px).max(0) as f64 / dt),
                     nrx.saturating_sub(*prx) as f64 / dt,
                     ntx.saturating_sub(*ptx) as f64 / dt,
@@ -222,11 +214,7 @@ impl Processes {
             if pid != 0 {
                 all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, created: p.create_time, count: 1 });
             }
-            if p.next_entry_offset == 0 {
-                break;
-            }
-            off += p.next_entry_offset as usize;
-        }
+        });
         if net.is_some() {
             super::netproc::retain(&cur.keys().map(|k| k.0).collect());
         }

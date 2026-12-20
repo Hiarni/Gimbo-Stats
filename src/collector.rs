@@ -254,6 +254,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
             }
             Ok(Cmd::ResetStats) => {
                 metrics.sensor_stats.reset();
+                // the battery window's discharge figures count from the same moment
+                metrics.battery_track.drain = Default::default();
                 publish(&metrics);
             }
             Ok(Cmd::Suspend) => {
@@ -395,7 +397,12 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     next = now + interval(&settings);
                 }
             }
-            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Disconnected) => {
+                if !suspended {
+                    metrics.final_traffic();
+                }
+                break;
+            }
         }
     }
     crate::log!("collector: stopped");

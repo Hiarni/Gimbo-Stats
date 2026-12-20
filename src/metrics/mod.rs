@@ -142,22 +142,26 @@ impl MetricsData {
     pub fn apply_helper(&mut self, readings: Vec<crate::sensorhost::Reading>, info: crate::sensorhost::HelperInfo) {
         // Never promote a stopped helper's last batch into live temperatures or alerts.
         let readings = if info.running { readings } else { Vec::new() };
-        let temp = |hw: &dyn Fn(&str) -> bool, names: &[&str]| -> Option<f32> {
+        let temp = |hw: &dyn Fn(&crate::sensorhost::Reading) -> bool, names: &[&str]| -> Option<f32> {
             for n in names {
-                if let Some(r) = readings.iter().find(|r| hw(&r.hw_type) && r.kind == "Temperature" && r.name == *n) {
+                if let Some(r) = readings.iter().find(|r| hw(r) && r.kind == "Temperature" && r.name == *n) {
                     return Some(r.value);
                 }
             }
             // otherwise the warmest plausible one ("Distance to TjMax" counts down, not up)
             readings
                 .iter()
-                .filter(|r| hw(&r.hw_type) && r.kind == "Temperature" && !r.name.contains("Distance") && sensorview::temp_ok(r.value))
+                .filter(|r| hw(r) && r.kind == "Temperature" && !r.name.contains("Distance") && sensorview::temp_ok(r.value))
                 .map(|r| r.value)
                 .fold(None, |a: Option<f32>, v| Some(a.map_or(v, |a| a.max(v))))
         };
-        self.cpu_temp = temp(&|t| t == "Cpu", &sensorview::CPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
+        self.cpu_temp = temp(&|r| r.hw_type == "Cpu", &sensorview::CPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
         if self.gpu_temp.is_none() {
-            self.gpu_temp = temp(&|t| t.starts_with("Gpu"), &["GPU Core", "GPU Edge"]).filter(|v| sensorview::temp_ok(*v));
+            // the card the GPU windows name; without its name among the readings any card but
+            // the integrated graphics (a sleeping dGPU must not show the APU's temperature)
+            let named = readings.iter().any(|r| r.hw_type.starts_with("Gpu") && r.hw == self.gpu_name);
+            let gpu = |r: &crate::sensorhost::Reading| r.hw_type.starts_with("Gpu") && if named { r.hw == self.gpu_name } else { !sensorview::integrated_gpu(r, &r.hw) };
+            self.gpu_temp = temp(&gpu, &["GPU Core", "GPU Edge"]).filter(|v| sensorview::temp_ok(*v));
         }
         self.ext_sensors = readings;
         self.helper = info;
@@ -510,6 +514,12 @@ impl Metrics {
         self.data.mem_processes = self.procs.mem_total;
         self.packs_due = std::time::Instant::now();
         self.update_details();
+    }
+
+    /// Closing: the bytes since the last tick go into the statistics too.
+    pub fn final_traffic(&mut self) {
+        self.net.update();
+        crate::traffic::record(&self.net.deltas, 0.0);
     }
 
     /// The interfaces changed (adapter plugged / unplugged, link up / down): re-sample now

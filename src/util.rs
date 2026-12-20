@@ -134,8 +134,7 @@ pub fn rotate_log() {
 
 /// Local clock time in minutes after midnight.
 pub fn local_minutes() -> u32 {
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    t.wHour as u32 * 60 + t.wMinute as u32
+    now_stamp().1
 }
 
 /// "22:41" from minutes after midnight (any count of days wraps).
@@ -410,8 +409,8 @@ pub fn start_stamp() -> (crate::traffic::Day, u32) {
 
 /// Local day and minute of the day now.
 pub fn now_stamp() -> (crate::traffic::Day, u32) {
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    (crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32), t.wHour as u32 * 60 + t.wMinute as u32)
+    let (day, h, m) = crate::traffic::now_local();
+    (day, h * 60 + m)
 }
 
 /// When the running figures began: "14:05" today, "04.12.2026 14:05" on an earlier day.
@@ -421,9 +420,7 @@ pub fn start_text() -> String {
 
 /// A stamp of `now_stamp` as "14:05" today, "04.12.2026 14:05" on an earlier day.
 pub fn stamp_text((day, minute): (crate::traffic::Day, u32)) -> String {
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    let today = crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32);
-    if day == today {
+    if day == crate::traffic::now_local().0 {
         clock_text(minute)
     } else {
         format!("{} {}", crate::traffic::date_text(day), clock_text(minute))
@@ -451,19 +448,8 @@ pub fn run_entry_exists() -> bool {
 
 /// The program the HKCU Run entry starts (without its quotes).
 pub fn run_entry_target() -> Option<String> {
-    let k = wide(RUN_KEY);
-    let v = wide(RUN_VALUE);
-    let mut buf = [0u16; 1024];
-    let mut size: u32 = (buf.len() * 2) as u32;
-    let r = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
-    };
-    if r != ERROR_SUCCESS {
-        return None;
-    }
-    let n = (size as usize / 2).min(buf.len());
-    let s = String::from_utf16_lossy(&buf[..n]);
-    Some(s.trim_end_matches('\0').trim().trim_matches('"').to_string())
+    let s = crate::install::reg_text(RUN_KEY, RUN_VALUE)?;
+    Some(s.trim().trim_matches('"').to_string())
 }
 
 /// Start `exe` (None: this copy) with the user's Windows sign-in (HKCU Run), or stop doing so.
@@ -489,9 +475,10 @@ pub fn set_run_entry(exe: Option<&std::path::Path>, enable: bool) -> bool {
 pub fn format_size(b: u64) -> String {
     let f = b as f64;
     const K: f64 = 1024.0;
-    if f < K * K * K {
+    // the unit by the rounded figure: 1023.6 MB is "1,00 GB", not "1024 MB"
+    if f < 1023.5 * K * K {
         format!("{} MB", format_decimal(f / K / K, 0))
-    } else if f < K * K * K * K {
+    } else if f < 1023.995 * K * K * K {
         format!("{} GB", format_decimal(f / K / K / K, 2))
     } else {
         format!("{} TB", format_decimal(f / K / K / K / K, 2))
@@ -564,6 +551,14 @@ pub fn set_clipboard(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sizes_pick_the_unit_after_rounding() {
+        const M: u64 = 1024 * 1024;
+        assert!(format_size(500 * M).ends_with(" MB"));
+        assert!(format_size(1023 * M + M * 6 / 10).ends_with(" GB"));
+        assert!(format_size(1024 * 1024 * M - M).ends_with(" TB"));
+    }
 
     #[test]
     fn units_follow_the_language() {

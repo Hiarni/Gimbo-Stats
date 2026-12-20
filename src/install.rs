@@ -320,8 +320,11 @@ pub fn install(quiet: bool) -> bool {
         crate::util::set_run_entry(Some(&installed), true);
     }
     // the same for the logon task of the administrator option (rights needed: asked below
-    // when not scripted)
-    if crate::admin::task_starts_other(&installed) {
+    // when not scripted); a task of a copy in Program Files stays: it is the safer one
+    let protected_other = crate::admin::task_starts_protected_other(&installed);
+    if protected_other {
+        crate::log!("install: the logon task starts a copy only administrators can change; left alone");
+    } else if crate::admin::task_starts_other(&installed) {
         let done = crate::admin::is_elevated() && crate::admin::create_task(&installed);
         crate::log!("install: the logon task started another copy{}", if done { "; now this one" } else { "" });
     }
@@ -339,7 +342,7 @@ pub fn install(quiet: bool) -> bool {
     // autostart there already off (a portable copy's, now pointing here)
     let yes = message(&t("install.autostart"), MB_YESNO | MB_ICONQUESTION) == IDYES;
     crate::admin::refresh_task();
-    if yes || crate::admin::autostart_enabled() {
+    if !protected_other && (yes || crate::admin::autostart_enabled()) {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
         crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
     }
@@ -419,10 +422,16 @@ pub fn uninstall(quiet: bool) {
     close_running();
     // the Run entry, and the logon task of the administrator option (Windows asks once)
     crate::admin::refresh_task();
-    crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
+    // the logon task of another copy in Program Files is that copy's, not this one's
+    let keep_task = std::env::current_exe().is_ok_and(|exe| crate::admin::task_starts_protected_other(&exe));
+    if keep_task {
+        crate::util::set_run_entry(None, false);
+    } else {
+        crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
+    }
     // the admin prompt was declined: the task would start whatever is put at this path later,
     // with administrator rights; the user has to know it is still there
-    if crate::admin::task_present() {
+    if !keep_task && crate::admin::task_present() {
         crate::log!("uninstall: the logon task GimboStats is still there");
         if !quiet {
             message(&t("install.task_left"), MB_OK | MB_ICONWARNING);

@@ -104,7 +104,7 @@ impl Metric {
     /// "85 °C", "90%", "30 min"
     pub fn format(self, v: f32) -> String {
         if self.is_capture() {
-            crate::i18n::tf("alerts.minutes", &[("n", &format!("{v:.0}"))])
+            crate::i18n::tf("units.minutes", &[("m", &format!("{v:.0}"))])
         } else if self == Metric::MemGrowth {
             format!("{} GB", crate::util::format_decimal(v as f64, 1))
         } else if self == Metric::DiskFree {

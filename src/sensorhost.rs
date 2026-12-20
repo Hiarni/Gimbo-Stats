@@ -76,7 +76,7 @@ pub(crate) fn kill_on_close_job(child: &Child) -> Option<windows::Win32::Foundat
 
 /// .NET Framework 4.8 is installed (the helper is built for it). Older Windows 10 releases
 /// ship 4.7.2: the helper would only make Windows offer a .NET download on every start.
-fn dotnet48() -> bool {
+pub fn dotnet48() -> bool {
     crate::util::reg_dword(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release").is_some_and(|r| r >= 528_040)
 }
 
@@ -163,8 +163,17 @@ impl SensorHost {
         self.needs = needs.to_string();
     }
 
+    /// The last batch, while it is current: a helper stuck in a driver call sends none, and its
+    /// last values must not count as live (shown, averaged, alerted on) until `exited` gives up.
     pub fn readings(&self) -> (Vec<Reading>, HelperInfo) {
-        self.shared.lock().map(|g| (g.readings.clone(), g.info)).unwrap_or_default()
+        let max_age = std::time::Duration::from_millis(self.interval as u64 * 3).max(std::time::Duration::from_secs(10));
+        self.shared
+            .lock()
+            .map(|g| {
+                let stale = g.last_batch.is_some_and(|t| t.elapsed() > max_age);
+                (if stale { Vec::new() } else { g.readings.clone() }, g.info)
+            })
+            .unwrap_or_default()
     }
 
     /// The last SMART data the helper sent, while it is current: the helper sends it with every
@@ -256,6 +265,16 @@ impl SensorHost {
             },
             _ => "no batch for too long".into(),
         }
+    }
+}
+
+/// Stops the sensor helper and waits (up to 30 s) until it ended: it keeps its files open, so
+/// an update swaps them only after this.
+pub fn pause_and_wait() {
+    PAUSED.store(true, std::sync::atomic::Ordering::SeqCst);
+    let t0 = std::time::Instant::now();
+    while RUNNING.load(std::sync::atomic::Ordering::SeqCst) && t0.elapsed() < std::time::Duration::from_secs(30) {
+        std::thread::sleep(std::time::Duration::from_millis(200));
     }
 }
 

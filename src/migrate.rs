@@ -26,8 +26,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::util::{pcwstr, wide};
-use windows::Win32::Foundation::{ERROR_SUCCESS, LPARAM, WPARAM};
-use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, HKEY_CURRENT_USER};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 /// The old names.
@@ -193,14 +193,10 @@ pub fn installed(dir: &Path, exe: &Path) {
 /// The old Run value: gone, and the new one (for `exe`, None: this copy) in its place, so
 /// Windows keeps starting the app at sign-in.
 fn move_run_value(exe: Option<&Path>) {
-    let k = wide(RUN_KEY);
-    let v = wide(OLD_RUN_VALUE);
-    let mut buf = [0u16; 1024];
-    let mut size = (buf.len() * 2) as u32;
-    let had = unsafe { RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)) } == ERROR_SUCCESS;
-    if !had {
+    if crate::install::reg_text(RUN_KEY, OLD_RUN_VALUE).is_none() {
         return;
     }
+    let (k, v) = (wide(RUN_KEY), wide(OLD_RUN_VALUE));
     unsafe {
         let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v));
     }

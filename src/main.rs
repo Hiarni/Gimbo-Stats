@@ -541,14 +541,8 @@ fn main() {
     let (collector, first) = Collector::start(hidden, collector::Settings::from_config(&cfg));
     let metrics = first.unwrap_or_default();
     if first_run {
-        // do not start with widgets this machine cannot feed
         let before = cfg.widgets.len();
-        if !metrics.gpu_available {
-            cfg.widgets.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Gpu || *n != w));
-        }
-        if !metrics.battery_available {
-            cfg.widgets.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Battery || *n != w));
-        }
+        drop_unfed(&mut cfg.widgets, &metrics);
         if cfg.widgets.len() != before {
             cfg.save();
         }
@@ -764,8 +758,9 @@ impl App {
                     let _ = DestroyWindow(self.bar);
                 }
             }
-            if self.attach_failures >= 2 && self.embed_probe_at.elapsed() < EMBED_RETRY {
+            if !self.floating && self.attach_failures >= 2 && self.embed_probe_at.elapsed() < EMBED_RETRY {
                 // mode "embedded" on a taskbar that keeps refusing: try again now and then
+                // (a floating strip needs no taskbar's consent: it is made at once)
                 return false;
             }
             self.canvas = Canvas::new();
@@ -2251,10 +2246,13 @@ impl App {
         self.settings.invalidate();
     }
 
-    /// Restored from a backup or reset: the file so far is kept as config.toml.bak first.
+    /// Restored from a backup or reset: the file so far is kept first, as config-<time>.bak (one
+    /// per restore, so trying two backups in a row still leaves the first settings).
     fn replace_config(&mut self, c: Config, why: &str) {
         let path = Config::path();
-        match std::fs::copy(&path, path.with_extension("toml.bak")) {
+        let stamp: String = util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
+        let kept = path.with_file_name(format!("config-{}-{}.bak", &stamp[..8.min(stamp.len())], &stamp[8.min(stamp.len())..]));
+        match std::fs::copy(&path, &kept) {
             // chosen by the user, the old file kept: saved even when that file could not be read
             Ok(_) => config::read_ok(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => config::read_ok(),
@@ -2265,7 +2263,6 @@ impl App {
     }
 
     fn shutdown(mut self) {
-        traffic::save();
         if self.unsaved_drag || Config::save_pending() {
             self.cfg.save();
         }
@@ -2281,9 +2278,11 @@ impl App {
             tb.restore();
         }
         self.drop_others();
+        // stopped first: its last tick and the bytes since go into the file too
         if let Some(c) = self.collector.take() {
             c.stop();
         }
+        traffic::save();
         // a real-time trace session would outlive the process
         metrics::netproc::stop();
     }
@@ -2475,6 +2474,8 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             if wparam.0 != 0 {
                 // the session ends without our message loop finishing: put the taskbar back now
                 log!("session ending");
+                // the collector keeps running: Windows may let the app live on (a restart
+                // manager asking it to close), and the time to answer is short
                 traffic::save();
                 with_app(|app| {
                     // shutdown() does not run: a typed value or a failed save is written now
@@ -2788,6 +2789,9 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
 
 /// Open a file, folder or URL with its default program.
 fn shell_open(target: &str) {
+    if open_unelevated(target) {
+        return;
+    }
     let verb = wide("open");
     let t = wide(target);
     unsafe {
@@ -2795,14 +2799,41 @@ fn shell_open(target: &str) {
     }
 }
 
+/// With administrator rights a link or file goes to the running Explorer, which opens it with
+/// the user's rights: its program comes from HKCU, which any program of the user can change,
+/// and must not inherit ours (nor should a browser run elevated).
+fn open_unelevated(target: &str) -> bool {
+    if !admin::is_elevated() {
+        return false;
+    }
+    let mut win = [0u16; 260];
+    let len = unsafe { windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(Some(&mut win)) } as usize;
+    if len == 0 || len >= win.len() {
+        return false;
+    }
+    let explorer = std::path::PathBuf::from(String::from_utf16_lossy(&win[..len])).join("explorer.exe");
+    std::process::Command::new(explorer).arg(target).spawn().is_ok()
+}
+
 /// A text file (settings, log, licence) in the program Windows has for it; Notepad when there
 /// is none (.toml often has none).
 fn open_text(path: &str) {
-    let verb = wide("open");
     let p = wide(path);
-    let r = unsafe { ShellExecuteW(None, pcwstr(&verb), pcwstr(&p), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let r = if admin::is_elevated() {
+        // through Explorer when the type has a program; otherwise Notepad (from Windows, not
+        // from HKCU) as below
+        let mut exe = [0u16; 260];
+        let known = unsafe { windows::Win32::UI::Shell::FindExecutableW(pcwstr(&p), PCWSTR::null(), &mut exe) }.0 as isize > 32;
+        if known && open_unelevated(path) {
+            return;
+        }
+        windows::Win32::Foundation::HINSTANCE::default()
+    } else {
+        let verb = wide("open");
+        unsafe { ShellExecuteW(None, pcwstr(&verb), pcwstr(&p), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }
+    };
     if (r.0 as isize) <= 32 {
-        let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
+        let _ = std::process::Command::new(admin::system_exe("notepad.exe")).arg(path).spawn();
     }
 }
 
@@ -2815,7 +2846,7 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
         let n = name.len().min(1000);
         buf[..n].copy_from_slice(&name[..n]);
     }
-    // restoring also offers config.toml.bak, the copy kept by the last restore or reset
+    // restoring also offers the config-<time>.bak copies kept by a restore or reset
     let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak)\0*.toml;*.bak\0\0", t("settings.config_file")) };
     let filter: Vec<u16> = filter.encode_utf16().collect();
     let ext = wide("toml");
@@ -2891,6 +2922,17 @@ fn config_import(owner: HWND) {
     }
 }
 
+/// Leaves out the widgets this machine cannot feed (no GPU counter, no battery): at the first
+/// start and after a reset to the factory settings.
+fn drop_unfed(list: &mut Vec<String>, m: &MetricsData) {
+    if !m.gpu_available {
+        list.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Gpu || *n != w));
+    }
+    if !m.battery_available {
+        list.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Battery || *n != w));
+    }
+}
+
 /// Settings > Updates and info > Factory settings, after asking. Language, the administrator
 /// option, window sizes and the update bookkeeping stay.
 fn config_reset(owner: HWND) {
@@ -2899,7 +2941,7 @@ fn config_reset(owner: HWND) {
     }
     with_app(|app| {
         let old = &app.cfg;
-        let c = Config {
+        let mut c = Config {
             language: old.language.clone(),
             run_as_admin: old.run_as_admin,
             traffic_window: old.traffic_window.clone(),
@@ -2909,6 +2951,7 @@ fn config_reset(owner: HWND) {
             seen_version: old.seen_version.clone(),
             ..Config::default()
         };
+        drop_unfed(&mut c.widgets, &app.metrics);
         app.replace_config(c, "reset to the factory settings");
     });
 }

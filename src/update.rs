@@ -97,7 +97,8 @@ fn install_dir() -> Option<PathBuf> {
 
 /// Ask GitHub for the newest release; `auto`: from the daily check (the app decides what next).
 pub fn check(auto: bool) {
-    if busy() || crate::sensorhost::helper_path().is_none() {
+    // without .NET 4.8 the helper would only bring up Windows' offer to download it, daily
+    if busy() || crate::sensorhost::helper_path().is_none() || !crate::sensorhost::dotnet48() {
         return;
     }
     set(State::Checking);
@@ -152,11 +153,7 @@ pub fn install() {
     spawn(move || {
         // the sensor helper keeps its files open: stopped for the swap (the new version starts
         // its own)
-        crate::sensorhost::PAUSED.store(true, Ordering::SeqCst);
-        let t0 = std::time::Instant::now();
-        while crate::sensorhost::RUNNING.load(Ordering::SeqCst) && t0.elapsed() < std::time::Duration::from_secs(30) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
+        crate::sensorhost::pause_and_wait();
         let staging = dir.join(STAGING);
         let mut result: Result<(), String> = Err("other".into());
         crate::lhm::run_helper(&["--app-download", &rel.url, &rel.sha256, &staging.to_string_lossy()], |parts| match parts {

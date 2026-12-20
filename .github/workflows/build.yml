@@ -39,6 +39,9 @@ jobs:
       RUSTFLAGS: -C link-self-contained=yes
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the write token is for the release step only (GH_TOKEN), not for every build script
+          persist-credentials: false
 
       - name: Rust 1.99 (GNU)
         shell: pwsh

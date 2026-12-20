@@ -80,7 +80,7 @@ pub fn installed() -> Option<String> {
 
 /// Look on nuget.org for a newer release.
 pub fn check() {
-    if busy() || installed().is_none() {
+    if busy() || installed().is_none() || !crate::sensorhost::dotnet48() {
         return;
     }
     set(State::Checking);
@@ -116,11 +116,7 @@ pub fn install() {
     set(State::Busy(Step::Stopping));
     spawn(move || {
         // the helper keeps its libraries open: stopped for the swap, started again after it
-        crate::sensorhost::PAUSED.store(true, Ordering::SeqCst);
-        let t0 = std::time::Instant::now();
-        while crate::sensorhost::RUNNING.load(Ordering::SeqCst) && t0.elapsed() < std::time::Duration::from_secs(30) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
+        crate::sensorhost::pause_and_wait();
         let mut result = State::Failed("other".into());
         run_helper(&["--lhm-update", &version], |parts| match parts {
             ["P", step, ..] => {
@@ -186,7 +182,8 @@ pub fn finish_interrupted() {
 pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let Some(path) = crate::sensorhost::helper_path() else { return };
+    // (without .NET 4.8 it would not run, only bring up Windows' offer to download it)
+    let Some(path) = crate::sensorhost::helper_path().filter(|_| crate::sensorhost::dotnet48()) else { return };
     let child = std::process::Command::new(&path)
         .args(args)
         .stdin(std::process::Stdio::null())

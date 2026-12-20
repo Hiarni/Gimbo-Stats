@@ -12,6 +12,40 @@
 
 </div>
 
+## 3.5.5
+
+- **Eighteenth review of the whole program**: 20 fixes, mainly for the administrator option, saving the settings, traffic at closing and the floating strip
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-20.svg" alt="20 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Installing and uninstalling leave a logon task for a copy in Program Files alone instead of pointing it at the copy in the user folder or deleting it |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | With administrator rights Gimbo Stats only trusts folders under Program Files, starts schtasks and Notepad from the system folder and writes the task file to the Windows temp folder |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | With administrator rights links, alert cards and text files open through the normal Explorer, so without administrator rights |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The build on GitHub does not keep its access token in the checked-out repo |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Without .NET 4.8 Windows no longer offers a .NET download at every update check |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A config.toml changed by hand and not yet taken over is kept as config-date-time.bad before saving; an older config.toml.bad is no longer overwritten |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Restore and factory settings keep the settings so far under a name of their own every time (config-date-time.bak) |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The factory settings leave out GPU and battery widgets the PC cannot feed |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | When the sensor helper hangs, its last values stop counting as current after 10 seconds at most and raise no alerts |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The GPU temperature no longer comes from the processor's graphics when the card itself reports none |
+| <picture><img src="https://img.shields.io/badge/Drives-14B8A6?style=flat-square" alt="Drives"></picture> | The rows of the drive table no longer jump under the mouse; a new warning still moves up |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The last seconds before closing still go into the statistics |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A failed sample no longer counts the bytes of the one before again |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | The battery window now has “Reset” too, and the button restarts its discharge figures as well |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | When the taskbar does not take the strip, mode “auto” shows it floating again instead of not at all |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | In the sensors window “Values since … Reset” no longer belongs to the last box and does not disappear with it |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | A window no longer widens when the mouse comes in and “Customise” appears |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Beside a vertical taskbar a wide window stays fully visible on narrow screens too |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | Sizes just under 1 GB read “1.00 GB” instead of “1024 MB” |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | Tidied up: unused texts and a dead branch removed, duplicate helpers merged |
+
+</details>
+
 ## 3.5.4
 
 - **Reset the figures**: below the figures since the start (avg, min and max of temperatures, clocks and power) the CPU, GPU and sensors panels now have "Reset". One click starts them again from now, without restarting Gimbo Stats.
