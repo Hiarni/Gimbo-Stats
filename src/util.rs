@@ -405,15 +405,22 @@ impl AutoHeight {
 /// right at the start).
 pub fn start_stamp() -> (crate::traffic::Day, u32) {
     static STAMP: std::sync::OnceLock<(crate::traffic::Day, u32)> = std::sync::OnceLock::new();
-    *STAMP.get_or_init(|| {
-        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        (crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32), t.wHour as u32 * 60 + t.wMinute as u32)
-    })
+    *STAMP.get_or_init(now_stamp)
+}
+
+/// Local day and minute of the day now.
+pub fn now_stamp() -> (crate::traffic::Day, u32) {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    (crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32), t.wHour as u32 * 60 + t.wMinute as u32)
 }
 
 /// When the running figures began: "14:05" today, "04.12.2026 14:05" on an earlier day.
 pub fn start_text() -> String {
-    let (day, minute) = start_stamp();
+    stamp_text(start_stamp())
+}
+
+/// A stamp of `now_stamp` as "14:05" today, "04.12.2026 14:05" on an earlier day.
+pub fn stamp_text((day, minute): (crate::traffic::Day, u32)) -> String {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     let today = crate::traffic::day_of(t.wYear as i32, t.wMonth as u32, t.wDay as u32);
     if day == today {

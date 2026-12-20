@@ -59,6 +59,8 @@ pub enum Action {
     FetchExternalIp,
     /// "Customise" / "Done": every part gets a check box to hide or show it
     Customize,
+    /// the averages, lows and peaks since the start begin again from now
+    ResetStats,
     /// hide / show a part of the window (its key in `hidden_items`)
     ToggleItem(String),
     /// the drives window on this drive (PhysicalDrive number)
@@ -2215,6 +2217,28 @@ impl Ui<'_> {
         self.end(m);
     }
 
+    /// "Werte seit 14:05" with a small "Zurücksetzen" on its right.
+    fn stats_since(&mut self, m: &MetricsData) {
+        let mk = self.begin("note");
+        let text = tf("popup.since_app_start", &[("when", &m.sensor_stats.since_text())]);
+        let f = self.font(9.0, FW_NORMAL);
+        let fp = self.font(9.0, FW_SEMIBOLD);
+        let label = t("popup.reset_stats");
+        let (bw, bh) = self.c.measure_text(&label, fp);
+        let px = self.t.s(8.0);
+        let (pw, ph) = (bw + px * 2, bh + self.t.s(4.0));
+        let (x, y) = (self.right() - pw, self.y + self.t.s(2.0));
+        let hovered = self.mouse.is_some_and(|(mx, my)| mx >= x && mx < x + pw && my >= y && my < y + ph);
+        self.c.fill_round_rect(x, y, pw, ph, ph as f32 / 2.0, self.t.accent.alpha(if hovered { 0.35 } else { 0.18 }));
+        self.c.draw_text(&label, x + px, y + (ph - bh) / 2, fp, self.t.text);
+        self.hits.push(Hit { x, y, w: pw, h: ph, action: Action::ResetStats });
+        let th = self.c.measure_text(&text, f).1;
+        let dim = self.t.dim.alpha(0.85);
+        self.clipped(&text, self.x0, y + (ph - th) / 2, x - self.x0 - self.t.s(8.0), f, dim);
+        self.y = y + ph + self.t.s(4.0);
+        self.end(mk);
+    }
+
     fn note_raw(&mut self, text: &str, color: Color) {
         let f = self.font(9.0, FW_NORMAL);
         let lines = self.c.wrap(text, f, self.w);
@@ -2379,6 +2403,8 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
         // has the rights and only the PawnIO driver is missing)
         let why = if m.helper_enabled && m.helper.running && !m.helper.elevated { t("popup.needs_admin") } else { t("popup.not_available") };
         ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
+        // the clock above still has its average and peak
+        ui.stats_since(m);
         return;
     }
     let heads = [t("popup.col_now"), t("popup.col_avg"), t("popup.col_min"), t("popup.col_max")];
@@ -2400,7 +2426,7 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
         })
         .collect();
     ui.table(&heads, &table);
-    ui.note(&tf("popup.since_app_start", &[("when", &crate::util::start_text())]));
+    ui.stats_since(m);
 }
 
 fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
@@ -3430,6 +3456,9 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
         ui.end(m);
     }
     ui.group_end();
+    if !groups.is_empty() {
+        ui.stats_since(m);
+    }
 }
 
 /// What the sensor helper is doing, for the sensors window and the settings; `on`: the option.

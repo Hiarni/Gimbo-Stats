@@ -15,7 +15,7 @@
   Windows das Einbetten nicht zu, schwebt die Leiste an derselben Stelle über der Taskleiste.
 - **Ein Klick auf ein Widget öffnet ein Detailfenster**, in Gruppen gegliedert und nur so hoch wie
   sein Inhalt (reicht der Bildschirm nicht, lässt es sich scrollen): Verläufe, Prozesse mit der höchsten Last, Kerne und Takte, CPU und GPU mit einer
-  Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch, Takte), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
+  Tabelle Aktuell · Ø · Min. · Max. seit dem Start (Last, Temperatur, Verbrauch, Takte; „Zurücksetzen“ darunter beginnt sie neu, auch im Sensoren-Fenster), Netzwerkadapter (WLAN, IP, MAC, aktueller Durchsatz
   und Verbindungsgeschwindigkeit), Akku.
 - **Akku**: Ladestand mit Verlauf der letzten 3 Stunden, beim Laden die Zeit bis voll, im
   Akkubetrieb die Restlaufzeit, jeweils mit Uhrzeit. Lade- und Entladeleistung (Aktuell · Ø · Min. ·

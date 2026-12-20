@@ -65,6 +65,8 @@ pub enum Cmd {
     WatchProcesses(bool),
     /// the network interfaces changed (cable, Wi-Fi, adapter): re-read them now
     RefreshNet,
+    /// "Zurücksetzen": the averages, lows and peaks start again from now
+    ResetStats,
     /// system suspend: stop sampling until `Resume`
     Suspend,
     /// back from suspend (or the display came on): re-baseline the counters, then go on
@@ -248,6 +250,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
             Ok(Cmd::RefreshNet) => {
                 metrics.refresh_net();
                 crate::log!("net: interfaces changed, {} listed", metrics.data.net_ifaces.len());
+                publish(&metrics);
+            }
+            Ok(Cmd::ResetStats) => {
+                metrics.sensor_stats.reset();
                 publish(&metrics);
             }
             Ok(Cmd::Suspend) => {

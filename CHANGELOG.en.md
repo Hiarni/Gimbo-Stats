@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.5.4
+
+- **Reset the figures**: below the figures since the start (avg, min and max of temperatures, clocks and power) the CPU, GPU and sensors panels now have "Reset". One click starts them again from now, without restarting Gimbo Stats.
+
 ## 3.5.3
 
 - **Icon without the G**: the program, installer, Start menu, Windows notifications and README now show the Gimbo Stats icon without the small G, like the other Gimbo apps.

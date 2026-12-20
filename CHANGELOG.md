@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.5.4
+
+- **Werte zurücksetzen**: Unter den Werten seit dem Start (Ø, Min. und Max. von Temperaturen, Takten und Verbrauch) steht in den Fenstern CPU, GPU und Sensoren jetzt „Zurücksetzen“. Ein Klick lässt sie ab sofort neu zählen, ohne Gimbo Stats neu zu starten.
+
 ## 3.5.3
 
 - **Icon ohne G**: Programm, Installer, Startmenü, Windows-Benachrichtigungen und README zeigen das Gimbo-Stats-Icon jetzt ohne das kleine G, wie die übrigen Gimbo-Apps.

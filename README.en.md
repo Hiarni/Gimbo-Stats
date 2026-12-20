@@ -16,7 +16,7 @@
 - **Click a widget for a detail panel**, grouped and only as tall as its content (it scrolls when
   the screen is too small): history charts,
   top processes, cores and clocks, CPU and GPU with a table Now · Avg · Min · Max since start (load,
-  temperature, power, clocks), network adapters (Wi-Fi
+  temperature, power, clocks; "Reset" below starts them again, also in the sensors panel), network adapters (Wi-Fi
   network, IP, MAC, current throughput and link speed), battery.
 - **Battery**: charge level with a chart of the last 3 hours, the time until full while charging and
   the time left on battery, each with the clock time. Charging and discharge power (Now · Avg · Min ·

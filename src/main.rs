@@ -3510,6 +3510,10 @@ impl App {
                 self.open_traffic();
                 return;
             }
+            popup::Action::ResetStats => {
+                self.send(Cmd::ResetStats);
+                return;
+            }
             popup::Action::Customize => {
                 self.popup.editing = !self.popup.editing;
                 self.render_popup(false);

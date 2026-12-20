@@ -117,9 +117,21 @@ impl Stat {
 #[derive(Clone, Debug, Default)]
 pub struct SensorStats {
     map: HashMap<String, Stat>,
+    /// when the user last reset them (None: they run since the start)
+    pub since: Option<(crate::traffic::Day, u32)>,
 }
 
 impl SensorStats {
+    /// Forget every figure; they start again from now.
+    pub fn reset(&mut self) {
+        *self = SensorStats { map: HashMap::new(), since: Some(crate::util::now_stamp()) };
+    }
+
+    /// "14:05": since the start or the last reset.
+    pub fn since_text(&self) -> String {
+        self.since.map_or_else(crate::util::start_text, crate::util::stamp_text)
+    }
+
     pub fn add(&mut self, key: &str, v: f32) {
         if !v.is_finite() {
             return;
@@ -815,6 +827,16 @@ mod tests {
             s.add("k", v);
         }
         assert_eq!(s.get("k").unwrap().min, 30.0);
+    }
+
+    #[test]
+    fn reset_starts_the_figures_again() {
+        let mut s = SensorStats::default();
+        s.add("k", 90.0);
+        s.reset();
+        assert!(s.get("k").is_none() && s.since.is_some());
+        s.add("k", 40.0);
+        assert_eq!(s.get("k").unwrap().max, 40.0);
     }
 
     #[test]
