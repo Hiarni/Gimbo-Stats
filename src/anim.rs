@@ -1,7 +1,5 @@
-//! Small, optional motion: values on the strip glide to each new sample, the detail panel
-//! slides in. Off when the user turns "Animations" off or Windows' own animation effects are
-//! off (Settings > Accessibility > Visual effects). Kept short so the strip stays cheap: a
-//! glide is a handful of strip redraws after each sample, the panel moves its window only.
+//! Optional motion: strip values glide to each new sample, the detail panel slides in. Off when
+//! "Animations" or Windows' animation effects are off; a glide is only a few strip redraws.
 
 use crate::metrics::MetricsData;
 

@@ -1,8 +1,6 @@
-//! All-time network traffic: the bytes every hardware adapter received and sent, counted while
-//! Gimbo Stats runs (the adapters' own counters start again at every boot), per day for good and
-//! per hour for the last weeks. Kept in %APPDATA%\GimboStats\traffic.csv: plain text, nothing
-//! leaves the machine. The collector thread adds every sample; the popup and the statistics window
-//! read the same store.
+//! All-time network traffic per hardware adapter, counted while Gimbo Stats runs (the adapters'
+//! counters restart at every boot): per day for good, per hour for the last weeks. Kept in
+//! %APPDATA%\GimboStats\traffic.csv; nothing leaves the machine.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -15,8 +13,6 @@ pub type Day = i32;
 const HOURS_KEPT: i32 = 62;
 /// How often the store is written while counting.
 const SAVE_EVERY_SECS: u64 = 60;
-
-// ---------------------------------------------------------------- calendar
 
 /// Day number of a civil date (proleptic Gregorian).
 pub fn day_of(y: i32, m: u32, d: u32) -> Day {
@@ -52,7 +48,6 @@ pub fn days_in_month(y: i32, m: u32) -> u32 {
     (day_of(ny, nm, 1) - day_of(y, m, 1)) as u32
 }
 
-/// First day of the month of `d`.
 pub fn month_start(d: Day) -> Day {
     let (y, m, _) = date_of(d);
     day_of(y, m, 1)
@@ -118,8 +113,6 @@ fn parse_iso(s: &str) -> Option<Day> {
     Some(day_of(y, m, d))
 }
 
-// ---------------------------------------------------------------- store
-
 /// Bytes of one adapter in one bucket.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cell {
@@ -177,7 +170,7 @@ impl Store {
     /// the clock is right and "since" came from a clock that ran ahead: counting goes on.
     fn held_back(&mut self, day: Day, secs: f64) -> bool {
         if self.since.is_some_and(|s| day < s - 1) {
-            // (one long gap, a night asleep, is not an hour of a wrong clock)
+            // one long gap (a night asleep) is not an hour of a wrong clock
             self.skipped += secs.clamp(0.0, 5.0);
             if self.skipped < 3600.0 {
                 return true;
@@ -188,11 +181,9 @@ impl Store {
         false
     }
 
-    /// Count `rx` / `tx` bytes of `adapter` at `day`, `hour`.
     pub fn add(&mut self, day: Day, hour: u32, adapter: &str, rx: u64, tx: u64) {
-        // a day before counting began is a clock set back for a moment (an empty BIOS battery,
-        // before the time sync): counted, it would stay in the charts and in "since" for good
-        // (a time zone change moves the day by one at most)
+        // a day before counting began is a clock set back for a moment (empty BIOS battery, before
+        // the time sync); a time zone change moves the day by one at most
         if (rx == 0 && tx == 0) || self.since.is_some_and(|s| day < s - 1) {
             return;
         }
@@ -201,8 +192,7 @@ impl Store {
         add_cell(self.hours.entry(day as i64 * 24 + hour as i64).or_default(), id, rx, tx);
         self.total.0 += rx;
         self.total.1 += tx;
-        // only the first time: a clock set to 2000 for a moment (an empty BIOS battery, before
-        // the time sync) must not move "since" there for good
+        // only the first time: a clock briefly set to 2000 must not move "since" there for good
         if self.since.is_none() {
             self.since = Some(day);
         }
@@ -218,7 +208,6 @@ impl Store {
         }
     }
 
-    /// Everything counted, all adapters.
     pub fn total(&self) -> (u64, u64) {
         self.total
     }
@@ -233,8 +222,7 @@ impl Store {
 
     /// Sum over `from..=to` of the adapters `keep` lets through.
     pub fn sum(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> (u64, u64) {
-        // a period before the first day counted ends before it starts: nothing (BTreeMap::range
-        // would panic)
+        // a period before the first day counted: nothing (BTreeMap::range would panic)
         if from > to {
             return (0, 0);
         }
@@ -262,7 +250,6 @@ impl Store {
             .collect()
     }
 
-    /// Hours are kept for this day.
     pub fn has_hours(&self, day: Day, today: Day) -> bool {
         day > today - HOURS_KEPT
     }
@@ -467,22 +454,19 @@ impl Store {
     }
 }
 
-// ---------------------------------------------------------------- the shared store
-
 struct Shared {
     store: Store,
     dirty: bool,
     saved: Instant,
     /// write at the next chance instead of a minute after the last write (a reset, a warning)
     due: bool,
-    /// traffic.csv is there but could not be read (locked by a backup or a virus scanner): it is
-    /// read again before the first write and what was counted meanwhile is added to it, so a
-    /// moment's lock at start never costs the history
+    /// traffic.csv is there but could not be read (locked by a backup or virus scanner): read again
+    /// before the first write, with the count so far added to it
     unread: bool,
     /// resets made while `unread`: applied to the file's history before the count is added
     resets: Vec<Option<(Day, Day)>>,
-    /// time and size of traffic.csv as last read or written here: another one at the next write
-    /// was put there by someone else (a sync tool, a restored copy)
+    /// time and size of traffic.csv as last read or written here: another one was put there by
+    /// someone else (a sync tool, a restored copy)
     stamp: Option<Stamp>,
 }
 

@@ -1,15 +1,8 @@
-//! Running with administrator rights (option "Run as administrator").
-//!
-//! * A normal start of a non-elevated copy restarts itself through UAC (`runas`).
-//! * Starting with Windows cannot go through the HKCU Run value then (Windows would ask at
-//!   every sign-in, or not start it at all): a logon task in Task Scheduler with the highest
-//!   privileges starts it instead, without a prompt.
-//! * Creating or removing that task needs administrator rights: an elevated copy does it
-//!   itself, a non-elevated one asks Windows once (`--autostart-task on|off`).
-//!
-//! The elevated copy runs as the same user, which holds for administrator accounts (UAC
-//! split token). With a standard account Windows asks for another account's password, and that
-//! account would get the task; the settings text says the option needs an administrator account.
+//! Option "Run as administrator": a non-elevated start restarts itself through UAC; starting with
+//! Windows goes through a logon task with the highest privileges (the HKCU Run value would ask at
+//! every sign-in or not start at all). The task needs administrator rights, so a non-elevated
+//! copy asks once (`--autostart-task on|off`). Needs an administrator account: with a standard
+//! one, another account would get the task.
 
 use crate::util::{pcwstr, wide};
 use std::path::{Path, PathBuf};
@@ -294,8 +287,7 @@ fn task_command() -> Option<String> {
     Some(cmd.trim().trim_matches('"').replace("&amp;", "&").replace("&quot;", "\""))
 }
 
-/// The logon task starts a program that is gone (the old folder removed when a new version
-/// was installed next to it): it starts this copy instead. Administrator rights needed.
+/// The logon task starts a program that is gone: point it at this copy. Administrator rights needed.
 pub fn repair_task() {
     let Some(cmd) = task_command() else { return };
     // the console code page may garble other characters: only a path read for sure is judged
@@ -307,8 +299,8 @@ pub fn repair_task() {
     crate::log!("autostart task: started {cmd}, which is gone; now {} ({})", exe.display(), if ok { "done" } else { "failed" });
 }
 
-/// The logon task starts another copy than `exe` that sits where only administrators can change
-/// it (Program Files, as the README advises): an installer in the profile leaves that task alone.
+/// The logon task starts another copy than `exe` where only administrators can change it
+/// (Program Files): an installer in the profile leaves that task alone.
 pub fn task_starts_protected_other(exe: &Path) -> bool {
     task_starts_other(exe) && task_command().is_some_and(|c| Path::new(&c).parent().is_some_and(is_protected))
 }
@@ -491,10 +483,8 @@ pub fn autostart_enabled() -> bool {
     crate::util::run_entry_exists() || task_present()
 }
 
-/// The program folder when this user account can change it (then a copy started with
-/// administrator rights could be swapped by any program running under the account), else None.
-/// Without administrator rights a write test answers exactly; with them every folder is writable,
-/// so only the folders that only administrators can change by default count as safe.
+/// The program folder when this account can change it (any program could swap the elevated
+/// copy), else None. Elevated every folder is writable, so only the protected ones count as safe.
 pub fn unsafe_location() -> Option<PathBuf> {
     static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     UNSAFE
@@ -516,10 +506,8 @@ pub fn unsafe_location() -> Option<PathBuf> {
         .clone()
 }
 
-/// Wait (up to a minute) for process `pid` to end: the copy that restarted this one (elevated,
-/// or after an update) still holds the single-instance lock while it quits, which can take a
-/// while (saving to a disk that has to spin up, a busy Explorer); given up sooner, this copy
-/// would find the lock and quit too, leaving none running.
+/// Wait (up to a minute) for process `pid` to end: the copy that restarted this one holds the
+/// single-instance lock while it quits, which can take a while; given up sooner, none would run.
 pub fn wait_for_pid(pid: u32) {
     unsafe {
         if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {

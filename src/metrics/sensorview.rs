@@ -1,17 +1,11 @@
-//! The sensors panel: the raw readings of the helper (LibreHardwareMonitor names such as
-//! "Core (Tctl/Tdie)" or "GPU Memory Junction") turned into a short list per hardware with
-//! translated labels, plus the running average and peak of every value since Gimbo Stats
-//! started.
-//!
-//! Order of the groups: system power, each CPU, each GPU, the mainboard, the memory modules and
-//! the drives. Only what a device really reports is listed; nothing is estimated.
+//! The sensors panel: the helper's raw readings as a short translated list per hardware, with
+//! running average and peak. Only what a device reports is listed; nothing is estimated.
 
 use super::MetricsData;
 use crate::i18n::{t, tf};
 use crate::sensorhost::Reading;
 use std::collections::HashMap;
 
-/// How a row's value is shown.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     /// °C
@@ -32,7 +26,6 @@ pub enum Value {
     Text(String),
 }
 
-/// How a row is drawn in the sensors panel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Style {
     /// label, value and the running figures
@@ -47,7 +40,6 @@ pub enum Style {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Track {
     None,
-    /// average and peak
     AvgPeak,
     /// recorded (the CPU and GPU panels show it in their table), no figures in the sensors panel
     Quiet,
@@ -122,7 +114,6 @@ pub struct SensorStats {
 }
 
 impl SensorStats {
-    /// Forget every figure; they start again from now.
     pub fn reset(&mut self) {
         *self = SensorStats { map: HashMap::new(), since: Some(crate::util::now_stamp()) };
     }
@@ -162,8 +153,7 @@ pub(crate) fn temp_ok(v: f32) -> bool {
     v > 0.0 && v < 150.0
 }
 
-/// A drive's measured temperature: an NVMe drive also reports its "Warning" and "Critical"
-/// limits as temperatures (70-85 °C), the first usable one when the reading itself is 0.
+/// Not the "Warning" / "Critical" limits (70-85 °C) an NVMe drive also reports as temperatures.
 pub(crate) fn drive_temp(r: &crate::sensorhost::Reading) -> bool {
     r.kind == "Temperature" && temp_ok(r.value) && !r.name.contains("Warning") && !r.name.contains("Critical")
 }
@@ -200,8 +190,7 @@ fn fans(rows: &mut Vec<Row>, rs: &[&Reading], key: &str, stopped: bool) {
     }
 }
 
-/// The hardware of the readings that match `hw_type` (name, readings), in the helper's order.
-/// Told apart by the identifier, not the name: two drives or cards of the same model stay two.
+/// (name, readings) in the helper's order, told apart by identifier so two of a model stay two.
 fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<(&'a str, Vec<&'a Reading>)> {
     let mut out: Vec<(&str, &str, Vec<&Reading>)> = Vec::new();
     for r in readings.iter().filter(|r| hw_type(&r.hw_type)) {
@@ -214,8 +203,7 @@ fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<
     out.into_iter().map(|(_, n, v)| (n, v)).collect()
 }
 
-/// The key of the `i`th hardware named like `hw` in `list`: "gpu|name", a second one of the
-/// same model "gpu|name #2", so the two keep their own averages and peaks.
+/// "gpu|name", a second one of the same model "gpu|name #2", so each keeps its own figures.
 fn nth_key(prefix: &str, list: &[(&str, Vec<&Reading>)], i: usize) -> String {
     let name = list[i].0;
     match list[..i].iter().filter(|(n, _)| *n == name).count() {
@@ -234,24 +222,21 @@ fn is_board(hw_type: &str) -> bool {
     matches!(hw_type, "Motherboard" | "SuperIO" | "EmbeddedController")
 }
 
-/// Package power of a CPU.
 fn cpu_power(rs: &[&Reading]) -> Option<f32> {
     value_of(rs, "Power", &["Package", "CPU Package"]).filter(|v| *v > 0.0)
 }
 
-/// Board power of a GPU.
 fn gpu_power(rs: &[&Reading]) -> Option<f32> {
     value_of(rs, "Power", &["GPU Package", "GPU Power", "GPU PPT", "GPU Board Power"]).filter(|v| *v > 0.0)
 }
 
-/// Integrated graphics draw from the CPU package: counting them again would add their power twice.
-/// (Core Ultra's built-in "Intel Arc Graphics" is one too: the helper marks it in its identifier.)
+/// Integrated graphics draw from the CPU package: counting them would add their power twice.
+/// Core Ultra's "Intel Arc Graphics" is one too (the helper marks it in its identifier).
 pub fn integrated_gpu(r: &Reading, name: &str) -> bool {
     r.id.starts_with("/gpu-intel-integrated") || (r.hw_type == "GpuIntel" && !name.contains("Arc")) || (r.hw_type == "GpuAmd" && name.contains("Graphics"))
 }
 
-/// The CPU temperature shown in the strip and the panel, best first (shared with
-/// `MetricsData::apply_helper`, so both show the same sensor).
+/// Best first; shared with `MetricsData::apply_helper` so strip and panel show the same sensor.
 pub(crate) const CPU_MAIN_TEMP: [&str; 5] = ["CPU Package", "Core (Tctl/Tdie)", "Core (Tdie)", "Core (Tctl)", "Core Average"];
 
 fn cpu_group(key: String, name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
@@ -327,9 +312,8 @@ fn cycles(ns: f32, tck: f32) -> u32 {
     (ns / tck - 0.025).ceil().max(1.0) as u32
 }
 
-/// The memory modules: per module its slot and size, type and speed (SMBIOS), maker and part, the
-/// timings the memory controller runs (AMD, read by the helper), the module's standard timings
-/// from its SPD chip and its temperature where it has a sensor.
+/// Per module: slot, size, type, speed (SMBIOS), maker, the controller's active timings (AMD),
+/// the SPD's standard timings and its temperature.
 fn memory_rows(m: &MetricsData) -> Vec<Row> {
     let readings = &m.ext_sensors;
     // the SPD chips, one hardware entry per module
@@ -445,7 +429,6 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
     rows
 }
 
-/// The sensors panel of this snapshot.
 pub fn build(m: &MetricsData) -> Vec<Group> {
     let readings = &m.ext_sensors;
     let mut groups = Vec::new();
@@ -540,7 +523,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         }
         fans(&mut chip, &rs, "board", false);
         for mut row in chip {
-            // (the first chip's keys stay as they were: hidden and moved rows keep their place)
+            // the first chip keeps the plain keys, so hidden and moved rows keep their place
             let taken = bases.iter().filter(|b| **b == row.key).count();
             bases.push(row.key.clone());
             if taken > 0 {
@@ -553,7 +536,6 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         groups.push(Group { title: t("popup.mainboard"), rows: board });
     }
 
-    // the memory modules: details, timings and temperature
     let memory = memory_rows(m);
     if !memory.is_empty() {
         groups.push(Group { title: t("popup.memory"), rows: memory });
@@ -570,8 +552,8 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         // a second drive of the same model: its own row (and key)
         let n = seen.iter().filter(|s| **s == name).count();
         seen.push(name);
-        // (as many of this model as Windows already shows with a temperature are left out)
-        // ("NVMe MSI M450 1TB" in Windows is "MSI M450 1TB" in the helper)
+        // skip as many of this model as Windows already shows ("NVMe MSI M450 1TB" there is
+        // "MSI M450 1TB" here)
         if n < m.disks.iter().filter(|d| d.temp_c.is_some() && super::same_drive_name(&d.model, name)).count() {
             continue;
         }

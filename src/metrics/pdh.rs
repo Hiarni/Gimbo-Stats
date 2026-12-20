@@ -89,9 +89,8 @@ impl Pdh {
         self.gpu.is_some()
     }
 
-    /// The formatted instance array of `counter`: None when the call fails, else every item
-    /// with a valid value as (instance name, value). Percentages above 100 are kept (the
-    /// performance and utility counters pass 100 while the clock is above base).
+    /// (instance name, value) of every valid item; None when the call fails. Values above 100
+    /// are kept (performance and utility pass 100 while the clock is above base).
     fn items(counter: isize) -> Option<Vec<(String, f64)>> {
         let fmt = FMT;
         unsafe {
@@ -186,11 +185,9 @@ impl Pdh {
         if r == 0 { Some(unsafe { v.Anonymous.doubleValue }) } else { None }
     }
 
-    /// Task Manager style: utilisation summed over the processes per engine (adapter, physical
-    /// GPU, engine), the busiest engine is the GPU's load. Instances look like
-    /// "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D". Only the adapter `luid`
-    /// (the card shown); several engines of one type (copy, video decode) are not added up.
-    /// None when the counter cannot be read; 0 when it reads but nothing runs.
+    /// Task Manager style: summed over processes per engine, the busiest engine is the load.
+    /// Instances: "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D". Engines of one
+    /// type are not added up. None when the counter cannot be read; 0 when nothing runs.
     fn gpu_value(counter: isize, luid: &str) -> Option<f32> {
         Some(busiest_engine(Self::items(counter)?, luid))
     }

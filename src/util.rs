@@ -7,7 +7,6 @@ use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::core::PCWSTR;
 
-/// The version of this build (Cargo.toml).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Null-terminated UTF-16 buffer.
@@ -90,8 +89,8 @@ pub fn system_light_theme() -> bool {
     ) == Some(1)
 }
 
-/// Settings and log live in the user's profile: %APPDATA%\GimboStats. `GIMBO_STATS_HOME`
-/// overrides it (tests run against a scratch directory and leave the real settings alone).
+/// Settings and log live in %APPDATA%\GimboStats; `GIMBO_STATS_HOME` overrides it (tests use a
+/// scratch directory and leave the real settings alone).
 pub fn config_dir() -> std::path::PathBuf {
     if let Some(home) = std::env::var_os("GIMBO_STATS_HOME") {
         return std::path::PathBuf::from(home);
@@ -102,8 +101,8 @@ pub fn config_dir() -> std::path::PathBuf {
     base.join("GimboStats")
 }
 
-/// A separate settings home (`GIMBO_STATS_HOME`, used by tests) runs as its own instance:
-/// this tag goes into the single-instance mutex and the hidden window's title. None normally.
+/// A separate settings home (`GIMBO_STATS_HOME`) runs as its own instance: this tag goes into the
+/// single-instance mutex and the hidden window's title. None normally.
 pub fn instance_tag() -> Option<String> {
     use std::hash::{Hash, Hasher};
     let home = std::env::var_os("GIMBO_STATS_HOME")?;
@@ -162,8 +161,7 @@ pub fn log(msg: &str) {
     }
     let dir = config_dir();
     let _ = std::fs::create_dir_all(&dir);
-    // one write per line, one thread at a time: lines of the collector, the helper's reader and
-    // the UI thread ran into each other ("...Net@63[2026-...] sensor helper started")
+    // one write per line, one thread at a time, or lines of several threads run into each other
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let line = format!("[{}] {msg}\n", local_timestamp());
@@ -177,8 +175,8 @@ macro_rules! log {
     ($($arg:tt)*) => { $crate::util::log(&format!($($arg)*)) };
 }
 
-/// "12.345" / "12,345": a whole number with thousands separators (dot where the decimal
-/// separator is a comma).
+/// "12.345" / "12,345": a whole number with thousands separators (dot where the decimal separator
+/// is a comma).
 pub fn format_int(v: u64) -> String {
     let digits = v.to_string();
     let sep = if crate::i18n::decimal_comma() { '.' } else { ',' };
@@ -198,14 +196,13 @@ pub fn format_decimal(v: f64, decimals: usize) -> String {
     if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s }
 }
 
-/// "12 KB/s" / "1.5 MB/s"; in German "12 KB/s", "1,5 MB/s" (unit and decimal separator
-/// follow the UI language).
+/// "12 KB/s" / "1.5 MB/s" (German "1,5 MB/s"): unit and decimal separator follow the UI language.
 pub fn format_bytes_rate(bps: f64) -> String {
     let b = bps.max(0.0);
     let ps = crate::i18n::t("units.per_second");
     const K: f64 = 1024.0;
-    // the next unit from 1000 on (as Task Manager does): never four digits before the separator,
-    // so "999,9 MB/s" is the widest common value (the strip widget keeps room for it)
+    // the next unit from 1000 on (as Task Manager does): "999,9 MB/s" is the widest common value
+    // (the strip widget keeps room for it)
     if b < 999.5 {
         format!("{} B{ps}", format_decimal(b, 0))
     } else if b < 999.5 * K {
@@ -235,8 +232,7 @@ pub fn format_bytes(b: u64) -> String {
     bytes_in(b, 1024.0)
 }
 
-/// Data volume as providers count it (1 GB = 10^9 bytes): the traffic statistics, so their
-/// totals read the same as the data cap.
+/// Data volume as providers count it (1 GB = 10^9 bytes), so the statistics match the data cap.
 pub fn format_volume(b: u64) -> String {
     bytes_in(b, 1000.0)
 }
@@ -261,8 +257,8 @@ pub fn window_rect(hwnd: windows::Win32::Foundation::HWND) -> Vec<i32> {
     unsafe {
         let mut r = windows::Win32::Foundation::RECT::default();
         if IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() {
-            // the placement's rectangle is in work-area coordinates: close enough on the
-            // primary screen, and it is only a starting point
+            // the placement's rectangle is in work-area coordinates: close enough, it is only a
+            // starting point
             let mut wp = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
             if GetWindowPlacement(hwnd, &mut wp).is_err() {
                 return Vec::new();
@@ -308,8 +304,8 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_di
         let x = (*x).clamp(work.left, work.right - w);
         let y = (*y).clamp(work.top, work.bottom - h);
         let ok = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE).is_ok();
-        // moved onto a monitor of another scale, the window's WM_DPICHANGED took Windows' size
-        // for it (the saved one rescaled): on that monitor now, the saved size again
+        // moved onto a monitor of another scale, WM_DPICHANGED applied Windows' rescaled size: set
+        // the saved size again
         if ok {
             let _ = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
         }
@@ -354,10 +350,9 @@ pub fn fit_height(hwnd: windows::Win32::Foundation::HWND, want: i32, client_h: i
     }
 }
 
-/// When a window of Gimbo Stats fits its height to its page: only when it opens without a
-/// size of the user's (the first time, or after the saved place left the screens), and then no
-/// taller than `AUTO_HEIGHT_SHARE` of the screen. A size the user gave it is kept as it is (it
-/// is saved when the window is moved, resized or closed); a maximised window is left alone.
+/// When a window fits its height to its page: only when it opens without a size of the user's
+/// (first time, or the saved place left the screens), and no taller than `AUTO_HEIGHT_SHARE` of the
+/// screen. A size the user gave it, or a maximised window, is left alone.
 #[derive(Default)]
 pub struct AutoHeight {
     /// a fit is due: Some(grow_only)
@@ -400,8 +395,7 @@ impl AutoHeight {
     }
 }
 
-/// Local day and minute of the day when Gimbo Stats started (the first call; main makes it
-/// right at the start).
+/// Local day and minute of the day when Gimbo Stats started (the first call; main makes it early).
 pub fn start_stamp() -> (crate::traffic::Day, u32) {
     static STAMP: std::sync::OnceLock<(crate::traffic::Day, u32)> = std::sync::OnceLock::new();
     *STAMP.get_or_init(now_stamp)
@@ -471,7 +465,7 @@ pub fn set_run_entry(exe: Option<&std::path::Path>, enable: bool) -> bool {
     }
 }
 
-/// "18.85 GB" / "512 MB", Stats-style size with two decimals for gigabytes.
+/// "18.85 GB" / "512 MB": two decimals for gigabytes.
 pub fn format_size(b: u64) -> String {
     let f = b as f64;
     const K: f64 = 1024.0;
@@ -493,7 +487,6 @@ pub fn system_accent_color() -> Option<crate::canvas::Color> {
     Some(crate::canvas::Color::rgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8))
 }
 
-/// The Unicode text on the clipboard, if any.
 pub fn get_clipboard() -> Option<String> {
     use windows::Win32::Foundation::{HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
@@ -518,7 +511,6 @@ pub fn get_clipboard() -> Option<String> {
     }
 }
 
-/// Put `text` on the clipboard as Unicode text.
 pub fn set_clipboard(text: &str) -> bool {
     use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};

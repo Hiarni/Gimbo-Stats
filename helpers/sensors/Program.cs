@@ -1,41 +1,28 @@
-// Gimbo Stats sensor helper.
-//
-// Reads hardware sensors with LibreHardwareMonitorLib (MPL-2.0, unmodified) and prints them as
-// tab-separated lines, one batch per interval:
+// Gimbo Stats sensor helper: reads sensors with LibreHardwareMonitorLib (MPL-2.0, unmodified) and
+// prints tab-separated lines, one batch per interval:
 //
 //   H <version> <elevated 0|1> <pawnio 0|1>          once, first line
 //   B                                                  start of a batch
 //   S <hw type> <hw name> <sensor type> <name> <value> <identifier>
-//                                                      (MemoryController / UMC / MemTiming: the
-//                                                      timings the memory runs at, see MemTimings)
+//                                                      (MemoryController / UMC / MemTiming:
+//                                                      see MemTimings)
 //   E                                                  end of a batch
 //
-// What it reads follows what Gimbo Stats shows (stdin lines "N <letters>", start value
-// --needs): c CPU, g GPU, h GPU every 5th interval (its running figures while no window shows
-// it; the driver query is the most expensive one), b mainboard, m memory modules, a battery,
-// s drives every interval, t drives about once a minute (a drive-temperature alert), d the SMART
-// data of the drives (the disk window):
+// Needs (stdin "N <letters>", start value --needs): c CPU, g GPU, h GPU every 5th interval (the
+// driver query is the most expensive one), b mainboard, m memory modules, a battery, s drives every
+// interval, t drives about once a minute (drive-temperature alert), d SMART data of the drives:
 //
 //   D <drive> <status> <life %> <power-on hours> <power cycles> <read GB> <written GB>
 //     <temperature> <warning temperature> <critical temperature> <nvme 0|1> <firmware>
 //   A <drive> <id> <type> <name> <current> <worst> <threshold> <raw>
+//   (empty field: not reported; status Unknown / Good / Caution / Bad as CrystalDiskInfo rates it,
+//   NoResponse for a drive that does not answer)
 //
-// Each drive is read on a thread of its own (DriveWorker), one drive at a time through the
-// library: a drive that does not answer (asleep, a hanging controller) holds up only the drives,
-// never the other readings, and is reported as D <drive> NoResponse. Where the
-// library has no SMART data for a drive, fails on it or crashed on it, the values come from
-// Windows (WMI, ATA/SATA drives).
-//
-// (empty field: not reported; status Unknown / Good / Caution / Bad as CrystalDiskInfo rates it) Hardware that is not asked for is
-// neither read nor sent, so a closed window costs nothing.
-//
-// Output goes to stdout only: Gimbo Stats starts the helper as its own child. It runs with the
-// privileges of Gimbo Stats itself and never asks for elevation.
-//
-// The helper never installs anything. Sensors that need the PawnIO kernel driver (CPU
-// temperature, power and clocks, Super I/O fans and voltages, DIMM temperatures) are only
-// reported when PawnIO is installed AND the helper runs elevated; otherwise the library returns
-// null or 0 for them, which would be fake values, so they are left out.
+// Hardware not asked for is neither read nor sent. Output goes to stdout only. The helper runs with
+// the privileges of Gimbo Stats, never asks for elevation and never installs anything. PawnIO
+// sensors (CPU temperature, power and clocks, Super I/O fans and voltages, DIMM temperatures) are
+// reported only with PawnIO installed AND elevation; otherwise the library returns null or 0,
+// fake values.
 
 using System;
 using System.Collections.Generic;
@@ -240,8 +227,8 @@ static class Program
                 int woke = WaitHandle.WaitAny(waits, interval);
                 if (parentWait != null && woke == 0 && !Native.Running(parentProc))
                 {
-                    // Gimbo Stats ended (logged: an end of the helper with code 0 while Windows
-                    // Stats still runs would show here)
+                    // Gimbo Stats ended (logged: a helper ending with code 0 while Gimbo Stats
+                    // still runs shows here)
                     Log.Write($"helper {Version}: Gimbo Stats (process {parent}) ended ({Native.ExitCode(parentProc)}); ending too");
                     break;
                 }
@@ -486,20 +473,17 @@ sealed class UpdateVisitor : IVisitor
 }
 
 /// Reads one drive on its own thread, so a drive that does not answer (asleep, a hanging
-/// controller) holds up only the drives, never the CPU and GPU readings. The library is used for
-/// one drive at a time (Gate): it is not made for reading several drives at once, and doing so
-/// ended the helper on some machines. When the library has no SMART data for a drive or fails on
-/// it, that read takes the drive's SMART values from Windows instead (WmiSmart). A drive the
-/// library itself crashed on (a marker file in %TEMP% names the drive while it is read) is read
-/// only through Windows for a week. Failures go to sensors.log next to the app's log.
+/// controller) holds up only the drives. The library reads one drive at a time (Gate): several at
+/// once ended the helper on some machines. Without SMART data from the library, Windows' is used
+/// (WmiSmart); a drive the library crashed on (a marker file names the drive while it is read) is
+/// read only through Windows for a week.
 sealed class DriveWorker
 {
     /// a read running this long counts as no answer
     const int HungMs = 10000;
     /// how long the library is not used again for a drive the helper crashed on
     static readonly TimeSpan AvoidFor = TimeSpan.FromDays(7);
-    /// the marker of a drive the library crashed on (2.3.1 and 2.3.2 also blamed drives for
-    /// ends that were no crash: their "crash" markers are dropped)
+    /// the marker of a drive the library crashed on (older ".crash" markers are dropped)
     const string CrashKind = "libcrash";
     /// the helper crashed once while the library read this drive
     const string SuspectKind = "suspect";
@@ -563,10 +547,10 @@ sealed class DriveWorker
 
     string Marker(string kind) => MarkerOf(drive, kind);
 
-    /// A marker's text: "<time>\t<model serial>" (before 3.5.0 the model only, before 3.0.12 only the time).
+    /// A marker's text: "<time>\t<model serial>" (older ones: the model only, or only the time).
     static string MarkerText(string name) => DateTime.Now.ToString("s") + "\t" + name;
 
-    /// The marker was left for this drive; one without a name counts for the number as before.
+    /// The marker was left for this drive; one without a name counts for the drive number.
     static bool SameDrive(string marker, string name)
     {
         int t = marker.IndexOf('\t');
@@ -601,10 +585,9 @@ sealed class DriveWorker
         try { if (on) File.WriteAllText(OpeningMarker(""), DateTime.Now.ToString("s")); else File.Delete(OpeningMarker("")); } catch { }
     }
 
-    /// At start: whether to open the drives. The helper crashed while they were opened a second
-    /// time within the week (the CPU and GPU are read at the same time and may have been the
-    /// cause, so not after the first): they stay closed for a week, or every start would crash
-    /// again and take the CPU and GPU readings with it.
+    /// At start: whether to open the drives. After a second crash within the week while they were
+    /// opened (the CPU and GPU, read at the same time, may have caused the first) they stay closed
+    /// for a week, or every start would crash again and take the CPU and GPU readings with it.
     public static bool MayOpen(DateTime? crashAt)
     {
         try
@@ -635,19 +618,16 @@ sealed class DriveWorker
         return true;
     }
 
-    /// At start: the "reading" marker the last helper left. Only after a real crash (Windows
-    /// Stats passes --after-crash only then, not when the helper was ended or ended itself) can
-    /// that drive be the culprit; drives are read one at a time, so there is at most one. The
-    /// CPU, GPU and board are read at the same time, though, and may have crashed it instead: a
-    /// drive is avoided only when the helper crashed while reading it a second time within the
-    /// week (the first time it becomes a suspect).
+    /// At start: the "reading" marker the last helper left. Only after a real crash (--after-crash)
+    /// can that drive be the culprit (drives are read one at a time). The CPU, GPU and board may
+    /// have crashed it instead, so a drive is avoided only after a second crash while reading it
+    /// within the week (the first makes it a suspect).
     public static void CheckMarkers(DateTime? crashAt)
     {
         try
         {
             var dir = Log.Dir();
-            // the markers of Windows Stats (the name until 2.3.5), and this helper's own up to
-            // 3.0.15, in the temp folder: moved over once
+            // older markers in the temp folder (also under the former app name): moved over once
             var temp = Path.GetTempPath();
             foreach (var old in Directory.GetFiles(temp, "WindowsStats.Sensors.drive*.*")) File.Delete(old);
             foreach (var old in Directory.GetFiles(temp, "GimboStats.Sensors.*"))
@@ -689,11 +669,10 @@ sealed class DriveWorker
     /// No drive thread is inside the library (waits up to `ms`); the gate stays taken, for the end.
     public static bool Quiet(int ms) => Gate.Wait(ms);
 
-    /// The sensor lines ("S ...") of the last finished read through the library; empty for a
-    /// drive read only through Windows, and once three reads in a row did not finish and the
-    /// last one that did is over a minute old (a hanging drive, or one another drive's hang keeps
-    /// waiting): old temperatures must not pass for current ones. Drives waiting their turn for
-    /// a few seconds keep theirs.
+    /// The "S" lines of the last finished library read; empty for a drive read only through
+    /// Windows, and after three unfinished reads in a row with the last finished one over a minute
+    /// old: old temperatures must not pass for current ones. Drives waiting a few seconds for their
+    /// turn keep theirs.
     public string SensorLines =>
         Volatile.Read(ref unanswered) >= 3 && Environment.TickCount - sensorAt > 60000 ? "" : sensorLines;
     volatile string sensorLines = "";

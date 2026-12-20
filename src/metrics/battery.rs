@@ -1,9 +1,6 @@
-//! Battery: the system power status (every sample), the battery driver's own figures (name,
-//! chemistry, design and full-charge capacity, cycles, voltage; read while the popup is open) and
-//! a small tracker for the level history, the smoothed power and the time on battery.
-//!
-//! Everything comes from Windows and the battery driver; nothing needs administrator rights.
-//! Values a driver does not report stay None and are not shown.
+//! Battery: power status, the driver's own figures (read while the popup is open) and a tracker
+//! for level history, smoothed power and time on battery. No administrator rights needed; values
+//! a driver does not report stay None.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -31,7 +28,6 @@ pub struct Battery {
     pub on_ac: bool,
     /// seconds of battery life left, if Windows knows
     pub remaining_secs: Option<u32>,
-    /// Windows' battery saver is on
     pub saver: bool,
 }
 
@@ -79,9 +75,7 @@ pub fn detail() -> Option<BatteryDetail> {
     Some(BatteryDetail { rate_mw, remaining_mwh: s.RemainingCapacity, max_mwh: s.MaxCapacity })
 }
 
-// ---------------------------------------------------------------- the battery driver
-
-/// One battery as its driver describes it. Laptops with two batteries have two.
+/// One battery as its driver describes it (some laptops have two).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pack {
     /// model name ("DELL 7FHHV")
@@ -271,8 +265,6 @@ unsafe fn read_open(h: HANDLE) -> Option<Pack> {
     }
 }
 
-// ---------------------------------------------------------------- tracker
-
 /// How often the level goes into the history: 360 points cover the last 3 hours.
 pub const HISTORY_EVERY: Duration = Duration::from_secs(30);
 const HISTORY_LEN: usize = 360;
@@ -303,7 +295,7 @@ impl Figures {
     }
 }
 
-/// The time since the plug was pulled (or since the start, when Gimbo Stats started on battery).
+/// Time since the plug was pulled (or since the start, if started on battery).
 #[derive(Clone, Copy, Debug)]
 pub struct Unplug {
     pub since: Instant,
@@ -332,7 +324,6 @@ pub struct Track {
 }
 
 impl Track {
-    /// One sample: the status and the power figures of this tick.
     pub fn update(&mut self, b: Option<Battery>, d: Option<BatteryDetail>, now: Instant, clock: u32) {
         let Some(b) = b else {
             *self = Track::default();
@@ -342,7 +333,6 @@ impl Track {
             self.seed_fake(now, clock);
         }
         // back from sleep: the points before would join those after as if no time had passed
-        // ("the last 3 hours" would not be)
         if self.last.is_some_and(|t| now.duration_since(t).as_secs_f32() > 60.0) {
             self.history.clear();
             self.last_hist = None;
@@ -453,8 +443,6 @@ pub fn full_runtime(full_mwh: u32, watts: f32) -> Option<u32> {
     let secs = full_mwh as f32 / 1000.0 / watts * 3600.0;
     (secs.is_finite() && secs < 7.0 * 86_400.0).then(|| secs.round() as u32)
 }
-
-// ---------------------------------------------------------------- simulation for screenshots
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fake {

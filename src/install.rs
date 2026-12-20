@@ -1,14 +1,7 @@
-//! Per-user installation without administrator rights:
-//!
-//! * `--install`: copies the program (with the sensor helper and the licences) to
-//!   %LOCALAPPDATA%\Programs\Gimbo Stats, adds a Start menu shortcut and an entry in
-//!   Settings > Apps (HKCU), optionally starts it with Windows, and launches it;
-//!   `--install --quiet` installs without questions (scripts); the installation is found again
-//!   by the Apps entry (key `GimboStats`, `DisplayVersion`), which `refresh_entry` keeps current
-//!   after an in-app update;
-//! * `--uninstall` (what Settings > Apps runs): closes the running app, removes the autostart
-//!   value, the shortcut, the Apps entry and the program folder; the settings folder only when
-//!   the user says so. Nothing outside the user's profile is touched.
+//! Per-user installation without administrator rights: `--install [--quiet]` copies the program
+//! to %LOCALAPPDATA%\Programs\Gimbo Stats with a Start menu shortcut and a Settings > Apps entry
+//! (HKCU); `--uninstall` removes them, the settings folder only when the user says so. Nothing
+//! outside the user's profile is touched.
 
 use crate::i18n::{t, tf};
 use crate::util::{pcwstr, wide};
@@ -20,7 +13,6 @@ use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_AS
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GimboStats";
-/// Publisher in Settings > Apps.
 const PUBLISHER: &str = "Hiarni";
 
 pub fn install_dir() -> PathBuf {
@@ -44,8 +36,8 @@ pub fn reg_text(key: &str, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..len]))
 }
 
-/// The folder of the installed copy: where the Apps entry says (a Windows Stats 2.x installation
-/// updated in place stays in its folder), else the default one.
+/// The folder of the installed copy: where the Apps entry says (an old Windows Stats folder
+/// updated in place), else the default one.
 fn installed_dir() -> PathBuf {
     reg_text(UNINSTALL_KEY, "InstallLocation").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(install_dir)
 }
@@ -131,8 +123,7 @@ fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
         link.SetWorkingDirectory(pcwstr(&dir))?;
         link.SetDescription(pcwstr(&desc))?;
         link.SetIconLocation(pcwstr(&t), 0)?;
-        // the app id of the Windows notifications: Windows shows their banners only for an app id
-        // that a Start menu shortcut carries (without one they go silently to the notification centre)
+        // Windows shows notification banners only for an app id a Start menu shortcut carries
         set_app_id(&link)?;
         let file: IPersistFile = link.cast()?;
         let l = wide(&lnk.display().to_string());
@@ -155,8 +146,8 @@ unsafe fn set_app_id(link: &IShellLinkW) -> windows::core::Result<()> {
     store.Commit()
 }
 
-/// The Start menu shortcut of the installed copy carries the notifications' app id (shortcuts of
-/// 3.0.0 and 3.0.1 do not): made again once after an update, only when it is still there.
+/// Renews the Start menu shortcut after an update (older ones lack the notifications' app id),
+/// only when it is still there.
 fn refresh_shortcut() {
     let lnk = shortcut_path();
     if !lnk.exists() {
@@ -167,9 +158,8 @@ fn refresh_shortcut() {
     }
 }
 
-/// Close a running instance and wait until its process has ended (its window goes first, the
-/// executable and the sensor helper's files stay in use a moment longer); true when one was
-/// running.
+/// Close a running instance and wait for its process, not just its window (its files stay in
+/// use a moment longer); true when one was running.
 fn close_running() -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
@@ -214,8 +204,7 @@ fn copy_retry(from: &Path, to: &Path) -> std::io::Result<u64> {
         }
     }
     if last.is_ok() {
-        // on the disk before the old version's files are gone: a power cut right after the
-        // install must not leave a program file full of zeros
+        // a power cut right after the install must not leave a program file full of zeros
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(to) {
             let _ = f.sync_all();
         }
@@ -233,11 +222,9 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
             size += copy_retry(&src.join(f), &dir.join(f))?;
         }
     }
-    // a sensor library its own update made newer than the one here stays, as with an in-app
-    // update (an upgrade with the installer must not take the user back to an older one)
+    // a sensor library its own update made newer stays: the installer must not downgrade it
     let kept = std::cell::Cell::new(false);
-    // the rest of a library update its test never passed (the PC went off): the package's
-    // libraries replace it whole, and its backup would later put old ones over the new files
+    // an unfinished library update is replaced whole: its backup would later put old files back
     let backup = dir.join("sensors").join("lhm-backup");
     let unfinished = backup.is_dir() && !backup.join("done").exists();
     if unfinished {
@@ -255,8 +242,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     if src.join("licenses").is_dir() {
         size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
     }
-    // the program last: a copy that failed before keeps the old one (and its version in Apps),
-    // not a new program with the old sensor helper
+    // the program last: a failed copy keeps the old one, not a new program with an old helper
     size += copy_retry(exe, &dir.join("GimboStats.exe"))?;
     if kept.get() {
         keep_library_config(&dir.join("sensors"));
@@ -264,8 +250,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     Ok(size)
 }
 
-/// The helper's config from the package knows only the package's library versions: written anew
-/// for the ones kept (the helper's "update" to the version already there does only that).
+/// The package's helper config names only its own library versions: rewritten for the kept ones.
 fn keep_library_config(sensors: &Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -279,8 +264,7 @@ fn keep_library_config(sensors: &Path) {
     crate::log!("install: kept the newer sensor library {v}{}", if ok { "" } else { ", its config could not be written" });
 }
 
-/// Install for this user; false when the files could not be copied (the exit code of
-/// `--install` then says so: a script sees the failure instead of a success).
+/// Install for this user; false when the files could not be copied (exit code for scripts).
 pub fn install(quiet: bool) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -291,7 +275,7 @@ pub fn install(quiet: bool) -> bool {
         }
         return true;
     }
-    // Windows Stats, the name until 2.3.5: closed, its settings taken over
+    // Windows Stats, the old name: closed, its settings taken over
     crate::migrate::before_install();
     let was_running = close_running();
     let size = match copy_files(&exe, &dir) {
@@ -319,8 +303,7 @@ pub fn install(quiet: bool) -> bool {
     if crate::util::run_entry_exists() {
         crate::util::set_run_entry(Some(&installed), true);
     }
-    // the same for the logon task of the administrator option (rights needed: asked below
-    // when not scripted); a task of a copy in Program Files stays: it is the safer one
+    // the same for the logon task; one of a copy in Program Files stays: it is the safer one
     let protected_other = crate::admin::task_starts_protected_other(&installed);
     if protected_other {
         crate::log!("install: the logon task starts a copy only administrators can change; left alone");
@@ -329,17 +312,14 @@ pub fn install(quiet: bool) -> bool {
         crate::log!("install: the logon task started another copy{}", if done { "; now this one" } else { "" });
     }
     if quiet {
-        // scripted: no questions, no autostart; started again only if the install closed a
-        // running copy, so an upgrade does not leave the taskbar without it. (A caller that
-        // waits for every process it started, PowerShell's Start-Process -Wait, keeps waiting
-        // while the app runs.)
+        // scripted: no questions, no autostart; started again only if a running copy was closed
+        // (Start-Process -Wait would otherwise keep waiting while the app runs)
         if was_running {
             start_again(&installed, &dir);
         }
         return true;
     }
-    // with the administrator option through the logon task (Windows asks once); "no" turns an
-    // autostart there already off (a portable copy's, now pointing here)
+    // "no" turns off an autostart already there (a portable copy's, now pointing here)
     let yes = message(&t("install.autostart"), MB_YESNO | MB_ICONQUESTION) == IDYES;
     crate::admin::refresh_task();
     if !protected_other && (yes || crate::admin::autostart_enabled()) {
@@ -352,8 +332,7 @@ pub fn install(quiet: bool) -> bool {
     true
 }
 
-/// At every start of the installed copy: the version in Settings > Apps follows the program
-/// after an in-app update.
+/// Keeps the version in Settings > Apps current after an in-app update.
 pub fn refresh_entry() {
     if !installed_here() {
         return;
@@ -363,15 +342,13 @@ pub fn refresh_entry() {
         set_sz("DisplayVersion", crate::util::VERSION);
         set_details();
         refresh_shortcut();
-        // a new version may bring a new icon: Explorer reloads the icons it has cached (Start
-        // menu, pinned taskbar button) instead of showing the old one until the next sign-in
+        // Explorer would show a cached old icon until the next sign-in
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
         crate::log!("Apps entry: version {}", crate::util::VERSION);
     }
 }
 
-/// An installed Windows Stats 2.x that updated itself in place (its folder now holds Gimbo Stats):
-/// the Start menu shortcut and the Apps entry of Gimbo Stats for that folder.
+/// Shortcut and Apps entry for an old Windows Stats folder that updated itself in place.
 pub fn adopt(dir: &Path) {
     fn size_of(dir: &Path) -> u64 {
         std::fs::read_dir(dir)
@@ -381,14 +358,14 @@ pub fn adopt(dir: &Path) {
     register(dir, size_of(dir));
 }
 
-/// Publisher and links in the Apps entry, as the other Gimbo apps show them.
+/// Publisher and links in the Apps entry.
 fn set_details() {
     use crate::update::PROJECT_PAGE;
     set_sz("Publisher", PUBLISHER);
     set_sz("URLInfoAbout", PROJECT_PAGE);
     set_sz("HelpLink", &format!("{PROJECT_PAGE}/issues"));
     set_sz("URLUpdateInfo", &format!("{PROJECT_PAGE}/releases"));
-    // 3.0.14 wrote one (as the untranslated key: the texts load after this): only Gimbo Wall has one
+    // an older version wrote an untranslated key here
     let (k, n) = (wide(UNINSTALL_KEY), wide("Comments"));
     unsafe {
         let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n));
@@ -429,8 +406,7 @@ pub fn uninstall(quiet: bool) {
     } else {
         crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
     }
-    // the admin prompt was declined: the task would start whatever is put at this path later,
-    // with administrator rights; the user has to know it is still there
+    // prompt declined: the task would start whatever is put at this path later, elevated
     if !keep_task && crate::admin::task_present() {
         crate::log!("uninstall: the logon task GimboStats is still there");
         if !quiet {
@@ -454,8 +430,7 @@ pub fn uninstall(quiet: bool) {
     if !quiet {
         message(&t("install.removed"), MB_OK | MB_ICONINFORMATION);
     }
-    // the running executable cannot delete its own folder: a hidden PowerShell waits until
-    // this process has ended (however long the message above stayed open), then removes it
+    // the running executable cannot delete its own folder: a hidden PowerShell does it afterwards
     if dir.exists() {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -487,8 +462,8 @@ fn ps_quote(s: &str) -> String {
 }
 
 
-/// Start the copy that was running again: through the logon task when it starts this copy (the
-/// administrator option: with its rights, no question in a scripted upgrade), else directly.
+/// Start the copy again: through the logon task when it starts this copy (elevated without a
+/// prompt), else directly.
 fn start_again(exe: &Path, dir: &Path) {
     if crate::admin::task_starts(exe) && crate::admin::run_task() {
         return;

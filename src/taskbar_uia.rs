@@ -1,10 +1,5 @@
-//! Where Explorer's own taskbar items are, read through UI Automation. Windows 11 draws the task
-//! list, Start, search and the widgets button in XAML: they are not windows FindWindowEx could
-//! see. The strip uses their bounds to stay out of the way of the task list.
-//!
-//! UI Automation talks to Explorer across processes and may block while Explorer is busy, so it
-//! is only ever used from its own thread (`Watcher`), never from the UI thread that owns the
-//! strip inside the taskbar.
+//! Explorer's own taskbar items through UI Automation (Windows 11 draws them in XAML, not as
+//! windows). Cross-process and may block while Explorer is busy, so only on its own thread.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

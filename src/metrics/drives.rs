@@ -164,9 +164,7 @@ pub fn list() -> Vec<Drive> {
         unsafe {
             let kind = match GetDriveTypeW(pcwstr(&root)) {
                 DRIVE_FIXED => "",
-                // floppy drives are "removable" too; asking them for free space spins the motor
-                // every second, so they are recognised by their device name and skipped without
-                // touching them
+                // floppies count as removable; asking them for free space spins the motor
                 DRIVE_REMOVABLE if is_floppy(letter) => continue,
                 DRIVE_REMOVABLE => "USB",
                 DRIVE_CDROM => "DVD",

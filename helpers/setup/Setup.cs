@@ -1,8 +1,6 @@
-// Gimbo Stats Setup: the portable package it carries is unpacked to a temporary folder and its
-// GimboStats.exe installs itself from there ("--install": the program for this account under
-// %LOCALAPPDATA%\Programs\Gimbo Stats, the Start menu entry, the entry under Settings > Apps, the
-// question about starting with Windows). The installation itself is the program's own, the same
-// as Install.cmd in the portable package; this file only brings it as one download.
+// Gimbo Stats Setup: unpacks the portable package it carries to a temporary folder and runs its
+// GimboStats.exe --install (per user under %LOCALAPPDATA%\Programs\Gimbo Stats, Start menu entry,
+// entry under Settings > Apps, question about starting with Windows), as Install.cmd does.
 //
 //   GimboStats-Setup-<version>-x64.exe            asks about starting with Windows, starts it
 //   GimboStats-Setup-<version>-x64.exe --quiet    no questions (scripts); /S, /silent,

@@ -1,10 +1,6 @@
-//! Locating the Explorer taskbar and hosting our window inside it:
-//! SetParent(our_hwnd, Shell_TrayWnd), then keep it positioned next to the notification area.
-//!
-//! Care for Explorer's stability: the strip only reads Explorer's windows (FindWindowEx,
-//! GetWindowRect) and moves its own window. The one exception is Windows 10, where the task
-//! list (ReBarWindow32) is narrowed so it does not run under the strip; it is put back on exit
-//! and whenever the strip moves away. On Windows 11 the task list is XAML and is never touched.
+//! Locating the Explorer taskbar and hosting the strip in it (SetParent into Shell_TrayWnd).
+//! Explorer's windows are only read, except on Windows 10, where the task list (ReBarWindow32) is
+//! narrowed and put back on exit; the Windows 11 XAML task list is never touched.
 
 use crate::util::{pcwstr, wide};
 use windows::Win32::Foundation::{HWND, POINT, RECT};

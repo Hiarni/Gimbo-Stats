@@ -1,9 +1,7 @@
-//! The optional sensor helper (`GimboStats.Sensors.exe`, LibreHardwareMonitorLib): started as
-//! a hidden child process when the user switches "advanced sensors" on, read line by line on
-//! its own thread. It talks only through its pipes (stdout: readings; stdin: which hardware to
-//! read, "N <letters>", see `needs`): no port, no shared files. It sits in a
-//! job object that ends it together with Gimbo Stats (also after a crash), watches its parent
-//! (`--parent`) as well, and is killed when switched off.
+//! The optional sensor helper (`GimboStats.Sensors.exe`, LibreHardwareMonitorLib): a hidden child
+//! process, read line by line on its own thread. Pipes only (stdout: readings; stdin:
+//! "N <letters>", see `needs`), no port, no shared files. A job object ends it with Gimbo Stats
+//! (also after a crash), and it watches its parent (`--parent`) as well.
 
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
@@ -18,8 +16,8 @@ pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// A helper process is running (kept current by the supervisor).
 pub static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The sensor helper is always a child process of the same user, with piped stdout.
-/// The unsigned per-user package must never elevate executable bytes that the user can replace.
+/// Always a same-user child with piped stdout: the unsigned per-user package must never elevate
+/// executables the user can replace.
 pub struct SensorHost {
     child: Child,
     shared: Arc<Mutex<Shared>>,
@@ -33,12 +31,10 @@ pub struct SensorHost {
     needs: String,
 }
 
-/// Which hardware the helper reads, by what is on screen (letters as the helper takes them):
-/// the CPU always (the taskbar temperature); the GPU every interval while the GPU or sensors
-/// window is open, else every 5th (its running figures; Windows itself gives the GPU
-/// temperature, and the driver query is the helper's most expensive one); mainboard, memory
-/// modules, battery and drives only while the sensors window is open, drives also while the
-/// disk window is; a drive-temperature alert reads the drives about once a minute.
+/// Which hardware the helper reads (letters as it takes them): the CPU always; the GPU every
+/// interval while the GPU or sensors window is open, else every 5th (the driver query is the most
+/// expensive); mainboard, memory modules, battery and drives only with the sensors window, drives
+/// also with the disk window; a drive-temperature alert reads the drives about once a minute.
 pub fn needs(popup: Option<crate::widgets::Kind>, disk_alert: bool) -> String {
     use crate::widgets::Kind;
     let mut n = String::from("c");
@@ -96,7 +92,6 @@ pub fn helper_path() -> Option<std::path::PathBuf> {
     helper_candidates(&exe, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
 }
 
-/// Read the helper's lines on a thread into `shared`.
 fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<Shared>>) {
     let _ = std::thread::Builder::new().name("sensor-helper".into()).spawn(move || {
         stream::read_stream(reader, shared, |message| crate::log!("{message}"));
@@ -104,10 +99,9 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
 }
 
 impl SensorHost {
-    /// The unsigned sensor helper always runs with the caller's user privileges.
-    /// Do not introduce UAC elevation without a protected, authenticated deployment.
-    /// `after_crash`: when the helper before this one crashed (Unix seconds, see `crashed`); the
-    /// drive it was reading then is the suspect (the helper checks its marker files only then).
+    /// Runs with the caller's privileges: no UAC elevation without a protected, authenticated
+    /// deployment. `after_crash`: when the helper before crashed (Unix seconds); the drive it was
+    /// reading is then the suspect.
     pub fn start(interval_ms: u32, needs: &str, after_crash: Option<u64>) -> Option<SensorHost> {
         let path = helper_path()?;
         if !dotnet48() {
@@ -186,9 +180,8 @@ impl SensorHost {
             .unwrap_or_default()
     }
 
-    /// The helper is no longer useful: the process ended (crashed, killed, gave up), its output
-    /// ended, or it stopped sending batches (hanging in a driver call). Old readings would
-    /// otherwise be shown, and alerted on, as if they were live.
+    /// The helper is no longer useful: the process or its output ended, or it stopped sending
+    /// batches (hanging in a driver call). Old readings must not pass as live.
     pub fn exited(&mut self) -> bool {
         if matches!(self.child.try_wait(), Ok(Some(_))) {
             return true;
@@ -293,9 +286,9 @@ impl Supervisor {
         }
     }
 
-    /// Start the helper afresh (it reads the drives only at its start). Not while none runs (the
-    /// next start reads them anyway, after its wait); in its first two minutes (still finding
-    /// the hardware: a drive that comes and goes would never let it finish) only once those end.
+    /// Start the helper afresh (it reads the drives only at its start). Not while none runs; in its
+    /// first two minutes only once those end (a drive that comes and goes would never let it finish
+    /// finding the hardware).
     pub fn restart(&mut self) {
         self.restart_due = self.host.is_some();
     }

@@ -1,8 +1,6 @@
-//! Update of LibreHardwareMonitorLib, the library of the sensor helper, from nuget.org. Only a
-//! click in the settings starts it (Gimbo Stats makes no connection by itself). The helper does
-//! the work (`--lhm-check`, `--lhm-update`: download, SHA-512 check, swap, self-test, restore on
-//! failure); this module runs it on a thread, stops the running sensor helper while its files are
-//! replaced, and keeps the state the settings page shows.
+//! Update of the sensor helper's LibreHardwareMonitorLib from nuget.org, only on a click in the
+//! settings. The helper does the work (download, SHA-512 check, swap, self-test, restore on
+//! failure); this module stops the running sensor helper meanwhile and keeps the shown state.
 
 use crate::util::{pcwstr, wide};
 use std::io::BufRead;
@@ -95,8 +93,7 @@ pub fn check() {
             }
             _ => {}
         });
-        // an update cut off during its test (sign-out, shutdown) left its backup without the
-        // "done" mark: the new library is untested, so offer it again (installing undoes it first)
+        // a backup without "done" mark: an update cut off during its test, so offer it again
         let unfinished = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.join("lhm-backup"))).is_some_and(|b| b.is_dir() && !b.join("done").exists());
         set(match (error, current, latest) {
             (Some(code), _, _) => State::Failed(code),
@@ -152,16 +149,13 @@ fn spawn(f: impl FnOnce() + Send + 'static) {
     }
 }
 
-/// A library update cut short (the app quit while it copied, the PC went off): its backup has
-/// no "done" mark, the folder a mix of old and new libraries. Put back before the sensors start
-/// (the helper's update to the version there does only that, and writes the config).
+/// Undoes a library update cut short (backup without "done" mark, a mix of old and new
+/// libraries) before the sensors start.
 pub fn finish_interrupted() {
     let Some(dir) = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
     let backup = dir.join("lhm-backup");
-    // tried once and failed (a folder only administrators can change, a file in use): not on
-    // every start again, the library update offered as before does it. Beside the backup, not
-    // in the settings: a portable and an installed copy each have their own (and not inside it,
-    // where undoing would copy it to the libraries)
+    // failed once (admin-only folder, file in use): not on every start again. Beside the backup,
+    // not inside it (undoing would copy it to the libraries) and not in the settings (per copy)
     let tried = dir.join("lhm-backup.undo-tried");
     if !backup.is_dir() || backup.join("done").exists() {
         let _ = std::fs::remove_file(&tried);
@@ -199,8 +193,7 @@ pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
             return;
         }
     };
-    // ends with the app: one left running holds its files (an installer gives up) or copies
-    // libraries while the next start already runs the sensors
+    // ends with the app: one left running would hold its files or copy while the sensors run
     let job = crate::sensorhost::kill_on_close_job(&child);
     if let Some(out) = child.stdout.take() {
         let mut reader = std::io::BufReader::new(out);

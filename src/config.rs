@@ -10,7 +10,7 @@ pub const CONFIG_VERSION: u32 = 1;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
-    /// absent in files written before versioning (winstats): 0, so `sanitize` migrates them
+    /// absent in old files: 0, so `sanitize` migrates them
     #[serde(default)]
     pub config_version: u32,
     /// Where the strip goes: "right" (left of the system tray), "left" (left edge of the taskbar)
@@ -57,17 +57,16 @@ pub struct Config {
     /// secondary values in the windows (averages, min/max, temperatures, rates, watts).
     pub text_color: String,
     pub small_text_color: String,
-    /// Own colour of averages, minimum and maximum everywhere (Ø, min., max.); empty = the
-    /// normal text colour.
+    /// Own colour of averages, minimum and maximum (Ø, min., max.); empty = the normal text colour.
     pub stats_text_color: String,
-    /// Colours of received and sent data (network widgets, detail window, statistics); empty =
-    /// the blue and red of old.
+    /// Colours of received and sent data (network widgets, detail window, statistics); empty = blue
+    /// and red.
     pub rx_color: String,
     pub tx_color: String,
     /// Own colours picked last (newest first), offered again in the colour picker.
     pub recent_colors: Vec<String>,
-    /// Own names for the CPU and GPU shown in the titles ("Ryzen 7", "RTX 4070"); empty = the
-    /// name Windows reports.
+    /// Own CPU and GPU names for the titles ("Ryzen 7", "RTX 4070"); empty = the name Windows
+    /// reports.
     pub cpu_name: String,
     pub gpu_name: String,
     /// Font family for all text, e.g. "Bahnschrift"; empty = Segoe UI Variable (Segoe UI on
@@ -107,26 +106,24 @@ pub struct Config {
     /// Series drawn in the network popup chart (clicking Download / Upload toggles them).
     pub net_chart_rx: bool,
     pub net_chart_tx: bool,
-    /// Show the external IP in the network popup: asked from Cloudflare (1.1.1.1) while the popup
-    /// is open. On by default; the settings turn it off.
+    /// Show the external IP in the network popup, asked from Cloudflare (1.1.1.1) while it is open.
     pub external_ip: bool,
     /// Monthly data volume in GB for the traffic warning (80 % and 100 %); 0 = off.
     pub traffic_cap_gb: u32,
     /// Day of the month the data volume starts again (billing day), 1..28.
     pub traffic_cap_day: u32,
-    /// Host the network popup pings for the latency and jitter rows. Empty (the default) keeps
-    /// the probe off: Gimbo Stats sends nothing to the network unless asked to.
+    /// Host the network popup pings for latency and jitter. Empty (the default) keeps the probe
+    /// off: nothing is sent to the network unless asked to.
     pub ping_host: String,
     /// How the strip is hosted: "auto" (embedded in the taskbar), "embedded" (child of the
     /// taskbar) or "floating" (always-on-top window over the taskbar).
     pub mode: String,
     /// Threshold notifications ("[[alerts]]"); the presets are all off.
     pub alerts: Vec<crate::alerts::Rule>,
-    /// Notifications through Windows (notification centre, Focus, sound) instead of the own
-    /// card; off by default.
+    /// Notifications through Windows (notification centre, Focus, sound) instead of the own card.
     pub windows_notifications: bool,
     /// A strip on the taskbar of every monitor too (when Windows shows the taskbar on all
-    /// displays); off by default.
+    /// displays).
     pub all_taskbars: bool,
     /// Advanced sensors through the LibreHardwareMonitor helper process (on by default).
     pub lhm_sensors: bool,
@@ -134,14 +131,13 @@ pub struct Config {
     /// animation effects are off.
     pub animations: bool,
     /// Run with administrator rights (the sensor helper then reads CPU temperature, power and
-    /// mainboard values): a normal start asks Windows for them, starting with Windows goes through
-    /// a logon task in Task Scheduler.
+    /// mainboard values): a normal start asks Windows, autostart uses a Task Scheduler logon task.
     pub run_as_admin: bool,
     /// Where the statistics window was last (x, y, width, height in pixels); empty = centred.
     pub traffic_window: Vec<i32>,
     /// The same for the settings window.
     pub settings_window: Vec<i32>,
-    /// Where the drives window was left (x, y, width, height); empty: centred.
+    /// Where the drives window was last (x, y, width, height); empty = centred.
     pub drives_window: Vec<i32>,
     /// Ask GitHub once a day whether there is a newer version.
     pub update_check: bool,
@@ -215,9 +211,8 @@ impl Default for Config {
             language: "auto".into(),
             net_disabled: Vec::new(),
             item_order: Vec::new(),
-            // the standard setup (2.3.3): fans without a reading, the memory modules' JEDEC
-            // table, maker and temperature and the traffic since start hidden; the hint why
-            // values are missing shown
+            // standard setup: fans without a reading, the modules' JEDEC table, maker and
+            // temperature and the traffic since start hidden; the hint why values are missing shown
             hidden_items: [
                 "sensors/popup.mainboard/board|fan|CPU Fan",
                 "sensors/popup.mainboard/board|fan|System Fan #1",
@@ -309,9 +304,8 @@ fn remember_stamp() {
 /// until it was read once, so the defaults in use meanwhile never overwrite the user's file.
 static UNREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The file could not be read just now: the next `changed_on_disk` reports it again, so it is
-/// tried once more, and nothing is saved over it until then.
-/// True when it had failed before already (to log it only once).
+/// The file could not be read just now: the next `changed_on_disk` reports it again, and nothing
+/// is saved over it until then. True when it had failed before already (logged only once).
 pub fn read_failed() -> bool {
     let before = UNREAD.swap(true, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut s) = STAMP.lock() {
@@ -325,8 +319,7 @@ pub fn unread() -> bool {
     UNREAD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// `read_text`, tried 3 more times 200 ms apart: a backup or sync tool may hold the file for a
-/// moment just as Windows starts us.
+/// `read_text`, tried 3 more times 200 ms apart: a backup or sync tool may hold the file at boot.
 fn read_retry(path: &std::path::Path) -> std::io::Result<String> {
     let mut read = read_text(path);
     for _ in 0..3 {
@@ -341,9 +334,8 @@ fn read_retry(path: &std::path::Path) -> std::io::Result<String> {
     read
 }
 
-/// The text of config.toml. A file saved again by an editor in the ANSI code page ("für" in
-/// Windows-1252) is no reason to lose it: only those characters turn into replacement marks,
-/// every setting is kept.
+/// The text of config.toml. A file saved in the ANSI code page ("für" in Windows-1252) keeps every
+/// setting: only those characters turn into replacement marks.
 pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
     // Notepad's "UTF-16 LE" / "UTF-16 BE": read as such instead of failing as a typo
@@ -538,8 +530,7 @@ impl Config {
         // place after them: the taskbar counts only the widgets it built
         self.widgets.retain(|w| crate::widgets::make(w).is_some());
         if self.config_version < CONFIG_VERSION {
-            // version 0 = winstats-era files: the ping went to 1.1.1.1 by default; Gimbo Stats
-            // only pings when the user sets a host
+            // version 0 files pinged 1.1.1.1 by default: only a host the user sets is pinged
             if self.ping_host == "1.1.1.1" {
                 self.ping_host.clear();
             }
@@ -634,7 +625,7 @@ impl Config {
             // the settings go no lower: a load alert at once names no program (none sampled yet)
             r.seconds = if r.metric.names_culprit() { r.seconds.clamp(10, 86_400) } else { r.seconds.min(86_400) };
         }
-        // presets added in later versions (microphone, camera) appear, switched off
+        // presets missing from the file (microphone, camera) appear, switched off
         for preset in crate::alerts::default_rules() {
             if !self.alerts.iter().any(|r| r.metric == preset.metric) {
                 self.alerts.push(preset);
@@ -660,8 +651,8 @@ impl Config {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        // changed by hand since the last tick and not taken over yet: that version is kept
-        // (as traffic.csv does) instead of being written over without a trace
+        // changed by hand since the last tick and not taken over yet: that version is kept, not
+        // written over without a trace
         if changed_since_read() {
             // a name of its own: config.toml.bad may hold a file that did not parse at start
             let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
@@ -838,8 +829,7 @@ mod tests {
 
     #[test]
     fn legacy_elevated_sensor_flag_is_not_persisted() {
-        // Older versions offered an unsafe elevation switch. Loading that saved value
-        // must not restore an administrator launch capability.
+        // an old unsafe elevation switch must not restore an administrator launch
         let c = Config::parse("lhm_sensors = true\nlhm_elevated = true\n").unwrap();
         assert!(c.lhm_sensors);
         assert!(!c.to_document().unwrap().contains("lhm_elevated"));
@@ -863,7 +853,7 @@ mod tests {
 
     #[test]
     fn unknown_keys_are_ignored() {
-        // winstats-era remote machine settings in an old file do not break loading
+        // remote machine settings in an old file do not break loading
         let c = Config::parse("discovery = true\nshare = false\n[remotes.pi]\nid = \"x\"\n").unwrap();
         assert_eq!(c.widgets, Config::default().widgets);
     }

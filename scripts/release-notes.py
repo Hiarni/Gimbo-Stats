@@ -1,14 +1,6 @@
-"""Release text from CHANGELOG.md and CHANGELOG.en.md (the style of all Hiarni repos).
-
-Per language: the main points of the version as "* " lines, below them the fixes block
-(<details>) unchanged, then how to install; at the end the links to README and changelog.
-Fails when the version is missing or German and English do not match (number of main points,
-number of fix rows).
+"""Release text from CHANGELOG.md and CHANGELOG.en.md; fails when German and English differ.
 
   python scripts/release-notes.py <version> <out.md> [<repository URL>]
-
-The repository is private: jsDelivr cannot read it, so the buttons of the fixes block point to
-<repository URL>/raw/main/docs/badges/ (the changelogs use the relative path).
 """
 import re
 import sys
@@ -17,14 +9,10 @@ ROOT = __file__.replace("\\", "/").rsplit("/", 2)[0]
 FLAG_DE = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'>"
 FLAG_GB = "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'>"
 
-INSTALL_DE = ("**Installer:** `GimboStats-Setup-…-x64.exe` herunterladen und starten (installiert für dein Konto, ohne "
-              "Administratorrechte). "
-              "**Portable:** `GimboStats-…-x64.zip` entpacken und `GimboStats.exe` direkt starten. Für CPU-Temperatur und alle Sensoren: Einstellungen > Allgemein > **Als Administrator starten**, "
-              "am besten mit einer Kopie in `C:\\Program Files\\Gimbo Stats` (siehe README).")
-INSTALL_EN = ("**Installer:** download and run `GimboStats-Setup-…-x64.exe` (installs for your account, no administrator "
-              "rights). "
-              "**Portable:** unzip `GimboStats-…-x64.zip` and run `GimboStats.exe` directly. For the CPU temperature and all sensors: Settings > General > **Run as administrator**, best with a "
-              "copy in `C:\\Program Files\\Gimbo Stats` (see the README).")
+INSTALL_DE = ("**Installation:** `GimboStats-Setup-…-x64.exe` starten (für dein Konto, ohne Administratorrechte) "
+              "oder die ZIP entpacken und `GimboStats.exe` starten.")
+INSTALL_EN = ("**Install:** run `GimboStats-Setup-…-x64.exe` (for your account, no administrator rights) "
+              "or unzip the ZIP and run `GimboStats.exe`.")
 
 
 def section(path, version, badges):

@@ -21,13 +21,12 @@ use std::ops::{Deref, DerefMut};
 /// samples kept per history chart: a stretched chart on a vertical taskbar shows a few minutes
 pub const HISTORY: usize = 360;
 
-/// Keys of the running figures of the clock Windows reports (CPU window).
+/// `sensor_stats` keys for the clock Windows reports (CPU window)
 pub const CPU_CLOCK: &str = "cpu|win|clock";
 pub const CPU_CLOCK_P: &str = "cpu|win|clock_p";
 pub const CPU_CLOCK_E: &str = "cpu|win|clock_e";
 
-/// Everything the widgets and the popups read: current values, histories, hardware lists.
-/// Filled by the collector thread (`Metrics`) and handed to the UI thread as a snapshot.
+/// Filled by the collector thread (`Metrics`), handed to the UI thread as a snapshot.
 #[derive(Default, Clone)]
 pub struct MetricsData {
     pub mem: mem::Mem,
@@ -102,21 +101,17 @@ pub struct MetricsData {
     pub mem_cache: u64,
     /// false when the PDH "GPU Engine" counters do not exist (pre-Windows 10 or no driver support)
     pub gpu_available: bool,
-    /// false on machines without a battery
     pub battery_available: bool,
-    /// Windows keeps the camera usage records (10 version 1903 and later); the microphone is
-    /// read from the audio sessions, available everywhere
+    /// camera usage records exist from Windows 10 1903; the microphone (audio sessions) everywhere
     pub camera_supported: bool,
-    /// programs using the microphone / camera now, longest first; read only while an alert
-    /// rule watches them (see `collector::Settings::capture`)
+    /// longest first; read only while an alert rule watches them (`collector::Settings::capture`)
     pub mic_use: Vec<capture::CaptureUse>,
     pub camera_use: Vec<capture::CaptureUse>,
-    /// the program whose memory grew the most, steadily, over the last hours; sampled only while
-    /// the memory-growth alert rule is on
+    /// steadiest memory growth over the last hours; sampled only while that alert rule is on
     pub mem_growth: Option<growth::Grower>,
     /// the local fixed drive with the least free space; read once a minute (disk-space alert)
     pub low_drive: Option<drives::Drive>,
-    /// CPU package temperature where a sensor source has one (None = not available)
+    /// CPU package temperature, if a sensor source has one
     pub cpu_temp: Option<f32>,
     /// current clock per displayed core, MHz; empty when unknown
     pub cpu_freq: Vec<u32>,
@@ -126,7 +121,6 @@ pub struct MetricsData {
     /// readings of the LibreHardwareMonitor helper (empty when it is off or stopped)
     pub ext_sensors: Vec<crate::sensorhost::Reading>,
     pub helper: crate::sensorhost::HelperInfo,
-    /// the user switched the helper on
     pub helper_enabled: bool,
     /// the helper stopped by itself and is about to be started again
     pub helper_restarting: bool,
@@ -170,8 +164,7 @@ impl MetricsData {
         self.sensor_stats.record(&groups);
     }
 
-    /// The hottest measured temperature and where it is: CPU first (what users watch), then the
-    /// GPU, then the hottest disk. None when nothing on this machine reports a temperature.
+    /// CPU first (what users watch), then the GPU, then the hottest disk.
     pub fn headline_temp(&self) -> Option<(&'static str, f32)> {
         if let Some(t) = self.cpu_temp {
             return Some(("CPU", t));
@@ -182,14 +175,9 @@ impl MetricsData {
         self.disks.iter().filter_map(|d| self.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))).map(|t| ("SSD", t))
     }
 
-    /// A drive's temperature: what Windows reports, else the helper's SMART reading for it (the
-    /// sensors panel shows both, so the disk panel must too). The helper's reading belongs to the
-    /// drive with its drive number and name, else to the only drive of that name, else to the
-    /// drive with its number.
-    /// The SMART data of drive `d`: by its number, and by its name when the helper sent one
-    /// (another drive plugged in under that number until the helper reads the drives again).
-    /// Names differ at times (Windows names a USB enclosure's bridge, the helper the drive in
-    /// it): then by the number while neither name belongs to another drive.
+    /// By drive number, and by name when the helper sent one (another drive may hold the number
+    /// until the helper reads again). Names differ at times (Windows names a USB enclosure's
+    /// bridge, the helper the drive): then by number while neither name belongs to another drive.
     pub fn smart_of(&self, d: &disks::PhysicalDisk) -> Option<&crate::sensorhost::SmartDrive> {
         let s = self.smart.iter().find(|s| s.index == d.index)?;
         if s.model.trim().is_empty() || same_drive_name(&s.model, &d.model) {
@@ -200,6 +188,8 @@ impl MetricsData {
         (!named_elsewhere).then_some(s)
     }
 
+    /// Windows' reading, else the helper's: by number and name, else the only drive of that
+    /// name, else by number.
     pub fn disk_temp(&self, d: &disks::PhysicalDisk) -> Option<f32> {
         if let Some(t) = d.temp_c {
             return Some(t);
@@ -220,9 +210,7 @@ impl MetricsData {
             .or_else(|| self.smart_of(d).and_then(|s| s.temp).map(|t| t as f32).filter(|t| sensorview::temp_ok(*t)))
     }
 
-    /// What the strip's temperature widget shows, left to right: the CPU and the GPU when each
-    /// reports a temperature, otherwise just the headline value (so an SSD still shows up on a
-    /// machine with neither). Empty when nothing reports a temperature.
+    /// CPU and GPU when each reports one, else the headline value (so an SSD still shows).
     pub fn strip_temps(&self) -> Vec<(&'static str, f32)> {
         let mut out = Vec::with_capacity(2);
         if let Some(t) = self.cpu_temp {
@@ -267,7 +255,6 @@ impl MetricsData {
         }
     }
 
-    /// True when the CPU has cores of different efficiency classes (P/E).
     pub fn cpu_hybrid(&self) -> bool {
         self.cpu_classes.iter().any(|c| *c != self.cpu_classes[0])
     }
@@ -292,29 +279,26 @@ impl MetricsData {
     }
 }
 
-/// The Windows collectors plus the `MetricsData` they fill. Lives on the collector thread
-/// (see `collector.rs`); derefs to the data.
+/// The collectors plus the data they fill; lives on the collector thread.
 pub struct Metrics {
     pub data: MetricsData,
     cpu: cpu::Cpu,
     net: net::Net,
     pdh: Option<pdh::Pdh>,
     gpu_dev: gpu::Gpu,
-    /// when the adapter may be looked for again (its counters vanished: a driver update gives it
-    /// a new LUID)
+    /// next search for the adapter after its counters vanished (a driver update gives a new LUID)
     gpu_retry: std::time::Instant,
-    /// Re-detections since the adapter was lost that found only a smaller one.
+    /// re-detections since the adapter was lost that found only a smaller one
     gpu_misses: u8,
-    /// Every graphics adapter seen since the start (a driver update adds one).
+    /// every adapter seen since the start (a driver update adds one)
     gpu_luids: Vec<(u32, i32)>,
-    /// They changed: the sensor helper's GPU readings stand still on the old driver, it has to
-    /// start anew (the collector takes this).
+    /// the helper's GPU readings freeze on the old driver: the collector restarts it
     pub gpu_changed: bool,
-    /// next read of the battery packs (makers, wear: a device listing and several driver calls)
+    /// battery packs are costly to read (device listing, several driver calls)
     packs_due: std::time::Instant,
     procs: processes::Processes,
-    /// Display order: hardware index of each displayed core (P-cores first, then E-cores).
-    /// Windows numbers cores in die order, which interleaves P and E clusters on Arrow Lake.
+    /// hardware index per displayed core; Windows numbers in die order, which interleaves P and
+    /// E clusters on Arrow Lake
     cpu_order: Vec<usize>,
     /// CPU load as Task Manager shows it (% Processor Utility); false = busy time only
     pub cpu_utility: bool,
@@ -326,8 +310,7 @@ pub struct Metrics {
     disks_probed: bool,
     /// the disk temperatures were wanted on the last sample (see `update`)
     disks_shown: bool,
-    /// the drives (index, SSD) whose temperature is due, picked up by the chores thread: a
-    /// drive that hangs must not stop the sampling
+    /// read by the chores thread: a drive that hangs must not stop the sampling
     temp_request: Option<TempRequest>,
     /// keys of the physical disks switched off in the popup (kept for a new disk list)
     disks_disabled: Vec<String>,
@@ -432,7 +415,6 @@ impl Metrics {
         self.data.disks = disks::with_disabled(std::mem::take(&mut self.data.disks), disabled);
     }
 
-    /// The drives whose temperature is due now (see `temp_request`).
     pub fn take_temp_request(&mut self) -> Option<TempRequest> {
         self.temp_request.take()
     }
@@ -445,8 +427,7 @@ impl Metrics {
         }
         for (index, t, ssd) in got {
             let Some(disk) = self.data.disks.iter_mut().find(|x| x.index == index) else { continue };
-            // keep the last reading through a missed probe or two (the popup showed the
-            // temperature of a drive one moment and not the next)
+            // keep the last reading through a missed probe or two, or it flickers
             if t.is_some() {
                 disk.temp_c = t;
                 disk.temp_misses = 0;
@@ -462,9 +443,7 @@ impl Metrics {
         }
     }
 
-    /// The physical disks found now: a USB drive plugged in since the start appears (in the
-    /// popup, the drives window and the sum when some disks are off), one unplugged goes. What is
-    /// known of a disk that stays (its temperature, SSD or not) stays with it.
+    /// USB drives come and go; a disk that stays keeps its temperature and SSD flag.
     pub fn set_disks(&mut self, found: Vec<disks::PhysicalDisk>) {
         let mut fresh = disks::with_disabled(found, &self.disks_disabled);
         for n in fresh.iter_mut() {
@@ -487,9 +466,7 @@ impl Metrics {
         self.data.top_n = self.procs.top_n;
     }
 
-    /// Sample the per-process lists on every tick even without a popup, so an alert can name the
-    /// program behind the load. Turning it on takes a fresh baseline unless the popup already
-    /// samples them (`details`).
+    /// Sample per process without a popup, so an alert can name the program behind the load.
     pub fn watch_processes(&mut self, on: bool, details: bool) {
         if on && !self.watching && !details {
             self.procs.reset();
@@ -498,14 +475,13 @@ impl Metrics {
         self.watching = on;
     }
 
-    /// The drives and their letters, as the chores thread found them (on a busy or sleeping
-    /// disk that can take a while, never here).
+    /// Found by the chores thread: on a busy or sleeping disk that can take a while.
     pub fn set_drives(&mut self, list: Vec<drives::Drive>, letters: &[(String, u32)]) {
         self.data.drives = list;
         disks::apply_letters(&mut self.data.disks, letters);
     }
 
-    /// Called when the popup opens so the first per-process sample is not garbage.
+    /// Popup opens: a fresh baseline, so the first per-process sample is not garbage.
     pub fn begin_details(&mut self) {
         self.procs.reset();
         self.procs.update();
@@ -522,8 +498,7 @@ impl Metrics {
         crate::traffic::record(&self.net.deltas, 0.0);
     }
 
-    /// The interfaces changed (adapter plugged / unplugged, link up / down): re-sample now
-    /// rather than on the next tick.
+    /// Interfaces changed (adapter or link): re-sample now, not on the next tick.
     pub fn refresh_net(&mut self) {
         self.net.update();
         // the bytes since the last tick count too, or they would be lost to the statistics
@@ -553,10 +528,8 @@ impl Metrics {
         if dedicated.is_none() && !self.gpu_dev.luid.is_empty() && std::time::Instant::now() >= self.gpu_retry {
             // the adapter was restarted (driver update): found again, at most once a minute
             self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            // (none found while the driver still installs, or only a stand-in with less memory:
-            // Microsoft's basic display adapter, the integrated GPU; the old one stays, asked
-            // again. After 10 minutes the card is gone for good, unplugged or turned off: the
-            // smaller one is taken)
+            // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
+            // ignored; after 10 misses the card is gone for good and the smaller one is taken
             let g = gpu::Gpu::new();
             let smaller = g.vram_total < self.gpu_dev.vram_total;
             if smaller && !g.luid.is_empty() {
@@ -566,7 +539,6 @@ impl Metrics {
                 self.gpu_misses = 0;
                 self.gpu_dev = g;
                 self.gpu_dev.update();
-                // (the windows show the new driver, as at the start)
                 d.gpu_name = self.gpu_dev.name.clone();
                 d.gpu_adapters = self.gpu_dev.adapters.clone();
                 d.gpu_primary = self.gpu_dev.primary().cloned();
@@ -582,7 +554,6 @@ impl Metrics {
             self.packs_due = std::time::Instant::now() + std::time::Duration::from_secs(30);
             d.battery_packs = battery::packs();
         }
-        // (the rate of each disk comes with every sample, in `update`)
     }
 
     pub fn update(&mut self, details: bool) {
@@ -685,9 +656,8 @@ impl Metrics {
             d.battery_track.update(d.battery, det, std::time::Instant::now(), crate::util::local_minutes());
         }
 
-        // driver-reported GPU temperature: a cheap kernel query, every sample
-        // only the card the GPU windows name (an integrated GPU's temperature is not the card's);
-        // none of them that card (a VM, a driver without a LUID): all
+        // cheap kernel query, every sample; only the named card (not the iGPU), else all (VM,
+        // driver without a LUID)
         let mut gpus = sensors::gpus();
         // an adapter never seen before (a driver update gives the card a new one; a powered-down
         // card of a laptop leaves the list and comes back with its old one: no change)
@@ -803,7 +773,7 @@ mod tests {
         m2.disks = vec![disk("SanDisk Extreme"), disks::PhysicalDisk { index: 5, ..disk("SanDisk Extreme") }];
         m2.disks[0].index = 5;
         assert!(m2.smart_of(&disk("Kingston DataTraveler")).is_none());
-        // an older helper or a fallback without a name: by the number as before
+        // no name from the helper: by the number
         let m = MetricsData { smart: vec![crate::sensorhost::SmartDrive { index: 2, ..Default::default() }], ..Default::default() };
         assert!(m.smart_of(&disk("Kingston DataTraveler")).is_some());
     }

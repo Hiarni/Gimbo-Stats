@@ -1,7 +1,5 @@
-//! The drives window ("Laufwerke"): every physical drive with its volumes and its full SMART
-//! data, one row per attribute with what it means on hover. Opened from the disk panel; drawn
-//! like the traffic statistics (immediate mode on the canvas, the clickable areas recorded per
-//! paint).
+//! The drives window: every physical drive with its volumes and full SMART data, one row per
+//! attribute with its meaning on hover. Immediate mode on the canvas, like `trafficwin`.
 
 use crate::canvas::{Canvas, Color, FontSpec, CRIT, FW_NORMAL, FW_SEMIBOLD, GREEN, WARM};
 use crate::config::Config;
@@ -645,7 +643,6 @@ fn table(ui: &mut Ui, s: &SmartDrive, x0: i32, w: i32, y: i32) -> i32 {
     let hh = ui.c.measure_text("X", fh).1 + ui.t.s(12.0);
     let ch = pad + hh + row_h * cells.len() as i32 + pad / 2;
     ui.card(x0, y, w, ch);
-    // header
     let mut x = x0 + pad;
     let last = widths.len() - 1;
     for (i, h) in heads.iter().enumerate() {

@@ -1,15 +1,12 @@
-//! Which programs are using the microphone or the camera right now, and for how long. Read-only
-//! and local (no sound or image is touched); read only while an alert rule asks for it.
+//! Which programs use the microphone or the camera right now, and for how long. Read-only and
+//! local; read only while an alert rule asks for it.
 //!
-//! Microphone: the audio sessions Windows keeps per recording device (Core Audio, documented, no
-//! rights needed) say which processes have a recording stream open right now. They don't say
-//! since when, so [`MicWatch`] counts from the first look that saw a program.
+//! Microphone: Core Audio sessions (no rights needed) show open recording streams but not since
+//! when, so [`MicWatch`] counts from the first look.
 //!
-//! Camera (and the microphone when the audio system can't be asked): the per-user privacy records
-//! Windows keeps for its own "recent activity" list (ConsentStore, Windows 10 1903 and later). A
-//! record says "in use" when it has a start time and no stop time. A program that crashed while
-//! recording leaves such a record behind, so a record only counts while its program still runs.
-//! Newer Windows 11 builds (seen on 26H2) no longer fill these records in.
+//! Camera (and the microphone as a fallback): the per-user ConsentStore records (Windows 10 1903
+//! and later). Start time without stop time means "in use"; a crash leaves such a record behind,
+//! so it counts only while its program runs. Newer Windows 11 builds no longer fill them in.
 
 use crate::metrics::processes::Entry;
 use crate::util::{pcwstr, wide};
@@ -20,7 +17,6 @@ use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, 
 use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_QWORD};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 
-/// One program using the device: a short name and how long it has been using it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CaptureUse {
     pub app: String,
@@ -235,8 +231,7 @@ impl MicWatch {
         self.open.clear();
     }
 
-    /// Programs using the microphone now. `now`: seconds on a steady clock; `procs`: a fresh
-    /// process snapshot (names and ids).
+    /// `now`: seconds on a steady clock; `procs`: a fresh process snapshot.
     pub fn read(&mut self, now: u64, procs: &[Entry]) -> Vec<CaptureUse> {
         let Some(pids) = recording_pids() else { return read(Device::Microphone, procs) };
         let active: Vec<(u32, String)> = pids.iter().filter_map(|&pid| procs.iter().find(|p| p.pid == pid).map(|p| (pid, stem(&p.name)))).collect();
@@ -269,9 +264,8 @@ pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
     if !records.iter().any(|r| r.start != 0 && r.stop == 0) {
         return Vec::new();
     }
-    // Store apps need the executable paths; collected only when such a record claims use
-    // (only processes started before the latest such record began can be its user: a record a
-    // crash left open would otherwise cost every process's path every round, for weeks)
+    // Store apps need executable paths: only of processes started before the latest open Store
+    // record, or a record a crash left open would cost every process's path every round
     let latest = records.iter().filter(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_))).map(|r| r.start).max();
     let paths: Vec<(String, u64)> = match latest {
         Some(latest) => procs.iter().filter(|p| p.created as u64 <= latest).filter_map(|p| Some((image_path(p.pid)?, p.created as u64))).collect(),

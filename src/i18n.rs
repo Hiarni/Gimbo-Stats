@@ -39,7 +39,7 @@ fn flatten(prefix: &str, v: &toml::Value, out: &mut HashMap<String, String>) {
 fn parse(code: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
     if let Some((_, _, text)) = LOCALES.iter().find(|(c, _, _)| *c == code) {
-        // a whole document is a table (toml 0.9 parses `Value` as a single value expression)
+        // a whole document is a table (`Value` parses only a single value expression)
         match text.parse::<toml::Table>() {
             Ok(t) => flatten("", &toml::Value::Table(t), &mut out),
             Err(e) => crate::log!("locale {code}: parse error: {e}"),
@@ -57,7 +57,7 @@ pub fn detect() -> &'static str {
 /// Activate a locale ("auto" picks the Windows UI language).
 pub fn set_language(code: &str) {
     let code = if code == "auto" || code.is_empty() { detect() } else { code };
-    // settings from before the clean-up may name a regional or a removed locale ("de-CH", "tr")
+    // older settings may name a regional or a removed locale ("de-CH", "tr")
     let code = if LOCALES.iter().any(|(c, _, _)| *c == code) {
         code
     } else if code.starts_with("de") {
@@ -95,8 +95,7 @@ pub fn current() -> String {
     CURRENT.with(|c| c.borrow().clone())
 }
 
-/// True when the active language writes decimals with a comma ("0,5" in German), false for
-/// a point (English).
+/// The active language writes decimals with a comma ("0,5" in German).
 pub fn decimal_comma() -> bool {
     current() == "de"
 }

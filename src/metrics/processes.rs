@@ -1,5 +1,4 @@
-//! Per-process CPU and memory through NtQuerySystemInformation(SystemProcessInformation).
-//! Only sampled while the popup is open.
+//! Per-process figures through NtQuerySystemInformation(SystemProcessInformation).
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -63,7 +62,6 @@ pub struct Entry {
     pub created: i64,
 }
 
-/// The process list into `buf` (one NtQuerySystemInformation call, `buf` grown as needed).
 fn query(buf: &mut Vec<u8>) -> bool {
     for _ in 0..4 {
         let mut ret = 0u32;
@@ -94,7 +92,7 @@ fn walk(buf: &[u8], mut f: impl FnMut(&SystemProcessInformation, Option<String>)
     }
 }
 
-/// Every process now (one NtQuerySystemInformation call into `buf`, grown as needed).
+/// Every process now (`buf` is grown as needed).
 pub fn entries(buf: &mut Vec<u8>) -> Vec<Entry> {
     if buf.is_empty() {
         buf.resize(512 * 1024, 0);
@@ -262,10 +260,8 @@ fn top_active(v: &[ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant,
     out
 }
 
-/// Terminate `pid` started at `created` (the kill button in the popup). False when Windows
-/// refuses (system processes and processes of other users need elevation) or when that process
-/// has ended: a row pinned in the popup may outlive it, and its pid may belong to another
-/// program by now, which must not be the one that ends.
+/// Terminate `pid` started at `created`. False when Windows refuses (system and other users'
+/// processes need elevation) or the process ended: its pid may belong to another program by now.
 pub fn kill(pid: u32, created: i64) -> bool {
     use windows::Win32::Foundation::{CloseHandle, FILETIME};
     use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};

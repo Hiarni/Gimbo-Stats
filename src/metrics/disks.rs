@@ -166,7 +166,6 @@ pub fn set_letters(disks: &mut [PhysicalDisk]) {
     apply_letters(disks, &super::drives::letters_by_disk());
 }
 
-/// The letters of `letters_by_disk` put on the disks.
 pub fn apply_letters(disks: &mut [PhysicalDisk], map: &[(String, u32)]) {
     for d in disks.iter_mut() {
         d.letters = map.iter().filter(|(_, n)| *n == d.index).map(|(l, _)| l.clone()).collect();

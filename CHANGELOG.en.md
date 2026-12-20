@@ -14,7 +14,7 @@
 
 ## 3.5.5
 
-- **Eighteenth review of the whole program**: 20 fixes, mainly for the administrator option, saving the settings, traffic at closing and the floating strip
+- **20 fixes**: mainly the administrator option, the settings file, traffic and the floating strip
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-20.svg" alt="20 bug fixes – Show list"></picture></summary>
@@ -48,26 +48,26 @@
 
 ## 3.5.4
 
-- **Reset the figures**: below the figures since the start (avg, min and max of temperatures, clocks and power) the CPU, GPU and sensors panels now have "Reset". One click starts them again from now, without restarting Gimbo Stats.
+- **Reset the figures**: the CPU, GPU and sensors panels restart avg, min and max with one click, no restart
 
 ## 3.5.3
 
-- **Icon without the G**: the program, installer, Start menu, Windows notifications and README now show the Gimbo Stats icon without the small G, like the other Gimbo apps.
+- **Icon without the G**: the program, installer and notifications show the icon without the small G
 
 ## 3.5.2
 
-- **Changelog in the settings**: Updates and info now holds the whole changelog to fold open, as in Gimbo Wall: this version, below it the earlier ones with their new features and fixes. It is built into the program and readable offline too.
-- **What's new with an update**: An update found shows its new features and the number of fixes right under the version line, without opening the page on GitHub first.
+- **Changelog in the settings**: under Updates and info to fold open, readable offline too
+- **What's new with an update**: an update found shows right away what is new and how much was fixed
 
 ## 3.5.1
 
-- **Signed updates**: Gimbo Stats installs an update only when it is signed with the Gimbo key, which stays on the developer's PC. A taken-over GitHub account alone cannot ship a false update to installed copies this way. An update without a valid signature reports "no valid Gimbo signature" and is left alone. The update to 3.5.1 itself still runs without this check, since 3.5.0 does not know it.
+- **Signed updates**: only with a valid Gimbo signature, a hijacked GitHub account alone is not enough
 
 ## 3.5.0
 
-- **Fourth to seventeenth review of the whole program**: 157 fixes, mostly for sensor and app updates, installation, saving the settings, the taskbar on Windows 10, several monitors, full-screen games, values after sleep and the process lists
-- **Keyboard in the large windows**: the drives, statistics and settings windows scroll with Page Up/Down, Home, End and the arrow keys and close with Esc
-- **Drives and statistics window from one mould**: both now share their groundwork and behave alike with text size, mouse wheel and window size; together with an unused test tool removed, about 180 lines fewer
+- **157 fixes**: among others updates, installation, settings, the taskbar and several monitors
+- **Keyboard in the large windows**: scroll with Page Up/Down, arrows, Home and End, Esc closes
+- **Drives and statistics windows from one mould**: same behaviour with text size, mouse wheel and size
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-157.svg" alt="157 bug fixes – Show list"></picture></summary>
@@ -238,16 +238,16 @@
 
 ## 3.0.15
 
-- **Apps entry without a comment**: 3.0.14 wrote “install.comments” there instead of the description; the field is gone again, as with the other Gimbo apps except Gimbo Wall
+- **Apps entry fixed**: Apps shows the description again instead of “install.comments”
 
 ## 3.0.14
 
-- **Apps entry like the other Gimbo apps**: Control Panel and Settings now show the support and help links and the updates page (after updating to this version)
+- **Apps entry with links**: Control Panel and Settings show the support, help and updates links
 
 ## 3.0.13
 
-- **Everything as before after sleep**: the sensor helper is no longer taken for hanging after waking and restarted (the sensors were missing for a while), and alerts already reported no longer come again after every wake
-- **Third review of the whole program**: 16 fixes, mostly for reordering in the detail windows, the settings file and the sensor helper; duplicated code (word wrap, downloads, colours) is merged
+- **Everything as before after sleep**: sensors no longer go missing, alerts do not come again
+- **16 fixes**: mainly reordering in the detail windows, the settings file and the sensor helper
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
@@ -277,8 +277,8 @@
 
 ## 3.0.12
 
-- **Sensors show up sooner**: the drives are now opened beside the other sensors. A drive that does not answer at start no longer holds up the CPU, GPU and mainboard
-- **Second check of the whole program**: 14 fixes and about 220 lines of duplicate or unused code less. Gimbo Stats now needs at least Windows 10 version 1607
+- **Sensors show up sooner**: a drive that does not answer no longer holds up CPU, GPU and mainboard
+- **14 fixes**: plus less duplicate code; now needs at least Windows 10 version 1607
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-14.svg" alt="14 bug fixes – Show list"></picture></summary>
@@ -306,7 +306,7 @@
 
 ## 3.0.11
 
-- **No more stalls, also with a detail window open**: listing and finding the drives now always runs alongside. Until now every open detail window asked all drives in the sampling loop, and a hanging drive held up the taskbar
+- **No more stalls with a detail window open**: a hanging drive no longer holds up the taskbar
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-21.svg" alt="21 bug fixes – Show list"></picture></summary>
@@ -341,32 +341,32 @@
 
 ## 3.0.10
 
-- **Process lists appear sooner**: opening a detail window shows the memory list at once, CPU and disk follow after half a second instead of the next sample. The network list comes after about half a second instead of two to three, and with admin rights it no longer briefly says that admin rights are missing
+- **Process lists appear sooner**: memory at once, CPU, disk and network after about half a second
 
 ## 3.0.9
 
-- **No more taskbar stalls**: with a hard disk busy or asleep, the readout sometimes stood still for several seconds, mostly once a minute. Finding the drives, their free space and saving the traffic statistics now run alongside and no longer hold up the measuring
-- **Leaner**: the per-program network trace only runs while the network window is open, not with every detail window
+- **No more taskbar stalls**: busy or sleeping hard disks no longer freeze the readout
+- **Leaner**: network traffic per program is only traced while the network window is open
 
 ## 3.0.8
 
-- **Arrange the detail windows your way**: under “Customise” every part has up and down arrows next to its tick, and every part can be dragged to another place with the mouse, from a whole section to a single row. “Original order” puts a window back as it was
-- **Network per program**: the network window lists under “Top processes” which programs are receiving and sending how much right now, like the CPU and memory lists. Windows only hands these figures out with administrator rights; without them a hint shows there
-- **All graphics card fans**: the GPU window shows every fan of the card, also while it stands still when idle (0 RPM), instead of only the first spinning one
+- **Arrange the detail windows your way**: move every part by arrow or drag, down to a single row
+- **Network per program**: the network window shows which programs send and receive how much
+- **All graphics card fans**: the GPU window shows every fan, also while it stands still
 
 ## 3.0.7
 
-- **New icon everywhere**: Windows notifications still showed the old blue icon after the update to 3.0.6, because Windows remembers the picture by its file name; now the new green icon appears, and the Start menu and pinned taskbar buttons load it right after an update instead of at the next sign-in
+- **New icon everywhere**: notifications and the Start menu show the green icon right away too
 
 ## 3.0.6
 
-- **New app icon**: its own colour and a large motif, easy to tell apart in the taskbar and the notification area. Gimbo Stats is now green with three rising bars, the small G at the top left marks the Gimbo family; in the taskbar and the notification area the bars fill the whole icon
-- **Moving from Windows Stats 2.x with the installer**: the releases no longer carry `WindowsStats-…-x64.zip`. If you still use Windows Stats 2.x, run the Gimbo Stats installer once: it replaces the old installation and takes over the settings, statistics and autostart
+- **New app icon**: green with three rising bars, easy to spot in the taskbar and notification area
+- **Moving from Windows Stats with the installer**: it replaces the old installation and takes everything over
 
 ## 3.0.5
 
-- **Installer**: `GimboStats-Setup-3.0.5-x64.exe` is now the main download: download, run, done (for your account, no administrator rights, with Start menu and Apps entries). The portable ZIP stays available next to it, and winget will install through the same installer
-- **Thorough bug hunt**: 19 fixes, among them traffic statistics that no longer lose a file that was locked for a moment or damaged, alerts that are no longer swallowed, and a start with Windows that no longer points nowhere after a new installation
+- **Installer**: now the main download, for your account without administrator rights; the ZIP stays
+- **19 fixes**: among others the traffic statistics no longer lose anything when the file is locked
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-19.svg" alt="19 bug fixes – Show list"></picture></summary>
@@ -399,7 +399,7 @@
 
 ## 3.0.4
 
-- **Settings are no longer lost**: neither a second start, a typo in `config.toml` nor a file locked for a moment resets them to the factory settings or overwrites your changes
+- **Settings are no longer lost**: not even with a second start or a typo in `config.toml`
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-11.svg" alt="11 bug fixes – Show list"></picture></summary>
@@ -424,21 +424,17 @@
 
 ## 3.0.3
 
-- Memory in the sensors window: modules whose slots Windows names alike on every channel (“DIMM 0” twice) are now named after their channel, such as “Channel A · 32 GB” and “Channel B · 32 GB”
+- **Memory by channel**: modules with the same slot name are now named like “Channel A · 32 GB”
 
 ## 3.0.2
 
-- **Settings reorganised**: nine pages with groups as in the other Gimbo apps, with the new pages Taskbar, Detail windows, and Updates and info; options that depend on another sit indented below it and are dimmed while it is off
-- **Settings file** under Updates and info: open it, back it up to a file, restore it from a backup or reset to the factory settings (the previous one stays as `config.toml.bak`); changes made by hand are taken over as soon as the file is saved, a file with a typo leaves the settings as they are and a notification names the spot
-- **Right-click menu tidied up**: only Settings, Widgets, Traffic statistics, Drives and Exit, plus "Install update" when one is ready; what could be set in the menu before is in the settings (stretching a chart on a vertical taskbar is now on the Widgets page)
-- The strip can appear on **all taskbars**: Settings > Taskbar > "Show on all taskbars" (this needs "Show my taskbar on all displays" turned on in Windows); each strip opens its panels on its own display, dragging and arranging works on the main taskbar
-- Notifications can go **through Windows**: Settings > Notifications > "Windows notifications"; they stay in the notification centre and follow the Windows settings for sound and Do not disturb, and a click opens the matching window like the own card does (installed copy only, otherwise the own card stays)
-- The update from the app now also reaches **Windows Stats 2.x**: it fetches Gimbo Stats and moves settings, statistics and autostart over, with no manual download
+- **Settings reorganised**: nine pages with groups, back up and restore the settings file
+- **On all taskbars**: the strip can appear on every display
+- **Windows notifications**: optionally through Windows, with notification centre and Do not disturb
 
 ## 3.0.1
 
-- Gimbo Stats can be installed with **winget**: `winget install Hiarni.GimboStats` installs for your account like `Install.cmd`, just without questions; updates come through `winget upgrade` or from the app as before (the package is being submitted to Microsoft and is available once it is approved)
-- After an update from the app, Settings > Apps shows the new version, so winget and the Apps list show the right state; the publisher there is now Hiarni
+- **Apps entry up to date**: after an update from the app, Settings > Apps shows the new version
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -454,14 +450,13 @@
 
 ## 3.0.0
 
-- Windows Stats is now called **Gimbo Stats** and part of the Gimbo family: new icon, new name in the app, its windows, the installation and on GitHub (`Hiarni/Gimbo-Stats`)
-- The first start takes everything over from Windows Stats: settings and statistics move to `%APPDATA%\GimboStats`, starting with Windows and the task for "Run as administrator" point to Gimbo Stats, a running old version is closed and old program files in the same folder are removed
-- `Install.cmd` replaces an old installation of Windows Stats together with its Start menu entry and its entry under "Apps"
+- **Windows Stats is now Gimbo Stats**: new name and icon, part of the Gimbo family
+- **Move at first start**: settings, statistics and autostart are taken over from Windows Stats
 
 ## 2.3.5
 
-- Drives the sensor library has no SMART values for show Windows' values again: since 2.3.3 they never arrived, nor did the note that a drive does not answer
-- When the sensor helper ends, the reason is now always in `sensors.log`, also when it ended itself
+- **SMART from Windows**: drives without values from the sensor library show Windows' values again
+- **Reason in the log**: when the sensor helper ends, the reason is always in `sensors.log`
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
@@ -491,14 +486,13 @@
 
 ## 2.3.4
 
-- New defaults for new installs: the hint “Why some values are missing” in the sensors panel is shown, and a new set of recently used colours; existing settings stay as they are
+- **New defaults**: the hint on missing values is shown, a new set of recently used colours
 
 ## 2.3.3
 
-- The sensor helper reads the drives one after another instead of all at once: reading them at once ended it after a few minutes on some PCs
-- Disks: “Caution” and “Bad” now come with a percentage too, worked out from the life left and suspicious sectors (the tooltip explains the calculation)
-- Settings: updates have their own page in the sidebar; a slider sets how many processes the detail panels list (1–20, 5 by default)
-- Battery panel and battery widget in the colours of the other panels
+- **Steadier sensor helper**: reads the drives one after another, reading at once ended it on some PCs
+- **SMART as a percentage**: “Caution” and “Bad” come with a percentage, explained in the tooltip
+- **Own page for updates**: plus a slider for the number of processes in the detail windows
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-6.svg" alt="6 bug fixes – Show list"></picture></summary>
@@ -518,8 +512,7 @@
 
 ## 2.3.2
 
-- The sensor helper no longer quits unnoticed: a driver or the library can no longer close its connection to Gimbo Stats, and every unexpected stop is in `sensors.log` with its reason
-- README with a new title image: the CPU and disk panels above the strip
+- **Sensor helper no longer quits unnoticed**: every stop is in `sensors.log` with its reason
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -536,7 +529,7 @@
 
 ## 2.3.1
 
-- Drives Windows cannot access (such as a locked BitLocker drive) no longer end the sensor helper
+- **Locked drives**: a locked BitLocker drive, for example, no longer ends the sensor helper
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -553,9 +546,9 @@
 
 ## 2.3.0
 
-- Disks: Settings > Appearance sets which drives the window lists and how many (1–16); more can be expanded, drives with a warning always come first
-- The sensor helper reads each drive on its own: a drive that is asleep or hangs no longer holds up the other readings and shows “No answer”
-- SMART also where the sensor library fails: the values of SATA drives then come straight from Windows; `sensors.log` names the reason
+- **Choose the drives**: which and how many the disk window lists, drives with a warning first
+- **Each drive on its own**: one asleep or hanging no longer holds up the other readings
+- **SMART straight from Windows**: for SATA drives when the sensor library fails
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
@@ -570,8 +563,8 @@
 
 ## 2.2.0
 
-- Disks with several drives as a wide table: per drive the volumes with their fill, temperature, read/write and a SMART column of its own with health, life left, power-on hours and “Details ›” to the drives window
-- Settings, statistics and drives open more compactly: the size you give them is kept, without one at most 70 % of the screen height
+- **Disks as a table**: per drive the volumes, temperature, read/write and SMART health
+- **More compact windows**: settings, statistics and drives keep their size, otherwise at most 70 % high
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -588,10 +581,9 @@
 
 ## 2.1.0
 
-- Updates: Settings > General shows the version, looks for a new one on GitHub and installs it with a click (checked against the SHA-256 checksum, then a restart); by default once a day by itself when no window is open (can be switched off)
-- Settings, statistics and drives open as tall as their content; when the screen is too small a slim scroll bar shows, in the detail windows too
-- Own text colours now apply consistently: “Values in the windows” to every measured value, average/min/max to every average and extreme, received/sent everywhere in the network window
-- New “About” section under Settings > General with the licence, third-party notices and the project page; at the bottom of the settings navigation a link to GitHub, a click on the version opens its release notes
+- **Updates from the app**: looks on GitHub and installs with a click, checked by SHA-256
+- **Windows as tall as their content**: with a slim scroll bar when the screen is too small
+- **“About” section**: licence, third-party notices and project page in the settings
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-7.svg" alt="7 bug fixes – Show list"></picture></summary>
@@ -612,14 +604,9 @@
 
 ## 2.0.0
 
-- Disks reorganised: one card per drive with its drive letters, temperature, read/write and SMART health
-- New “Drives” window (Open drive details): health, life left, temperature with limits, power-on hours, data read and written, volumes and every SMART value as a table (such as reallocated sectors), each explained on hover
-- Detail panels grow wider instead of cutting text off with “…”, also with large text; hints such as “Why are values missing?” are hidden by default (shown again under “Customise”)
-- Calmer colours: values in one colour, colour only where it matters, two-step warnings (orange, then red) for temperatures, load, full drives, battery and SMART
-- CPU and GPU clock and memory clock with average and maximum, also under Sensors
-- Much lighter: the sensor helper reads only what is on screen (mainboard, memory, drives and SMART only while their window is open); the main program stays below 1 % of a core
-- The statistics and settings windows keep their size and position
-- “Since Gimbo Stats started” now reads “Since” with the start date and time
+- **New “Drives” window**: health, life left, temperature and every SMART value with an explanation
+- **Calmer colours**: colour only where it matters, two-step warnings in orange and red
+- **Much lighter**: the sensor helper reads only what is on screen
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -635,15 +622,12 @@
 
 ## 1.4.7
 
-- Memory in the same colours: the load in the secondary-values colour (still in the warning colours when it is high), used red, free blue
-- Traffic statistics: the large amounts in the tiles at the top and the date and time of the highest receive and send rates in the secondary-values colour
+- **Consistent colours**: memory and traffic statistics in the colours of the other windows
 
 ## 1.4.6
 
-- Colours as in the charts: read and write per disk, the overall traffic total, the interface throughput, and VRAM and video memory (in use blue, budget or total red); current watts red everywhere
-- Interfaces show the current throughput in front of the link speed, such as “12.5 Mbit/s of 1 Gbit/s”
-- Sensors: current temperatures and memory timings in the secondary-values colour, “1T” in the normal colour
-- The battery in the same colours: time to full and time left in the secondary-values colour with the clock time in red, charge and discharge power and the average draw red, energy used in the average/min/max colour, capacity now blue and design capacity red
+- **Colours as in the charts**: drives, traffic, interfaces, VRAM, sensors and battery
+- **Interface throughput**: in front of the link speed, such as “12.5 Mbit/s of 1 Gbit/s”
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
@@ -658,9 +642,8 @@
 
 ## 1.4.5
 
-- Own colour for average, minimum and maximum (Settings > Appearance > Text colours), used by every average, minimum and maximum; by default the normal text colour
-- The secondary-values colour now marks the current values in the tables, the temperature and read/write rates in the disk panel and only the overall total in the network panel; descriptions, Today and This month keep the normal colour
-- Traffic statistics: the highest receive and send rates also in Mbit/s, such as “69.3 MB/s (581 Mbit/s)”
+- **Own colour for avg, min and max**: under Settings > Appearance > Text colours
+- **Highest rate also in Mbit/s**: in the traffic statistics, such as “69.3 MB/s (581 Mbit/s)”
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
@@ -676,11 +659,11 @@
 
 ## 1.4.4
 
-- Calmer disk panel: like CPU and memory, the process list has a fixed number of rows, and programs stay listed for a few seconds after their last read or write
+- **Calmer disk panel**: a fixed number of process rows, programs stay listed for a few seconds
 
 ## 1.4.3
 
-- More reliable traffic statistics: paging back before the first counted day is safe, and the window opens without flicker
+- **More reliable traffic statistics**: safe paging before the first day, opens without flicker
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
@@ -697,47 +680,36 @@
 
 ## 1.4.2
 
-- Tidier right-click menu: only Settings, the new traffic statistics entry, the widgets per module, open or reload the configuration, and Exit; everything else is in the settings
+- **Tidier right-click menu**: only the essentials, everything else is in the settings
 
 ## 1.4.1
 
-- New default settings for fresh installs: larger text (taskbar 120 %, detail and statistics windows 115 %), more spacing in the taskbar, wider charts and secondary values in orange
-- “Run as administrator” and the external IP are on by default; both can be switched off in the settings
+- **New defaults**: larger text, more spacing and wider charts in the taskbar
+- **On by default**: “Run as administrator” and the external IP, both can be switched off
 
 ## 1.4.0
 
-- Customise the detail windows: with “Customise” at the top right, hide and show every part on its own, be it a section, row, chart, table row or note
-- Spacing in the taskbar can be set: between the items and the left and right margins, with a slider or exactly with − and +
-- The own colour for secondary values now only colours values such as average, minimum and maximum, temperatures, read and write rates or watts; labels and notes stay grey
+- **Customise the detail windows**: hide and show every part, from a section to a note
+- **Taskbar spacing can be set**: between the items and at the edges
+- **Secondary-values colour more focused**: colours only values, labels stay grey
 
 ## 1.3.0
 
-- Text size set separately for the taskbar, detail windows, the statistics window and notifications, plus titles and small text on their own
-- Detail windows, the statistics window and notifications grow as a whole with their text size, so nothing gets cramped
-- Own short names for the processor and graphics card, such as “Ryzen 7” or “RTX 4070”, as the title; the full name stays below
-- Own colours with a colour picker (colour field, hue, hex code, recently used colours) for the accent colour and every module
-- New text colours for the values in the taskbar and for small text and labels, plus own colours for received and sent data
+- **Text size set separately**: for the taskbar, detail and statistics windows and notifications
+- **Own short names**: for the processor and graphics card, such as “Ryzen 7” or “RTX 4070”
+- **Own colours with a colour picker**: for the accent, every module and the text
 
 ## 1.2.0
 
-- New battery panel: charge level with a chart of the last 3 hours, time until full while charging and time left on battery, each with the clock time
-- Charging and discharge power with a table Now · Avg · Min · Max, plus voltage and battery saver
-- "Since unplugged": running time, percent and Wh used, average draw and how long a full battery lasts
-- Battery condition: health with a rating, wear, capacity now and when new, charge cycles, maker, manufacturing date and temperature
-- New "Battery charged" notification: tells you when charging reaches a level of your choice (such as 80 %), off by default
+- **New battery panel**: charge level with history, time until full and time left
+- **Battery condition**: health, wear, capacity and charge cycles
+- **“Battery charged” notification**: at a level of your choice, off by default
 
 ## 1.1.0
 
-- No longer a beta: the first final version
-- Network panel with internal IP and gateway; the external IP only on request (one click on "Fetch", asks Cloudflare 1.1.1.1, only while the panel is open)
-- Traffic since start, today, this month and in total, stored locally
-- New traffic statistics window: day, week, month, year or all time, a custom range by dragging over the chart, filters by adapter and direction, bars, line or table, monthly overview, records, split by adapter and CSV export
-- Optional data cap warning: monthly limit and reset day of your choice, notice at 80 and 100 %
-- CPU and GPU panels with a table Now · Avg · Min · Max since start for load, temperature, power and more
-- Memory modules under Sensors: slot and channel, maker, active timings (CL, tRCD, tRP, tRAS, command rate), JEDEC standard values and temperature
-- All detail panels regrouped and only as tall as their content
-- Disk panel named by drive letter, the model is in the tooltip
-- Two-line widgets in the taskbar have the same, calmer line spacing everywhere
+- **First final version**: no longer a beta
+- **Traffic**: counted locally, with a statistics window, CSV export and an optional data cap warning
+- **More details**: network with IP and gateway, CPU and GPU with avg, min and max, memory timings
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-7.svg" alt="7 bug fixes – Show list"></picture></summary>
@@ -758,15 +730,9 @@
 
 ## 1.0.0-beta
 
-- First own version, built on windows-stats 0.1.8 by husodrn46
-- New sensors panel: CPU, GPU, motherboard, memory modules and drives in groups, each value with its average and peak since start
-- LibreHardwareMonitor can be updated in the settings: only on a click, with SHA-512 check, self-test and automatic rollback
-- Leaner: update check, AI features and the About window are removed, German and English only
-- New option "Run as administrator" for all sensors; it then starts with Windows through Task Scheduler, without a prompt; it warns first when it sits in a folder the account can write to
-- New defaults: widgets on the left with temperature, CPU, GPU, memory, disk and network, purple accent, larger text and bars, advanced sensors on
-- New program icon and own version information
-- Notifications wait while a full-screen game, a presentation or Focus is on
-- Started with administrator rights through Task Scheduler, the sensor helper delivers CPU temperature, power and motherboard values; the hints now explain this correctly
+- **First own version**: built on windows-stats by husodrn46
+- **New sensors panel**: CPU, GPU, motherboard, memory and drives with average and peak
+- **Run as administrator**: for all sensors, starting with Windows through Task Scheduler without a prompt
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>

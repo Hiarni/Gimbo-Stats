@@ -1,9 +1,6 @@
-//! Update of Gimbo Stats from its GitHub releases: looked for by a click in the settings or,
-//! with "Check for updates automatically", once a day. The sensor helper does the network part
-//! (`--app-check`, `--app-download`: download, SHA-256 against the digest GitHub publishes,
-//! unpack into `update\` next to the program); this module stops the running helper, moves the
-//! new files over the old ones (the running program is renamed to `*.old` first, which Windows
-//! allows), starts the new version and ends this one. The next start removes the leftovers.
+//! Update from the GitHub releases, on a click or once a day. The sensor helper downloads and
+//! checks the SHA-256 GitHub publishes; this module swaps the files (the running program is
+//! renamed to `*.old` first, which Windows allows) and restarts. The next start cleans up.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -51,7 +48,6 @@ static MAIN: AtomicIsize = AtomicIsize::new(0);
 /// an automatic check found a version: the app installs it (or says so) when it suits
 pub static FOUND_AUTO: AtomicBool = AtomicBool::new(false);
 
-/// The project on GitHub.
 pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Gimbo-Stats";
 
 /// Posted to the hidden window when the new version is in place.
@@ -144,15 +140,13 @@ pub fn install() {
     }
     let Some(dir) = install_dir() else { return };
     if swap_marker(&dir).exists() {
-        // the last swap is still unfinished (its download waits for the next start): a new
-        // download would replace it, and the program would stay a mix of two versions
+        // an unfinished swap waits for its download: a new one would leave a mix of two versions
         set(State::Failed("access".into()));
         return;
     }
     set(State::Busy(Step::Stopping));
     spawn(move || {
-        // the sensor helper keeps its files open: stopped for the swap (the new version starts
-        // its own)
+        // the sensor helper keeps its files open: stopped for the swap
         crate::sensorhost::pause_and_wait();
         let staging = dir.join(STAGING);
         let mut result: Result<(), String> = Err("other".into());
@@ -194,10 +188,8 @@ pub fn install() {
     });
 }
 
-/// Move every file of `from` to the same place under `to`; the file it replaces (the running
-/// program too, which Windows allows) is renamed to `<name>.old` first (`cleanup` removes them
-/// at the next start). If one fails, every file moved so far goes back: half an update, or a
-/// program file renamed away with nothing in its place, would leave an app that cannot start.
+/// Move every file of `from` to the same place under `to`, the replaced one renamed to
+/// `<name>.old` first. If one fails, all go back: half an update could leave an app that cannot start.
 fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     let marker = swap_marker(to);
     std::fs::write(&marker, b"")?;
@@ -206,8 +198,7 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut back = true;
     if result.is_err() {
         for (src, dst, old) in done.into_iter().rev() {
-            // into the download again, not deleted: whatever cannot go back is finished from
-            // there at the next start, a whole new version instead of a mix of two
+            // back into the download, not deleted: what cannot go back is finished from there
             let ok = std::fs::rename(&dst, &src).is_ok()
                 && old.is_none_or(|o| {
                     let back = std::fs::rename(&o, &dst).is_ok();
@@ -229,22 +220,19 @@ fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     result
 }
 
-/// A newer version installed over this folder (the installer): an in-app update still waiting to
-/// be finished is older than it and is dropped, or the next start would put it over the new files.
+/// The installer put a newer version here: a pending in-app update is older and is dropped.
 pub fn discard_pending(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir.join(STAGING));
     let _ = std::fs::remove_file(swap_marker(dir));
 }
 
-/// Written before the files are swapped, removed after: still there at a start, the swap was cut
-/// off (power, shutdown, a file that could not go back) and is finished then.
+/// Exists only during a swap: still there at a start, the swap was cut off and is finished then.
 fn swap_marker(dir: &Path) -> PathBuf {
     dir.join(format!("{STAGING}.swapping"))
 }
 
-/// A swap that was cut off: the rest of the download is put in place. `me`: the running
-/// program's file name; true when this program was among the rest (an old version is running
-/// on new files: it has to start the new one).
+/// Puts the rest of a cut-off swap in place. True when `me` (the running program's file name)
+/// was among it: the old version has to start the new one.
 fn finish_swap(dir: &Path, me: Option<&std::ffi::OsStr>, portable: bool) -> bool {
     let marker = swap_marker(dir);
     if !marker.exists() {
@@ -270,10 +258,8 @@ fn finish_swap(dir: &Path, me: Option<&std::ffi::OsStr>, portable: bool) -> bool
     }
 }
 
-/// `swap` for one folder; `done`: the files put in place, with where the one they replaced went.
-/// `portable`: a copy that may sit in Downloads or on the desktop, so in this folder (not its
-/// subfolders, which are the program's) only program files replace one of the same name: a
-/// README, LICENSE.txt or Install.cmd there may be another program's or the user's.
+/// `swap` for one folder. `portable`: the copy may sit in Downloads, so at its top level only
+/// program files are replaced (a README or LICENSE.txt there may be someone else's).
 fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, PathBuf, Option<PathBuf>)>, portable: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -345,12 +331,8 @@ pub fn start_new_version() -> bool {
 /// The unpacked download, next to the program (a name no other program's folder has).
 const STAGING: &str = "GimboStats-update";
 
-/// Leftovers of an update: the old program files and the unpacked download. Only what an
-/// update leaves: "x.old" next to the "x" that replaced it, in the program folder, sensors and
-/// licenses. A portable copy may sit in Downloads or on the desktop: other files and folders
-/// there are never touched.
-/// True when a swap cut off last time was finished with this program among its files: the
-/// caller starts the new version instead of running on.
+/// Removes the leftovers of an update: the download and "x.old" next to its "x" (other files
+/// beside a portable copy are never touched). True when the caller must start the new version.
 pub fn cleanup() -> bool {
     let Some(dir) = install_dir() else { return false };
     let portable = !crate::install::installed_here();
@@ -367,7 +349,7 @@ fn cleanup_in(dir: &Path, portable: bool) {
     if !swap_marker(dir).exists() {
         let _ = std::fs::remove_dir_all(dir.join(STAGING));
     }
-    // up to 3.0.10 the download was unpacked to "update": only removed when it holds our program
+    // older versions unpacked to "update": only removed when it holds our program
     let legacy = dir.join("update");
     if legacy.join("GimboStats.exe").is_file() {
         let _ = std::fs::remove_dir_all(&legacy);
@@ -381,8 +363,7 @@ fn cleanup_in(dir: &Path, portable: bool) {
             while root.extension().is_some_and(|x| x == "old") {
                 root = root.with_extension("");
             }
-            // beside a portable copy (Downloads) only our program's: "tool.exe.old" next to
-            // "tool.exe" is someone else's backup
+            // beside a portable copy "tool.exe.old" is someone else's backup
             let ours = n > 0 || !portable || root.file_name().is_some_and(|f| f.eq_ignore_ascii_case("GimboStats.exe"));
             if ours && root != p && e.file_type().is_ok_and(|t| t.is_file()) && root.is_file() {
                 let _ = std::fs::remove_file(&p);
@@ -421,8 +402,7 @@ mod tests {
         super::cleanup_in(&d, true);
         assert!(!d.join("GimboStats.exe.old").exists() && !d.join("GimboStats.exe.old.old").exists() && !d.join("sensors/a.dll.old").exists());
         assert!(!d.join("GimboStats-update").exists());
-        // a folder "update" of the user's, files in other folders and the user's ".old" beside
-        // a portable copy stay
+        // the user's "update" folder, other folders and ".old" files beside a portable copy stay
         assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists() && d.join("Brief.docx.old").exists() && d.join("tool.exe.old").exists());
         put("update/GimboStats.exe");
         super::cleanup_in(&d, true);

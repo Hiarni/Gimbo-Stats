@@ -1,6 +1,5 @@
-//! The changelog built into the app (every version stays readable offline: GitHub keeps only the
-//! newest release) and the highlights of a release found by the update check, as Gimbo Wall
-//! shows them.
+//! The changelog built into the app (GitHub keeps only the newest release) and the highlights
+//! of a release found by the update check.
 
 pub struct Entry {
     pub version: String,

@@ -32,7 +32,6 @@ pub struct SmartAttr {
     pub raw: u64,
 }
 
-/// The SMART data of one drive.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SmartDrive {
     /// PhysicalDrive number
@@ -98,9 +97,9 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
     }
 }
 
-/// Made-up SMART data for screenshots without administrator rights
-/// (GIMBO_STATS_DEBUG_SMART=1): an NVMe drive, then a SATA SSD.
-// used by the collector (GIMBO_STATS_DEBUG_SMART); tests/sensor_stream.rs includes this file without it
+/// Made-up SMART data for screenshots without admin rights (GIMBO_STATS_DEBUG_SMART=1): an NVMe
+/// drive, then a SATA SSD.
+// unused in tests/sensor_stream.rs, which includes this file
 #[allow(dead_code)]
 pub fn sample_smart(index: u32, nvme: bool) -> SmartDrive {
     const NVME: &[&str] = &[
@@ -223,8 +222,7 @@ pub fn parse_line(line: &str, batch: &mut Vec<Reading>, info: &mut HelperInfo) -
     }
 }
 
-/// A line of the helper without its line end. Only that: a trailing tab is an empty last field
-/// (a D line without firmware, as Windows' SMART data and "no answer" send it).
+/// Only the line end is cut: a trailing tab is an empty last field (a D line without firmware).
 pub(super) fn line_text(line: &str) -> &str {
     line.trim_end_matches(['\r', '\n'])
 }

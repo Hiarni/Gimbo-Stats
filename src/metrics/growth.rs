@@ -1,7 +1,5 @@
-//! A program whose memory keeps growing for hours: the slow leak that ends with the whole machine
-//! paging. Committed private memory (what the program has asked Windows for, which trimming does
-//! not hide) is sampled every 10 minutes while the alert rule is on; a program counts when it grew
-//! steadily over at least an hour of the last six.
+//! A program whose memory keeps growing for hours: the slow leak that ends with the machine
+//! paging. Committed private memory (trimming does not hide it) is sampled while the rule is on.
 
 use crate::metrics::processes::Entry;
 use std::collections::{HashMap, VecDeque};
@@ -16,7 +14,6 @@ const MIN_SPAN_SECS: u64 = 3600;
 /// A step counts as growth when it adds at least this much.
 const STEP_BYTES: u64 = 1024 * 1024;
 
-/// The program that grew the most.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grower {
     pub pid: u32,

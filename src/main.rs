@@ -414,12 +414,11 @@ fn main() {
     if cli::run(&args) {
         return;
     }
-    // started as WindowsStats.exe by the update of a 2.x: GimboStats.exe takes over
+    // started as WindowsStats.exe by the old name's update: GimboStats.exe takes over
     if migrate::bridge(&args) {
         return;
     }
-    // Windows Stats, the name until 2.3.5: its settings, autostart and files taken over (first,
-    // before anything is logged into a new settings folder)
+    // Windows Stats, the old name: taken over before anything is logged into a new settings folder
     migrate::at_start();
     install::refresh_entry();
     util::rotate_log();
@@ -524,8 +523,7 @@ fn main() {
     // the first start of a new version: say so once (not on a fresh install)
     let updated_from = (cfg.seen_version != util::VERSION).then(|| std::mem::replace(&mut cfg.seen_version, util::VERSION.to_string()));
     if updated_from.as_deref() == Some("2.1.0") {
-        // 2.1.0 stretched these windows to the screen height and saved that as their size: they
-        // start over at their own size once
+        // that version saved these windows at screen height: they start over at their own size
         cfg.settings_window.clear();
         cfg.traffic_window.clear();
         cfg.drives_window.clear();
@@ -629,8 +627,8 @@ fn main() {
             admin::refresh_task();
             if move_run_entry && admin::task_present() {
                 admin::repair_task();
-                // this copy sits where only administrators can change it (as the README advises)
-                // and the task still starts another one, which any program can swap: this one
+                // this copy is protected and the task still starts another one, which any
+                // program can swap: this one
                 if admin::unsafe_location().is_none() {
                     if let Ok(exe) = std::env::current_exe() {
                         if admin::task_starts_other(&exe) {
@@ -1331,10 +1329,8 @@ impl App {
         let most = (self.cfg.update_ms.max(250) as f32 * 2.0) / 1000.0;
         let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
         self.alerts_at = now;
-        // a topmost card over a full-screen game or a presentation would disturb it (and may cost
-        // the game its fast presentation path); Windows keeps quiet too: the card waits
-        // a card still shown waits as well: the own card shows one message, a second rule firing
-        // a moment later would replace it after a second
+        // the card waits during a full-screen game or presentation (a topmost window may cost the
+        // game its fast presentation path) and while a card is shown (it would be replaced)
         let quiet = self.fullscreen_hidden || self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && notifications_quiet());
         let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
         // one rule fires per sample (the others follow with the next ones): every card is seen
@@ -1887,11 +1883,8 @@ impl App {
         self.settings.invalidate();
     }
 
-    /// The option "Run as administrator". On: without the rights yet, Windows asks, the elevated
-    /// copy takes over (with the settings open) and moves starting with Windows into the logon
-    /// task; a "no" leaves the option off. Off: starting with Windows goes back to the Run entry,
-    /// the rights stay until the next start.
-    /// (Turning it on without the rights yet goes through `run_as_admin_on`, outside the borrow.)
+    /// The option "Run as administrator" with the rights already there, or off (the rights stay
+    /// until the next start). Turning it on without them goes through `run_as_admin_on`.
     fn set_run_as_admin(&mut self, on: bool) {
         let autostart = admin::autostart_enabled();
         self.cfg.run_as_admin = on;
@@ -2304,10 +2297,8 @@ unsafe extern "system" fn shell_event_proc(
     if event == EVENT_OBJECT_LOCATIONCHANGE {
         // only the taskbar itself moving (sliding in or out): the strip follows at once
         with_app(|app| {
-            // (not while it changes size or edge: the Windows 10 task list would be shrunk with
-            // the old measures; the next tick finds the taskbar afresh)
-            // (a second taskbar's strip as well; the strips only, an open panel stays as it is)
-            // (the main strip is placed too: never while its taskbar changes)
+            // not while it changes size or edge (the Windows 10 task list would be shrunk with
+            // the old measures); every strip, an open panel stays as it is
             if app.taskbar.as_ref().is_some_and(|t| t.alive() && (t.tray == hwnd || app.others.iter().any(|s| s.tray() == hwnd))) {
                 app.render_strip();
             }
@@ -2956,9 +2947,8 @@ fn config_reset(owner: HWND) {
     });
 }
 
-/// "Run as administrator" turned on. Without the rights yet Windows asks (UAC), outside the
-/// borrow: while the prompt is open the app keeps sampling and handling messages (sign-out
-/// included). The elevated copy takes over with the settings open; a "no" turns it off again.
+/// "Run as administrator" turned on: UAC asks outside the borrow, so the app keeps handling
+/// messages meanwhile. The elevated copy takes over; a "no" turns it off again.
 fn run_as_admin_on() {
     if admin::is_elevated() {
         with_app(|app| app.apply_settings(settings::Effect::RunAsAdmin(true)));

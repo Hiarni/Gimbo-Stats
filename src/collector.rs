@@ -1,8 +1,6 @@
-//! Background collection. The `Metrics` collectors (NtQuerySystemInformation, PDH, process
-//! lists, DXGI, SMBIOS, disk enumeration) live on their own thread, so the UI thread, which
-//! owns a child window of Explorer's taskbar, never waits for them: a stalled UI thread could
-//! stall the taskbar as well. Every sample is published as a `MetricsData` snapshot and the
-//! hidden window is told with `WM_APP_DATA`; settings changes reach the thread as commands.
+//! Background collection on its own thread, so the UI thread (a child window of Explorer's taskbar)
+//! never waits for the collectors: a stalled UI thread could stall the taskbar. Each sample is
+//! published as a `MetricsData` snapshot and announced with `WM_APP_DATA`.
 
 use crate::metrics::{Metrics, MetricsData};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -263,10 +261,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 crate::log!("collector: suspended");
             }
             Ok(Cmd::Resume) => {
-                // also without a Suspend first: that one is lost when the window was busy (a
-                // menu or message box open) as the PC went to sleep, the night is still there
-                // the deltas over the sleep would be meaningless: take a fresh baseline
-                // without publishing it, the next tick measures from here
+                // also without a Suspend first (lost when a menu or message box was open at sleep);
+                // the deltas over the sleep are meaningless: a fresh baseline, not published
                 suspended = false;
                 metrics.update(false);
                 // growth over the sleep is no growth: measured afresh
@@ -316,7 +312,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         helper.restart();
                     }
                     if let Some(req) = metrics.take_temp_request() {
-                        // the last request still waits: the chores thread hangs on a drive. Every
+                        // the last request still waits (the chores thread hangs on a drive): every
                         // drive's reading counts as missed, so none stands frozen (after 3, 30 s)
                         if let Some(old) = TEMPS.lock().unwrap_or_else(|e| e.into_inner()).replace(req) {
                             metrics.set_disk_temps(old.iter().map(|&(i, _)| (i, None, None)).collect());
@@ -408,9 +404,8 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     crate::log!("collector: stopped");
 }
 
-/// Results of the jobs done beside the samples: on a busy or sleeping disk they can take seconds
-/// (finding the disks, the free space of every drive, writing traffic.csv safely), and the
-/// taskbar must not stand still meanwhile.
+/// Results of the jobs done beside the samples: on a busy or sleeping disk they can take seconds,
+/// and the taskbar must not stand still meanwhile.
 enum Chore {
     Disks(Vec<crate::metrics::disks::PhysicalDisk>),
     LowDrive(Option<crate::metrics::drives::Drive>),
@@ -426,10 +421,9 @@ static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// A window opened: the physical disks are looked for again at once (one plugged in since).
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A thread for the slow jobs: the lowest drive and the physical disks once a minute, the drive
-/// list every second while a window shows it, the drive temperatures when the sampling asks for
-/// them. It ends when the collector is gone. The traffic file has a thread of its own: a drive
-/// hanging here must not keep the counts from being saved.
+/// The slow jobs: lowest drive and physical disks once a minute, the drive list every second while
+/// a window shows it, drive temperatures on request. Traffic saving has its own thread, so a
+/// hanging drive cannot keep the counts from being saved.
 fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
     use std::sync::atomic::Ordering::Relaxed;
     let _ = std::thread::Builder::new().name("traffic-save".into()).spawn(|| loop {

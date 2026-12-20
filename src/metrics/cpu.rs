@@ -26,8 +26,7 @@ pub struct Cpu {
     pub classes: Vec<u8>,
     /// Package (socket) index per logical processor.
     pub packages: Vec<u8>,
-    /// true for a logical processor that is the second (or later) thread of a physical core:
-    /// SMT / Hyper-Threading
+    /// second or later thread of a physical core (SMT / Hyper-Threading)
     pub smt: Vec<bool>,
 }
 
@@ -37,12 +36,10 @@ fn smt_threads(n: usize) -> Vec<bool> {
     (0..n).map(|i| (0..i).any(|j| core[j] == core[i])).collect()
 }
 
-/// EfficiencyClass per logical CPU via GetLogicalProcessorInformationEx(RelationProcessorCore).
 fn efficiency_classes(n: usize) -> Vec<u8> {
     relation_ids(n, RelationProcessorCore, true)
 }
 
-/// Package (socket) index per logical CPU via RelationProcessorPackage.
 fn package_ids(n: usize) -> Vec<u8> {
     relation_ids(n, RelationProcessorPackage, false)
 }

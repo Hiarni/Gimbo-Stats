@@ -1,14 +1,8 @@
-//! Notifications through Windows (Settings > Notifications > "Windows-Benachrichtigungen"):
-//! the same texts as the own card (`toast.rs`), but shown by Windows, so they stay in the
-//! notification centre and follow its rules (Focus, per-app switch, sound).
-//!
-//! An unpackaged app needs an app id for that: `Hiarni.GimboStats`, registered under
-//! `HKCU\Software\Classes\AppUserModelId` with a display name and an icon (a PNG next to the
-//! settings), and carried by the Start menu shortcut of the installed copy (`install.rs`). Without
-//! that shortcut Windows files the notifications in the notification centre but shows no banner,
-//! so a copy that is not installed keeps the own card (`install::has_shortcut`). A click on a
-//! notification while Gimbo Stats runs does what a click on the card does: the notification's
-//! launch argument carries an id, the click handler posts it to the hidden window.
+//! Notifications through Windows (same texts as `toast.rs`), so they stay in the notification
+//! centre and follow its rules. An unpackaged app needs the app id `Hiarni.GimboStats` registered
+//! under `HKCU\Software\Classes\AppUserModelId` and carried by the Start menu shortcut
+//! (`install.rs`); without the shortcut Windows shows no banner, so a copy that is not installed
+//! keeps the own card. A click posts the notification's launch-argument id to the hidden window.
 
 use crate::util::{pcwstr, wide};
 use windows::core::{IInspectable, Interface, HSTRING};
@@ -19,16 +13,14 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
-/// The app id Windows files the notifications under.
 pub const AUMID: &str = "Hiarni.GimboStats";
 const AUMID_KEY: &str = r"Software\Classes\AppUserModelId\Hiarni.GimboStats";
 /// posted to the hidden window when a notification was clicked; wparam is its id
 pub const WM_APP_NOTIFY_CLICK: u32 = WM_APP + 10;
 
-/// The app icon for the notifications, written once into the settings folder. Raise the number
-/// with every new icon (docs/icon.png) and add the old name below.
+/// Icon file written into the settings folder; raise the number with every new icon
+/// (docs/icon.png) and add the old name below.
 const NOTIFY_ICON: &str = "notify-icon-v3.png";
-/// earlier notification icons: notify-icon.png up to 3.0.6 (the blue Gimbo icon), -v2 up to 3.5.2 (with the G)
 const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png", "notify-icon-v2.png"];
 
 /// Registers the app id (display name and icon); cheap, done before every notification so a

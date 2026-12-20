@@ -1,8 +1,5 @@
-//! Embeds the Windows resources: icon, VERSIONINFO (product, version, credits) and the manifest.
-//!
-//! No resource compiler is needed (no `windres`, no `rc.exe`): this script writes the resource
-//! tree itself into a COFF object with a `.rsrc` section, the same thing `windres` / `cvtres`
-//! produce, and hands it to the linker. Works with the GNU and the MSVC toolchain.
+//! Embeds icon, VERSIONINFO and manifest without a resource compiler: writes the COFF `.rsrc`
+//! object `windres` / `cvtres` would produce. Works with the GNU and the MSVC toolchain.
 
 use std::path::Path;
 
@@ -49,8 +46,7 @@ fn main() {
         println!("cargo:warning=windows resources not embedded: {e}");
         return;
     }
-    // only the executable carries the resources (a test binary with a second manifest would
-    // not hurt, but has no use for it either)
+    // only the executable carries the resources, test binaries have no use for them
     println!("cargo:rustc-link-arg-bins={}", out.display());
 }
 
@@ -63,8 +59,6 @@ fn machine() -> Option<(u16, u16)> {
         _ => None,
     }
 }
-
-// ---------------------------------------------------------------- icon
 
 /// The images of an .ico file (each one RT_ICON) and the RT_GROUP_ICON directory that lists them.
 fn icon(path: &Path) -> Result<(Vec<Vec<u8>>, Vec<u8>), String> {
@@ -90,8 +84,6 @@ fn icon(path: &Path) -> Result<(Vec<Vec<u8>>, Vec<u8>), String> {
     }
     Ok((images, group))
 }
-
-// ---------------------------------------------------------------- version info
 
 fn utf16z(s: &str) -> Vec<u8> {
     s.encode_utf16().chain(std::iter::once(0)).flat_map(|c| c.to_le_bytes()).collect()
@@ -178,8 +170,6 @@ fn version_info() -> Vec<u8> {
     let var_info = node("VarFileInfo", &[], 0, true, &[var]);
     node("VS_VERSION_INFO", &fixed, fixed.len() as u16, false, &[string_info, var_info])
 }
-
-// ---------------------------------------------------------------- COFF object
 
 /// A COFF object with one `.rsrc` section: the resource directory (type → id → language →
 /// data entry) followed by the data. The data entries hold image-relative addresses, so each

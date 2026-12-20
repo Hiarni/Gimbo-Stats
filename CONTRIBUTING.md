@@ -4,7 +4,7 @@ Contributions in German or English are welcome. For a larger change, open an iss
 
 ## Build and test
 
-Use the pinned Rust toolchain and the Windows build instructions in [README.en.md](README.en.md#build) or [README.md](README.md#selbst-bauen). Run `cargo test --release` on Windows and describe any relevant manual checks. The optional sensor helper needs the .NET SDK; see the README.
+Use the pinned Rust toolchain and the Windows build instructions in [README.en.md](README.en.md#building) or [README.md](README.md#bauen). Run `cargo test --release` on Windows and describe any relevant manual checks. The optional sensor helper needs the .NET SDK; see the README.
 
 The application depends on Win32, Explorer and hardware counters. Cross-compiling on Linux checks compilation but does not validate taskbar integration, UI behavior or real sensor readings. Test changes to these features on Windows 10/11.
 

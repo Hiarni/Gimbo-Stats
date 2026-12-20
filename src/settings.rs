@@ -1,8 +1,6 @@
-//! The settings window: a navigation column on the left, cards of settings on the right, in
-//! the look of the Windows 11 Settings app. Drawn with the same canvas as the strip (DirectWrite
-//! text, antialiased shapes) in immediate mode: every paint lays the page out again and records
-//! the clickable areas with what a click does (`Effect`); `App::apply_settings` carries it out,
-//! saves the config and refreshes the strip, so a change is visible at once.
+//! The settings window in the look of the Windows 11 Settings app, drawn in immediate mode: every
+//! paint lays the page out again and records the clickable areas with their `Effect`, which
+//! `App::apply_settings` carries out at once.
 
 use crate::alerts::Metric;
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
@@ -178,7 +176,6 @@ impl ColorTarget {
     }
 }
 
-/// The text fields of the settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {
     CpuName,
@@ -1018,7 +1015,7 @@ impl Settings {
                 std::env::remove_var("GIMBO_STATS_SETTINGS_SCROLL");
             }
         }
-        // screenshots of the changelog opened: GIMBO_STATS_SETTINGS_FOLDS=cl:3.5.2,cl:earlier
+        // screenshots of the changelog opened: GIMBO_STATS_SETTINGS_FOLDS=cl:<version>,cl:earlier
         if std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
             if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_FOLDS") {
                 self.folds = v.split(',').map(str::to_string).collect();
@@ -1363,7 +1360,7 @@ impl Ui<'_> {
     }
 
     /// Starts a group box under the heading `title`: the rows after it share one box, divided by
-    /// thin lines (as in the other Gimbo apps). `end_group` (or the next group) closes it.
+    /// thin lines. `end_group` (or the next group) closes it.
     fn group(&mut self, title: &str) {
         self.group_with(title, "");
     }
@@ -1991,8 +1988,8 @@ fn fixes_text(n: usize, more: bool) -> String {
     tf(key, &[("n", &n.to_string())])
 }
 
-/// The changelog built into the app, as in Gimbo Wall: this version, then the earlier ones
-/// folded under one head (five, the rest on request), each with its main points and fixes.
+/// The built-in changelog: this version, then the earlier ones folded under one head (five,
+/// the rest on request), each with its main points and fixes.
 fn changelog(ui: &mut Ui) {
     const SHOWN_EARLIER: usize = 5;
     // shortcut: parsed on every paint (about 0.1 MB, well under a millisecond); cache it if the page grows slow
@@ -2464,8 +2461,8 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             cfg_fx(move |c| if let Some(x) = c.alerts.get_mut(i) { x.threshold = step_up(x.threshold, if disk && x.threshold < 10.0 { 1.0 } else { step }, hi) }),
         );
         if rule.above && !rule.metric.own_duration() {
-            // the duration block sits left of the limit label, however long the label is in this
-            // language ("Limit", "Grenzwert"); 190 px for a short one, as before
+            // the duration block sits left of the limit label, however long it is in this
+            // language ("Limit", "Grenzwert"); 190 px for a short one
             let off2 = ui.t.s(162.0) + lw.0.max(ui.t.s(28.0));
             let dw = ui.c.measure_text(&t("settings.duration"), lf);
             let dx = ui.x + ui.w - ui.t.s(16.0) - off2 - ui.t.s(136.0) - ui.t.s(10.0) - dw.0;

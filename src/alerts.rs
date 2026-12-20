@@ -1,10 +1,7 @@
-//! Threshold notifications: "warn when the CPU temperature stays above 85 °C for 30 seconds".
-//!
-//! A rule fires once when its metric has been on the wrong side of the threshold for the whole
-//! duration; it re-arms only after the value came back past the threshold by a small margin
-//! (hysteresis), so a value hovering at the limit does not produce a stream of notifications.
-//! A metric that is not measured on this machine (no sensor, no battery, no GPU counters) never
-//! fires: a missing reading resets the rule instead of counting as "above" or "below".
+//! Threshold notifications ("CPU temperature above 85 °C for 30 seconds"). A rule fires once its
+//! metric was past the threshold for the whole duration and re-arms only after the value came back
+//! by a margin (hysteresis), so a value hovering at the limit gives no stream of notifications.
+//! A metric this machine does not measure never fires: a missing reading resets the rule.
 
 use crate::metrics::MetricsData;
 use serde::{Deserialize, Serialize};
@@ -76,8 +73,7 @@ impl Metric {
         self.is_capture() || matches!(self, Metric::MemGrowth | Metric::BatteryCharged)
     }
 
-    /// Microphone / camera: the value is how long one program has been using the device, in
-    /// minutes; the rule fires as soon as that passes the limit (no extra duration).
+    /// Microphone / camera: minutes one program has been using the device.
     pub fn is_capture(self) -> bool {
         matches!(self, Metric::MicInUse | Metric::CameraInUse)
     }
@@ -182,8 +178,8 @@ struct State {
 pub struct Fired {
     pub rule: Rule,
     pub value: f32,
-    /// seconds the condition held when the card came (longer than the rule's after waiting
-    /// for a game or Do not disturb to end)
+    /// seconds the condition held when the card came (longer after waiting for a game or Do not
+    /// disturb)
     pub held: f32,
 }
 
@@ -194,10 +190,9 @@ pub struct Alerts {
 
 impl Alerts {
     /// Advance every rule by `dt` seconds with the new sample; returns the rule that fires now.
-    /// At most one fires per sample: two rules passing their limit together (microphone and
-    /// camera in a call) give two cards one sample apart instead of one hiding the other.
-    /// `quiet`: no card may show now (a full-screen game, a presentation, Focus); a rule past its
-    /// limit waits instead of firing, so its card comes as soon as it may.
+    /// At most one fires per sample: two rules passing together (microphone and camera in a call)
+    /// give two cards one sample apart. `quiet` (full-screen game, presentation, Focus): a rule
+    /// past its limit waits, so its card comes as soon as it may.
     pub fn evaluate(&mut self, rules: &[Rule], m: &MetricsData, dt: f32, quiet: bool) -> Vec<Fired> {
         self.states.resize(rules.len(), State::default());
         let mut out = Vec::new();
@@ -207,11 +202,10 @@ impl Alerts {
                 continue;
             }
             let Some(v) = rule.metric.value(m) else {
-                // not measured right now (the sensor helper restarting, a GPU asleep): no alert,
-                // the time held starts over, but a rule that fired stays fired, so the same
-                // card does not come again as soon as the value is back; "charged to 80 %" is
-                // measured only while plugged in: unplugging is the answer to its card, the next
-                // charge may warn again
+                // not measured right now (helper restarting, GPU asleep): the time held starts
+                // over, but a fired rule stays fired so its card does not come again when the value
+                // is back; "charged to 80 %" is measured only while plugged in, so the next charge
+                // may warn again
                 st.held = 0.0;
                 if rule.metric == Metric::BatteryCharged {
                     st.fired = false;
@@ -219,8 +213,8 @@ impl Alerts {
                 continue;
             };
             if rule.metric == Metric::BatteryLevel && !rule.above && m.battery.is_some_and(|b| b.on_ac || b.charging) {
-                // "battery below 15 %" while it charges: nothing to warn about, and the next
-                // time on battery starts afresh (unplugged at 18 % and down to 14 % warns again)
+                // "battery below 15 %" while charging: nothing to warn about; the next time on
+                // battery starts afresh
                 *st = State::default();
                 continue;
             }
@@ -257,9 +251,8 @@ impl Alerts {
         }
     }
 
-    /// Rules edited: only the ones that changed start over. Resetting all would bring back the
-    /// card of every rule still past its limit (a microphone in use for an hour) with each
-    /// click on another rule's buttons.
+    /// Rules edited: only the changed ones start over, or every rule still past its limit would
+    /// bring its card back with each click on another rule's buttons.
     pub fn reset_changed(&mut self, before: &[Rule], after: &[Rule]) {
         self.states.resize(after.len(), State::default());
         for (i, st) in self.states.iter_mut().enumerate() {

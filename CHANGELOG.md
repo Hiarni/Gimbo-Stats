@@ -14,7 +14,7 @@
 
 ## 3.5.5
 
-- **Achtzehnte Prüfung des ganzen Programms**: 20 Fehlerbehebungen, vor allem für die Administrator-Option, das Speichern der Einstellungen, den Datenverkehr beim Beenden und die schwebende Leiste
+- **20 Fehlerbehebungen**: u. a. Administrator-Option, Einstellungsdatei, Datenverkehr und schwebende Leiste
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-20.svg" alt="20 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -48,26 +48,26 @@
 
 ## 3.5.4
 
-- **Werte zurücksetzen**: Unter den Werten seit dem Start (Ø, Min. und Max. von Temperaturen, Takten und Verbrauch) steht in den Fenstern CPU, GPU und Sensoren jetzt „Zurücksetzen“. Ein Klick lässt sie ab sofort neu zählen, ohne Gimbo Stats neu zu starten.
+- **Werte zurücksetzen**: CPU-, GPU- und Sensoren-Fenster zählen Ø, Min. und Max. per Klick neu, ohne Neustart
 
 ## 3.5.3
 
-- **Icon ohne G**: Programm, Installer, Startmenü, Windows-Benachrichtigungen und README zeigen das Gimbo-Stats-Icon jetzt ohne das kleine G, wie die übrigen Gimbo-Apps.
+- **Icon ohne G**: Programm, Installer und Benachrichtigungen zeigen das Icon ohne das kleine G
 
 ## 3.5.2
 
-- **Changelog in den Einstellungen**: Unter Updates und Info steht jetzt der ganze Changelog zum Aufklappen, wie in Gimbo Wall: die eigene Version, darunter die früheren mit ihren Neuerungen und Fehlerbehebungen. Er steckt im Programm und ist auch offline lesbar.
-- **Was ist neu beim Update**: Ein gefundenes Update zeigt gleich unter der Versionszeile seine Neuerungen und die Zahl der Fehlerbehebungen, ohne erst die Seite auf GitHub zu öffnen.
+- **Changelog in den Einstellungen**: unter Updates und Info zum Aufklappen, auch offline lesbar
+- **Neuerungen beim Update**: ein gefundenes Update zeigt gleich, was neu ist und wie viel behoben wurde
 
 ## 3.5.1
 
-- **Signierte Updates**: Gimbo Stats installiert ein Update nur noch, wenn es mit dem Gimbo-Schlüssel signiert ist, der nur auf dem PC des Entwicklers liegt. Ein übernommenes GitHub-Konto allein kann so kein falsches Update an installierte Kopien verteilen. Ein Update ohne gültige Signatur meldet „keine gültige Gimbo-Signatur“ und bleibt liegen. Das Update auf 3.5.1 selbst läuft noch ohne diese Prüfung, weil 3.5.0 sie nicht kennt.
+- **Signierte Updates**: nur noch mit gültiger Gimbo-Signatur, ein gekapertes GitHub-Konto allein reicht nicht
 
 ## 3.5.0
 
-- **Vierte bis siebzehnte Prüfung des ganzen Programms**: 157 Fehlerbehebungen, vor allem für Sensor- und App-Updates, Installation, das Speichern der Einstellungen, die Taskleiste unter Windows 10, mehrere Monitore, Vollbildspiele, Werte nach dem Ruhezustand und die Prozesslisten
-- **Tastatur in den großen Fenstern**: Laufwerk-, Statistik- und Einstellungsfenster blättern mit Bild auf/ab, Pos1, Ende und den Pfeiltasten und schließen mit Esc
-- **Laufwerk- und Statistikfenster aus einem Guss**: beide teilen sich jetzt ihren Unterbau und verhalten sich bei Textgröße, Mausrad und Fenstergröße gleich; zusammen mit einem entfernten, ungenutzten Testwerkzeug rund 180 Zeilen weniger
+- **157 Fehlerbehebungen**: u. a. Updates, Installation, Einstellungen, Taskleiste und mehrere Monitore
+- **Tastatur in den großen Fenstern**: blättern mit Bild auf/ab, Pfeilen, Pos1 und Ende, Esc schließt
+- **Laufwerk- und Statistikfenster aus einem Guss**: gleiches Verhalten bei Textgröße, Mausrad und Größe
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-157.svg" alt="157 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -238,16 +238,16 @@
 
 ## 3.0.15
 
-- **Eintrag unter Apps ohne Kommentar**: 3.0.14 schrieb dort statt der Beschreibung „install.comments“; das Feld ist wieder weg, wie bei den übrigen Gimbo-Apps außer Gimbo Wall
+- **Apps-Eintrag korrigiert**: unter Apps steht wieder die Beschreibung statt „install.comments“
 
 ## 3.0.14
 
-- **Eintrag unter Apps wie bei den anderen Gimbo-Apps**: Systemsteuerung und Einstellungen zeigen jetzt Support- und Hilfelink und die Seite mit den Updates (nach dem Update auf diese Version)
+- **Apps-Eintrag mit Links**: Systemsteuerung und Einstellungen zeigen Support-, Hilfe- und Update-Link
 
 ## 3.0.13
 
-- **Nach dem Ruhezustand alles wie vorher**: Der Sensor-Helfer wird nach dem Aufwachen nicht mehr für hängend gehalten und neu gestartet (die Sensoren fehlten danach eine Weile), und schon gemeldete Alarme kommen nicht bei jedem Aufwachen erneut
-- **Dritte Prüfung des ganzen Programms**: 16 Fehlerbehebungen, vor allem für das Umsortieren in den Detailfenstern, die Einstellungsdatei und den Sensor-Helfer; doppelter Code (Zeilenumbruch, Downloads, Farben) ist zusammengelegt
+- **Nach dem Ruhezustand alles wie vorher**: Sensoren fehlen nicht mehr, Alarme kommen nicht erneut
+- **16 Fehlerbehebungen**: vor allem Umsortieren in den Detailfenstern, Einstellungsdatei und Sensor-Helfer
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -277,8 +277,8 @@
 
 ## 3.0.12
 
-- **Sensoren schneller da**: Die Laufwerke werden jetzt neben den anderen Sensoren geöffnet. Ein Laufwerk, das beim Start nicht antwortet, hält CPU, GPU und Mainboard nicht mehr auf
-- **Zweite Prüfung des ganzen Programms**: 14 Fehlerbehebungen und rund 220 Zeilen doppelter oder ungenutzter Code weniger. Gimbo Stats braucht jetzt mindestens Windows 10 Version 1607
+- **Sensoren schneller da**: ein Laufwerk, das nicht antwortet, hält CPU, GPU und Mainboard nicht mehr auf
+- **14 Fehlerbehebungen**: dazu weniger doppelter Code; nötig ist jetzt mindestens Windows 10 Version 1607
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-14.svg" alt="14 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -306,7 +306,7 @@
 
 ## 3.0.11
 
-- **Keine Hänger mehr, auch bei offenem Detailfenster**: Liste und Suche der Laufwerke laufen jetzt immer nebenher. Bisher fragte jedes offene Detailfenster alle Laufwerke im Messtakt ab, und ein hängendes Laufwerk hielt die Taskleiste an
+- **Keine Hänger mehr bei offenem Detailfenster**: ein hängendes Laufwerk hält die Taskleiste nicht mehr an
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-21.svg" alt="21 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -341,32 +341,32 @@
 
 ## 3.0.10
 
-- **Prozesslisten schneller da**: Beim Öffnen eines Detailfensters steht die RAM-Liste sofort, CPU und Datenträger folgen nach einer halben Sekunde statt erst mit dem nächsten Messtakt. Die Netzwerk-Liste kommt nach etwa einer halben Sekunde statt nach zwei bis drei, und mit Adminrechten steht dort bis dahin nicht mehr kurz der Hinweis, es fehlten Adminrechte
+- **Prozesslisten schneller da**: RAM sofort, CPU, Datenträger und Netzwerk nach etwa einer halben Sekunde
 
 ## 3.0.9
 
-- **Keine Hänger der Taskleiste mehr**: War eine Festplatte ausgelastet oder im Ruhezustand, blieb die Anzeige manchmal mehrere Sekunden stehen, meist im Minutentakt. Die Suche nach Laufwerken, der freie Speicherplatz und das Speichern der Datenverkehr-Statistik laufen jetzt nebenher und halten die Messung nicht mehr auf
-- **Sparsamer**: Die Mitschrift des Netzwerkverkehrs je Programm läuft nur noch, solange das Netzwerk-Fenster offen ist, nicht bei jedem Detailfenster
+- **Keine Hänger der Taskleiste mehr**: ausgelastete oder schlafende Platten halten die Anzeige nicht an
+- **Sparsamer**: der Netzwerkverkehr je Programm wird nur bei offenem Netzwerk-Fenster mitgeschrieben
 
 ## 3.0.8
 
-- **Detailfenster nach Wunsch ordnen**: Unter „Anpassen“ hat jeder Teil neben seinem Häkchen Pfeile nach oben und unten, und jeder Teil lässt sich mit der Maus an eine andere Stelle ziehen, vom ganzen Abschnitt bis zur einzelnen Zeile. „Ursprüngliche Reihenfolge“ stellt ein Fenster wieder her
-- **Netzwerk je Programm**: Das Netzwerk-Fenster zeigt unter „Prozesse“, welche Programme gerade wie viel empfangen und senden, wie die Listen bei CPU und RAM. Windows gibt diese Werte nur mit Administratorrechten heraus, ohne sie steht dort ein Hinweis
-- **Alle Grafikkarten-Lüfter**: Das GPU-Fenster zeigt jeden Lüfter der Karte, auch wenn er im Leerlauf steht (0 RPM), statt nur des ersten drehenden
+- **Detailfenster nach Wunsch ordnen**: jeden Teil per Pfeil oder Ziehen verschieben, bis zur einzelnen Zeile
+- **Netzwerk je Programm**: das Netzwerk-Fenster zeigt, welche Programme wie viel senden und empfangen
+- **Alle Grafikkarten-Lüfter**: das GPU-Fenster zeigt jeden Lüfter, auch im Stillstand
 
 ## 3.0.7
 
-- **Neues Icon überall**: Windows-Benachrichtigungen zeigten nach dem Update auf 3.0.6 noch das alte blaue Symbol, weil Windows sich das Bild unter seinem Dateinamen merkt; jetzt kommt das neue grüne Icon, und Startmenü und angeheftete Taskleisten-Symbole laden es nach einem Update sofort statt erst nach der nächsten Anmeldung
+- **Neues Icon überall**: auch Benachrichtigungen und Startmenü zeigen sofort das grüne Icon
 
 ## 3.0.6
 
-- **Neues App-Icon**: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden. Gimbo Stats ist jetzt grün mit drei steigenden Balken, das kleine G oben links zeigt die Gimbo-Familie; in Taskleiste und Infobereich füllen die Balken das ganze Symbol
-- **Umstieg von Windows Stats 2.x über den Installer**: Die Releases enthalten kein `WindowsStats-…-x64.zip` mehr. Wer noch Windows Stats 2.x nutzt, startet einmal den Installer von Gimbo Stats: Er ersetzt die alte Installation, Einstellungen, Statistik und Autostart werden übernommen
+- **Neues App-Icon**: grün mit drei steigenden Balken, in Taskleiste und Infobereich klar zu erkennen
+- **Umstieg von Windows Stats über den Installer**: er ersetzt die alte Installation und übernimmt alles
 
 ## 3.0.5
 
-- **Installer**: `GimboStats-Setup-3.0.5-x64.exe` ist jetzt der Hauptdownload: herunterladen, starten, fertig (für dein Konto, ohne Administratorrechte, mit Startmenü- und Apps-Eintrag). Die portable ZIP gibt es weiter daneben, und winget installiert künftig über denselben Installer
-- **Gründliche Fehlersuche**: 19 Fehlerbehebungen, darunter eine Datenverkehr-Statistik, die eine kurz gesperrte oder beschädigte Datei nicht mehr verliert, Warnungen, die nicht mehr verschluckt werden, und ein Autostart, der nach einer Neuinstallation nicht mehr ins Leere zeigt
+- **Installer**: jetzt der Hauptdownload, für dein Konto ohne Administratorrechte; die ZIP gibt es weiter
+- **19 Fehlerbehebungen**: u. a. verliert die Datenverkehr-Statistik nichts mehr bei gesperrter Datei
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-19.svg" alt="19 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -399,7 +399,7 @@
 
 ## 3.0.4
 
-- **Einstellungen gehen nicht mehr verloren**: Weder ein zweiter Start, ein Tippfehler in `config.toml` noch eine kurz gesperrte Datei setzen sie auf Werkseinstellungen zurück oder überschreiben deine Änderungen
+- **Einstellungen gehen nicht mehr verloren**: auch nicht bei zweitem Start oder Tippfehler in `config.toml`
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-11.svg" alt="11 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -424,21 +424,17 @@
 
 ## 3.0.3
 
-- Arbeitsspeicher im Sensoren-Fenster: Riegel, deren Steckplätze Windows auf jedem Kanal gleich nennt (zweimal „DIMM 0“), heißen jetzt nach ihrem Kanal, etwa „Kanal A · 32 GB“ und „Kanal B · 32 GB“
+- **Arbeitsspeicher nach Kanal**: Riegel mit gleichem Steckplatznamen heißen jetzt etwa „Kanal A · 32 GB“
 
 ## 3.0.2
 
-- **Einstellungen neu geordnet**: neun Seiten mit Gruppen wie in den anderen Gimbo-Apps, neu sind die Seiten Taskleiste, Detailfenster sowie Updates und Info; abhängige Optionen stehen eingerückt darunter und sind ausgegraut, solange die übergeordnete aus ist
-- **Einstellungsdatei** unter Updates und Info: öffnen, in eine Datei sichern, aus einer Sicherung wiederherstellen oder auf Werkseinstellungen zurücksetzen (die bisherige bleibt als `config.toml.bak`); Änderungen von Hand übernimmt Gimbo Stats beim Speichern, eine Datei mit Tippfehler lässt die Einstellungen, wie sie sind, und eine Benachrichtigung nennt die Stelle
-- **Rechtsklickmenü aufgeräumt**: nur noch Einstellungen, Widgets, Datenstatistik, Laufwerke und Beenden, dazu „Update installieren“, wenn eines bereitliegt; was vorher im Menü einstellbar war, steht in den Einstellungen (Diagramm strecken bei senkrechter Taskleiste jetzt auf der Seite Widgets)
-- Die Leiste erscheint auf Wunsch auf **allen Taskleisten**: Einstellungen > Taskleiste > „Auf allen Taskleisten anzeigen“ (dafür muss in Windows „Taskleiste auf allen Bildschirmen anzeigen“ an sein); jede Leiste öffnet ihre Popups auf ihrem Bildschirm, Ziehen und Anordnen geht auf der Haupttaskleiste
-- Benachrichtigungen auf Wunsch **über Windows**: Einstellungen > Benachrichtigungen > „Windows-Benachrichtigungen“; sie bleiben im Benachrichtigungscenter und folgen den Windows-Einstellungen für Ton und „Nicht stören“, ein Klick öffnet wie bei der eigenen Karte das passende Fenster (nur mit der installierten Kopie, sonst bleibt es bei der eigenen Karte)
-- Das Update aus der App kommt jetzt auch bei **Windows Stats 2.x** an: es holt Gimbo Stats und zieht dabei Einstellungen, Statistik und Autostart um, ohne Download von Hand
+- **Einstellungen neu geordnet**: neun Seiten mit Gruppen, Einstellungsdatei sichern und wiederherstellen
+- **Auf allen Taskleisten**: die Leiste erscheint auf Wunsch auf jedem Bildschirm
+- **Windows-Benachrichtigungen**: auf Wunsch über Windows, mit Benachrichtigungscenter und „Nicht stören“
 
 ## 3.0.1
 
-- Gimbo Stats lässt sich mit **winget** installieren: `winget install Hiarni.GimboStats` installiert für dein Konto wie `Install.cmd`, nur ohne Rückfragen; Updates kommen über `winget upgrade` oder wie bisher aus der App (das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist)
-- Unter Einstellungen > Apps steht nach einem Update aus der App die neue Version, damit winget und die Apps-Liste den richtigen Stand zeigen; als Herausgeber steht dort jetzt Hiarni
+- **Apps-Eintrag aktuell**: nach einem Update aus der App zeigt Einstellungen > Apps die neue Version
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -454,14 +450,13 @@
 
 ## 3.0.0
 
-- Windows Stats heißt jetzt **Gimbo Stats** und gehört zur Gimbo-Familie: neues Icon, neuer Name im Programm, in den Fenstern, bei der Installation und auf GitHub (`Hiarni/Gimbo-Stats`)
-- Der erste Start übernimmt alles von Windows Stats: Einstellungen und Statistik ziehen nach `%APPDATA%\GimboStats` um, der Autostart und die Aufgabe für „Als Administrator starten“ zeigen auf Gimbo Stats, eine laufende alte Version wird beendet und alte Programmdateien im selben Ordner werden entfernt
-- `Install.cmd` ersetzt eine alte Installation von Windows Stats samt Startmenü-Eintrag und Eintrag unter „Apps“
+- **Windows Stats heißt jetzt Gimbo Stats**: neuer Name und neues Icon, Teil der Gimbo-Familie
+- **Umzug beim ersten Start**: Einstellungen, Statistik und Autostart werden von Windows Stats übernommen
 
 ## 2.3.5
 
-- Laufwerke, für die die Sensor-Bibliothek keine SMART-Werte hat, zeigen wieder die von Windows: seit 2.3.3 kamen sie nicht an, ebenso wenig der Hinweis, dass ein Laufwerk nicht antwortet
-- Endet das Sensor-Hilfsprogramm, steht der Grund jetzt immer in `sensors.log`, auch wenn es sich selbst beendet hat
+- **SMART von Windows**: Laufwerke ohne Werte der Sensor-Bibliothek zeigen wieder die von Windows
+- **Grund im Log**: endet der Sensor-Helfer, steht der Grund immer in `sensors.log`
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -491,14 +486,13 @@
 
 ## 2.3.4
 
-- Neue Werkseinstellungen für neue Installationen: der Hinweis „Warum manche Werte fehlen“ im Sensoren-Fenster ist sichtbar, dazu eine neue Auswahl zuletzt benutzter Farben; bestehende Einstellungen bleiben, wie sie sind
+- **Neue Werkseinstellungen**: Hinweis zu fehlenden Werten sichtbar, neue Auswahl zuletzt benutzter Farben
 
 ## 2.3.3
 
-- Das Sensor-Hilfsprogramm liest die Laufwerke nacheinander statt gleichzeitig: das gleichzeitige Lesen beendete es auf manchen PCs nach einigen Minuten
-- Datenträger: neben „Vorsicht“ und „Schlecht“ steht jetzt auch ein Prozentwert, berechnet aus der Lebensdauer und auffälligen Sektoren (der Tooltip erklärt die Rechnung)
-- Einstellungen: Updates haben eine eigene Seite in der Seitenleiste; wie viele Prozesse die Detailfenster zeigen, stellt ein Schieberegler ein (1–20, ab Werk 5)
-- Akku-Fenster und Akku-Widget in den Farben der übrigen Fenster
+- **Sensor-Helfer stabiler**: liest die Laufwerke nacheinander, gleichzeitig beendete es ihn auf manchen PCs
+- **SMART in Prozent**: neben „Vorsicht“ und „Schlecht“ steht ein Prozentwert, der Tooltip erklärt ihn
+- **Eigene Seite für Updates**: dazu ein Schieberegler für die Zahl der Prozesse in den Detailfenstern
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-6.svg" alt="6 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -518,8 +512,7 @@
 
 ## 2.3.2
 
-- Das Sensor-Hilfsprogramm beendet sich nicht mehr unbemerkt: Treiber oder Bibliothek können seine Verbindung zu Gimbo Stats nicht mehr schließen, jeder unerwartete Abbruch steht mit Grund in `sensors.log`
-- README mit neuem Titelbild: CPU- und Datenträger-Fenster über der Leiste
+- **Sensor-Helfer bricht nicht mehr unbemerkt ab**: jeder Abbruch steht mit Grund in `sensors.log`
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -536,7 +529,7 @@
 
 ## 2.3.1
 
-- Laufwerke, auf die Windows nicht zugreifen kann (etwa ein gesperrtes BitLocker-Laufwerk), beenden das Sensor-Hilfsprogramm nicht mehr
+- **Gesperrte Laufwerke**: etwa ein gesperrtes BitLocker-Laufwerk beendet den Sensor-Helfer nicht mehr
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -553,9 +546,9 @@
 
 ## 2.3.0
 
-- Datenträger: unter Einstellungen > Darstellung wählbar, welche Laufwerke das Fenster zeigt und wie viele (1–16); weitere lassen sich aufklappen, Laufwerke mit Warnung stehen immer oben
-- Das Sensor-Hilfsprogramm liest jedes Laufwerk für sich: ein schlafendes oder hängendes Laufwerk hält die übrigen Werte nicht mehr auf und zeigt „Keine Antwort“
-- SMART auch dort, wo die Sensor-Bibliothek scheitert: die Werte von SATA-Laufwerken kommen dann direkt von Windows; den Grund nennt `sensors.log`
+- **Laufwerke auswählen**: welche und wie viele das Datenträger-Fenster zeigt, Laufwerke mit Warnung oben
+- **Jedes Laufwerk für sich**: ein schlafendes oder hängendes hält die übrigen Werte nicht mehr auf
+- **SMART direkt von Windows**: für SATA-Laufwerke, wenn die Sensor-Bibliothek scheitert
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
@@ -570,8 +563,8 @@
 
 ## 2.2.0
 
-- Datenträger mit mehreren Laufwerken als breite Tabelle: je Laufwerk Partitionen mit Füllstand, Temperatur, Lesen/Schreiben und eine eigene SMART-Spalte mit Zustand, Lebensdauer, Betriebsstunden und „Details ›“ zum Laufwerke-Fenster
-- Einstellungen, Statistik und Laufwerke öffnen kompakter: Ihre eigene Fenstergröße bleibt gespeichert, ohne sie höchstens 70 % der Bildschirmhöhe
+- **Datenträger als Tabelle**: je Laufwerk Partitionen, Temperatur, Lesen/Schreiben und SMART-Zustand
+- **Kompaktere Fenster**: Einstellungen, Statistik und Laufwerke merken ihre Größe, sonst höchstens 70 % hoch
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -588,10 +581,9 @@
 
 ## 2.1.0
 
-- Updates: Einstellungen > Allgemein zeigt die Version, sucht auf GitHub nach einer neuen und installiert sie per Klick (gegen die SHA-256-Prüfsumme geprüft, danach Neustart); ab Werk einmal am Tag automatisch, sobald kein Fenster offen ist (abschaltbar)
-- Einstellungen, Statistik und Laufwerke öffnen so hoch wie ihr Inhalt; reicht der Bildschirm nicht, erscheint eine schmale Bildlaufleiste, auch in den Detailfenstern
-- Eigene Textfarben greifen jetzt einheitlich: „Werte in den Fenstern“ für alle Messwerte, Ø/Min/Max für alle Durchschnitte und Extremwerte, Empfangen/Gesendet überall im Netzwerk
-- Neuer Abschnitt „Über“ unter Einstellungen > Allgemein mit Lizenz, Drittanbieter-Hinweisen und Projektseite; unten in der Navigation der Einstellungen ein Link zu GitHub, ein Klick auf die Version öffnet ihre Neuerungen
+- **Updates aus der App**: Suche auf GitHub und Installation per Klick, geprüft per SHA-256
+- **Fenster so hoch wie ihr Inhalt**: mit schmaler Bildlaufleiste, wenn der Bildschirm nicht reicht
+- **Abschnitt „Über“**: Lizenz, Drittanbieter-Hinweise und Projektseite in den Einstellungen
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-7.svg" alt="7 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -612,14 +604,9 @@
 
 ## 2.0.0
 
-- Datenträger neu geordnet: eine Karte je Laufwerk mit seinen Laufwerksbuchstaben, Temperatur, Lesen/Schreiben und SMART-Zustand
-- Neues Fenster „Laufwerke“ (Laufwerksdetails öffnen): Zustand, Lebensdauer, Temperatur mit Grenzen, Betriebsstunden, gelesene und geschriebene Daten, Partitionen und alle SMART-Werte als Tabelle (etwa neu zugewiesene Sektoren), jeder mit Erklärung beim Darüberfahren
-- Detailfenster werden breiter statt Texte mit „…“ abzuschneiden, auch bei großer Schrift; Hinweise wie „Warum fehlen Werte?“ sind ab Werk ausgeblendet (unter „Anpassen“ wieder einblendbar)
-- Ruhigere Farben: Werte einheitlich, Farbe nur für Wichtiges, Warnungen zweistufig (orange, dann rot) für Temperaturen, Auslastung, volle Laufwerke, Akku und SMART
-- CPU- und GPU-Takt sowie Speichertakt mit Durchschnitt und Höchstwert, auch unter Sensoren
-- Deutlich sparsamer: das Sensor-Hilfsprogramm liest nur, was gerade zu sehen ist (Mainboard, Speicher, Laufwerke und SMART nur bei offenem Fenster); Hauptprogramm unter 1 % eines Kerns
-- Fenstergröße und -position von Statistik und Einstellungen bleiben gespeichert
-- „Seit Gimbo Stats läuft“ heißt jetzt „Seit“ mit Datum und Uhrzeit des Starts
+- **Neues Fenster „Laufwerke“**: Zustand, Lebensdauer, Temperatur und alle SMART-Werte mit Erklärung
+- **Ruhigere Farben**: Farbe nur für Wichtiges, Warnungen zweistufig in Orange und Rot
+- **Deutlich sparsamer**: der Sensor-Helfer liest nur, was gerade zu sehen ist
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -635,15 +622,12 @@
 
 ## 1.4.7
 
-- Arbeitsspeicher in denselben Farben: Belegung in der Farbe der Nebenwerte (bei hoher Last weiter in den Warnfarben), Belegt rot, Frei blau
-- Datenstatistik: die großen Mengen in den Kacheln oben sowie Datum und Uhrzeit der höchsten Empfangs- und Senderate in der Farbe der Nebenwerte
+- **Einheitliche Farben**: Arbeitsspeicher und Datenstatistik in den Farben der übrigen Fenster
 
 ## 1.4.6
 
-- Farben wie in den Diagrammen: Lesen und Schreiben je Laufwerk, die Gesamtsumme im Datenverkehr, der Durchsatz der Schnittstellen sowie VRAM und Grafikspeicher (belegt blau, Budget bzw. gesamt rot); aktuelle Watt überall rot
-- Schnittstellen zeigen den aktuellen Durchsatz vor der Verbindungsgeschwindigkeit, etwa „12,5 Mbit/s von 1 Gbit/s“
-- Sensoren: aktuelle Temperaturen und Speicher-Timings in der Farbe der Nebenwerte, „1T“ in normaler Farbe
-- Akku in denselben Farben: Lade- und Restzeit in der Farbe der Nebenwerte mit der Uhrzeit in Rot, Lade- und Entladeleistung sowie Ø Verbrauch rot, Verbraucht in der Farbe für Ø/Min/Max, Kapazität jetzt blau und neu rot
+- **Farben wie in den Diagrammen**: Laufwerke, Datenverkehr, Schnittstellen, VRAM, Sensoren und Akku
+- **Durchsatz der Schnittstellen**: vor der Verbindungsgeschwindigkeit, etwa „12,5 Mbit/s von 1 Gbit/s“
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
@@ -658,9 +642,8 @@
 
 ## 1.4.5
 
-- Eigene Farbe für Durchschnitt, Min. und Max. (Einstellungen > Darstellung > Textfarben), gilt für alle Ø-, Min.- und Max.-Werte; ab Werk die normale Textfarbe
-- Die Farbe der Nebenwerte färbt jetzt die aktuellen Werte in den Tabellen, im Datenträger-Fenster Temperatur und Lese-/Schreibrate und im Netzwerk-Fenster nur noch die Gesamtsumme; Beschreibungen, Heute und Dieser Monat bleiben in normaler Farbe
-- Datenstatistik: höchste Rate empfangen und gesendet zusätzlich in Mbit/s, etwa „69,3 MB/s (581 Mbit/s)“
+- **Eigene Farbe für Ø, Min. und Max.**: unter Einstellungen > Darstellung > Textfarben
+- **Höchste Rate auch in Mbit/s**: in der Datenstatistik, etwa „69,3 MB/s (581 Mbit/s)“
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -676,11 +659,11 @@
 
 ## 1.4.4
 
-- Datenträger-Fenster ruhiger: die Prozessliste hat wie bei CPU und Arbeitsspeicher eine feste Anzahl Zeilen, und Programme bleiben nach dem letzten Lesen oder Schreiben noch einige Sekunden stehen
+- **Datenträger-Fenster ruhiger**: feste Zeilenzahl der Prozessliste, Programme bleiben kurz stehen
 
 ## 1.4.3
 
-- Datenstatistik zuverlässiger: Blättern vor den ersten gezählten Tag ist sicher, und das Fenster öffnet ohne Flackern
+- **Datenstatistik zuverlässiger**: sicheres Blättern vor den ersten Tag, Öffnen ohne Flackern
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -697,47 +680,36 @@
 
 ## 1.4.2
 
-- Aufgeräumtes Rechtsklick-Menü: nur noch Einstellungen, die neue Datenstatistik, die Widgets je Modul, Konfiguration öffnen oder neu laden und Beenden; alles andere steht in den Einstellungen
+- **Aufgeräumtes Rechtsklickmenü**: nur noch das Nötigste, alles andere steht in den Einstellungen
 
 ## 1.4.1
 
-- Neue Standardeinstellungen für frische Installationen: größere Texte (Taskleiste 120 %, Detail- und Statistikfenster 115 %), mehr Abstand in der Taskleiste, breitere Diagramme und Nebenwerte in Orange
-- „Als Administrator starten“ und die externe IP sind ab Werk an; beides lässt sich in den Einstellungen abschalten
+- **Neue Standardeinstellungen**: größere Texte, mehr Abstand und breitere Diagramme in der Taskleiste
+- **Ab Werk an**: „Als Administrator starten“ und die externe IP, beides abschaltbar
 
 ## 1.4.0
 
-- Detailfenster anpassen: über „Anpassen“ oben rechts jeden Teil einzeln aus- und wieder einblenden, ob Abschnitt, Zeile, Diagramm, Tabellenzeile oder Hinweis
-- Abstände in der Taskleiste einstellbar: zwischen den Anzeigen sowie Rand links und rechts, per Schieberegler oder genau mit − und +
-- Die eigene Farbe für Nebenwerte färbt nur noch Werte wie Ø, Min. und Max., Temperaturen, Lese- und Schreibraten oder Watt; Beschriftungen und Hinweise bleiben grau
+- **Detailfenster anpassen**: jeden Teil einzeln aus- und einblenden, vom Abschnitt bis zum Hinweis
+- **Abstände in der Taskleiste einstellbar**: zwischen den Anzeigen und am Rand
+- **Farbe der Nebenwerte gezielter**: färbt nur noch Werte, Beschriftungen bleiben grau
 
 ## 1.3.0
 
-- Textgröße getrennt einstellbar: Taskleiste, Detailfenster, Statistikfenster und Benachrichtigungen, dazu Überschriften und kleine Texte für sich
-- Detailfenster, Statistikfenster und Benachrichtigungen wachsen mit ihrer Textgröße als Ganzes, damit nichts gequetscht wird
-- Eigene Kurznamen für Prozessor und Grafikkarte, etwa „Ryzen 7“ oder „RTX 4070“, als Überschrift; die volle Bezeichnung bleibt darunter
-- Eigene Farben mit Farbwähler (Farbfeld, Farbton, Hex-Code, zuletzt benutzte Farben) für die Akzentfarbe und für jedes Modul
-- Neue Textfarben für die Werte in der Taskleiste und für kleine Texte und Beschriftungen, dazu eigene Farben für Empfangen und Gesendet
+- **Textgröße getrennt einstellbar**: für Taskleiste, Detail- und Statistikfenster und Benachrichtigungen
+- **Eigene Kurznamen**: für Prozessor und Grafikkarte, etwa „Ryzen 7“ oder „RTX 4070“
+- **Eigene Farben mit Farbwähler**: für Akzent, jedes Modul und die Texte
 
 ## 1.2.0
 
-- Akku-Fenster neu: Ladestand mit Verlauf der letzten 3 Stunden, Zeit bis voll beim Laden und Restlaufzeit im Akkubetrieb, jeweils mit Uhrzeit
-- Lade- und Entladeleistung mit Tabelle Aktuell · Ø · Min. · Max., dazu Spannung und Energiesparmodus
-- „Seit dem Ausstecken“: Laufzeit, verbrauchte Prozent und Wh, Ø-Verbrauch und wie lange ein voller Akku reicht
-- Akku-Zustand: Gesundheit mit Bewertung, Verschleiß, Kapazität jetzt und neu, Ladezyklen, Hersteller, Herstellungsdatum und Temperatur
-- Neue Benachrichtigung „Akku geladen“: meldet beim Laden einen frei wählbaren Stand (z. B. 80 %), ab Werk aus
+- **Neues Akku-Fenster**: Ladestand mit Verlauf, Zeit bis voll und Restlaufzeit
+- **Akku-Zustand**: Gesundheit, Verschleiß, Kapazität und Ladezyklen
+- **Benachrichtigung „Akku geladen“**: bei einem frei wählbaren Ladestand, ab Werk aus
 
 ## 1.1.0
 
-- Keine Beta mehr: die erste fertige Version
-- Netzwerk-Fenster mit interner IP und Gateway; die externe IP nur auf Wunsch (ein Klick auf „Abrufen“, fragt Cloudflare 1.1.1.1, nur solange das Fenster offen ist)
-- Datenverkehr seit dem Start, heute, diesen Monat und insgesamt, lokal gespeichert
-- Neues Statistikfenster für den Datenverkehr: Tag, Woche, Monat, Jahr oder gesamt, eigener Zeitraum per Ziehen im Diagramm, Filter nach Adapter und Richtung, Balken, Linie oder Tabelle, Monatsübersicht, Rekorde, Verteilung nach Adapter und CSV-Export
-- Optionale Datenvolumen-Warnung: Monatsgrenze und Stichtag frei wählbar, Hinweis bei 80 und 100 %
-- CPU- und GPU-Fenster mit Tabelle Aktuell · Ø · Min. · Max. seit dem Start für Last, Temperatur, Verbrauch und mehr
-- Speichermodule unter Sensoren: Steckplatz und Kanal, Hersteller, aktive Timings (CL, tRCD, tRP, tRAS, Command Rate), JEDEC-Standardwerte und Temperatur
-- Alle Detailfenster neu gegliedert in Gruppen und nur so hoch wie ihr Inhalt
-- Datenträger-Fenster nach Laufwerksbuchstaben benannt, das Modell steht im Tooltip
-- Zweizeilige Widgets in der Taskleiste haben überall den gleichen, ruhigeren Zeilenabstand
+- **Erste fertige Version**: keine Beta mehr
+- **Datenverkehr**: lokal gezählt, mit Statistikfenster, CSV-Export und optionaler Volumenwarnung
+- **Mehr Details**: Netzwerk mit IP und Gateway, CPU und GPU mit Ø, Min. und Max., Speicher-Timings
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-7.svg" alt="7 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -758,15 +730,9 @@
 
 ## 1.0.0-beta
 
-- Erste eigene Version, aufgebaut auf windows-stats 0.1.8 von husodrn46
-- Neues Sensoren-Fenster: CPU, GPU, Mainboard, Speichermodule und Laufwerke in Gruppen, jeder Wert mit Durchschnitt und Höchstwert seit dem Start
-- LibreHardwareMonitor lässt sich in den Einstellungen aktualisieren: nur auf Knopfdruck, mit SHA-512-Prüfung, Selbsttest und automatischem Zurückrollen
-- Schlanker: Update-Prüfung, KI-Funktionen und das Über-Fenster sind entfernt, nur noch Deutsch und Englisch
-- Neue Option „Als Administrator starten“ für alle Sensoren; mit Windows startet es dann über die Aufgabenplanung, ohne Nachfrage; liegt es in einem für das Konto beschreibbaren Ordner, warnt es vorher
-- Neue Grundeinstellung: Widgets links mit Temperatur, CPU, GPU, Arbeitsspeicher, Datenträger und Netzwerk, Akzent Lila, größere Schrift und Balken, erweiterte Sensoren an
-- Neues Programmsymbol und eigene Versionsinfo
-- Benachrichtigungen warten, solange ein Vollbildspiel, eine Präsentation oder „Nicht stören“ läuft
-- Mit Administratorrechten über die Aufgabenplanung gestartet, liefert das Sensor-Hilfsprogramm CPU-Temperatur, Leistung und Mainboard-Werte; die Hinweistexte erklären das jetzt richtig
+- **Erste eigene Version**: aufgebaut auf windows-stats von husodrn46
+- **Neues Sensoren-Fenster**: CPU, GPU, Mainboard, Speicher und Laufwerke mit Ø und Höchstwert
+- **Als Administrator starten**: für alle Sensoren, mit Windows über die Aufgabenplanung ohne Nachfrage
 
 <details>
 <summary><picture><img align="absmiddle" src="docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>

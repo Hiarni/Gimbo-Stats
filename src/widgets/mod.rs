@@ -1,5 +1,4 @@
-//! Taskbar widgets: BarChart, LineChart, Mini, Speed, DualChart, Battery.
-//! Every widget draws into a horizontal strip of height `Theme::inner_h`.
+//! Taskbar widgets; each draws into a horizontal strip of height `Theme::inner_h`.
 
 use crate::canvas::{ramp, Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD, usage_color};
 use crate::metrics::MetricsData;
@@ -153,7 +152,6 @@ impl Theme {
     }
 }
 
-// ---------------------------------------------------------------- palette
 
 pub const BLUE: Color = Color::rgb(0x2E, 0x7C, 0xF6);
 
@@ -254,7 +252,7 @@ pub fn is_chart(name: &str) -> bool {
     n.ends_with("_line") || n.ends_with("_chart")
 }
 
-/// "machine/cpu_line" -> ("machine", "cpu_line") (winstats remote names); "cpu_line" -> ("", "cpu_line").
+/// "machine/cpu_line" -> ("machine", "cpu_line"); "cpu_line" -> ("", "cpu_line").
 pub fn split_name(name: &str) -> (&str, &str) {
     match name.find('/') {
         Some(p) => (&name[..p], &name[p + 1..]),
@@ -295,8 +293,8 @@ pub fn is_known(name: &str) -> bool {
     split_name(name).0.is_empty() && catalog_index(name).is_some()
 }
 
-/// Drop unknown names (and "machine/widget" names of the remote machines winstats had) and
-/// duplicates, so config indices line up with the built widget list.
+/// Drop unknown names (also the old "machine/widget" remote names) and duplicates, so config
+/// indices line up with the built widget list.
 pub fn normalize(list: &mut Vec<String>) {
     let mut seen: Vec<String> = Vec::new();
     list.retain(|n| {
@@ -354,7 +352,6 @@ pub fn build(names: &[String]) -> Vec<Box<dyn Widget>> {
         .collect()
 }
 
-// ---------------------------------------------------------------- label column
 
 const LABEL_DIP: f32 = 6.0;
 
@@ -410,7 +407,6 @@ fn history(k: Kind, m: &MetricsData) -> Vec<f32> {
     }
 }
 
-// ---------------------------------------------------------------- CPU bar chart
 
 pub struct CpuBars;
 
@@ -474,7 +470,6 @@ impl Widget for CpuBars {
     }
 }
 
-// ---------------------------------------------------------------- line chart (CPU / GPU / RAM)
 
 pub struct Line(pub Kind);
 
@@ -498,7 +493,6 @@ impl Widget for Line {
     }
 }
 
-// ---------------------------------------------------------------- ring gauge
 
 /// A ring that fills clockwise with the module's load, the percentage inside it and the
 /// vertical label beside it (CPU, memory, GPU).
@@ -587,7 +581,6 @@ impl Widget for Mini {
     }
 }
 
-// ---------------------------------------------------------------- Speed (two rows with dots)
 
 pub struct Speed(pub Kind);
 
@@ -693,7 +686,6 @@ fn two_rows(c: &mut Canvas, t: &Theme, y: i32, f: FontSpec) -> ([i32; 2], (i32, 
 /// The ink of a changing figure: every digit, so the line never moves with the value.
 const DIGITS: &str = "0123456789";
 
-// ---------------------------------------------------------------- Memory text (used over free)
 
 pub struct MemText;
 
@@ -728,7 +720,6 @@ impl Widget for MemText {
     }
 }
 
-// ---------------------------------------------------------------- dual chart (network / disk)
 
 pub struct DualChart(pub Kind);
 
@@ -745,15 +736,13 @@ impl Widget for DualChart {
         let x = x + label_width(t);
         let w = t.s(t.chart_w);
         t.chart_frame(c, x, y, w, t.inner_h);
-        // Stats' network chart: upload / write above the middle, download / read below,
-        // each half scaled to its own peak
+        // upload / write above the middle, download / read below, each half scaled to its own peak
         let (a, b, ca, cb, floor) = pair_history(self.0, m, t);
         let pad = t.s(1.0);
         c.mirror_chart(x + pad, y + pad, w - pad * 2, t.inner_h - pad * 2, &b, &a, cb, ca, floor, t.line_w());
     }
 }
 
-// ---------------------------------------------------------------- Battery
 
 pub struct BatteryWidget;
 
@@ -800,7 +789,6 @@ impl Widget for BatteryWidget {
     }
 }
 
-// ---------------------------------------------------------------- temperature (Sensors module)
 
 /// The CPU and GPU temperatures side by side, each with where it comes from above it, like the
 /// Mini widget (a lone SSD value when neither reports); takes no room on a machine that reports

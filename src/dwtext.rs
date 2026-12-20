@@ -1,12 +1,6 @@
-//! Text through DirectWrite.
-//!
-//! The strip sits on a translucent taskbar, so ClearType (which has to know the colour behind
-//! every pixel) cannot be used, and GDI's grayscale antialiasing is switched off by Segoe UI's
-//! gasp table at small sizes. DirectWrite rasterises grayscale-antialiased, hinted glyphs at any
-//! size, like the Windows 11 taskbar clock. Each string is laid out with IDWriteTextLayout
-//! (shaping, kerning, font fallback, tabular figures), its glyph runs are rasterised into an
-//! 8-bit coverage mask, and the canvas blends the mask in the text colour with the contrast and
-//! gamma correction Direct2D applies to grayscale text (`text_alpha`).
+//! Text through DirectWrite. On a translucent taskbar ClearType cannot be used and GDI turns
+//! grayscale antialiasing off at small Segoe UI sizes (gasp table), so glyph runs are rasterised
+//! into an 8-bit coverage mask and blended with Direct2D's grayscale contrast and gamma (`text_alpha`).
 
 use crate::util::wide;
 use std::cell::RefCell;

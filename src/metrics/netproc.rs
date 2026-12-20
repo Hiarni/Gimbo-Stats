@@ -1,8 +1,6 @@
-//! Network bytes per process from the kernel's network events (ETW provider
-//! Microsoft-Windows-Kernel-Network), the way Resource Monitor counts them. A real-time session
-//! runs only while the network window is open and only with administrator rights (Windows allows
-//! trace sessions to administrators); without them the network window shows a hint instead.
-//! Traffic to the machine itself (127.0.0.1, ::1) is left out, as the adapters do not see it.
+//! Network bytes per process from ETW (Microsoft-Windows-Kernel-Network), as Resource Monitor
+//! counts them. The session runs only while the network window is open and only elevated (trace
+//! sessions need administrator rights). Loopback is left out: the adapters do not see it.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -48,10 +46,10 @@ fn session_name() -> Vec<u16> {
     crate::util::wide(&name)
 }
 
-/// EVENT_TRACE_PROPERTIES with room for the session name after it, as the API wants it.
-/// evntrace.h: FlushTimer counts milliseconds (Windows 8 and later); not in the windows crate.
+/// FlushTimer counts milliseconds (evntrace.h; not in the windows crate).
 const EVENT_TRACE_USE_MS_FLUSH_TIMER: u32 = 0x10;
 
+/// EVENT_TRACE_PROPERTIES with room for the session name after it, as the API wants it.
 fn properties(name: &[u16]) -> Vec<u64> {
     let size = std::mem::size_of::<EVENT_TRACE_PROPERTIES>() + name.len() * 2;
     let mut buf = vec![0u64; size.div_ceil(8)];

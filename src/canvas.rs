@@ -71,8 +71,7 @@ pub fn level_color(v: f32, warm: f32, crit: f32, base: Color) -> Color {
 }
 
 /// The colour at `v` on a ramp of (value, colour) stops in rising order: the first colour
-/// below the first stop, the last above the last, blended in between. Each stop keeps its
-/// exact colour, so a ramp through the old thresholds agrees with the old steps there.
+/// below the first stop, the last above the last, blended in between.
 pub fn ramp(v: f32, stops: &[(f32, Color)]) -> Color {
     let Some(&(first_v, first)) = stops.first() else { return WHITE };
     if v <= first_v {
@@ -88,7 +87,7 @@ pub fn ramp(v: f32, stops: &[(f32, Color)]) -> Color {
 }
 
 /// Colour for a 0..1 utilisation value: `base` up to 0.5, then flowing to yellow at 0.6,
-/// orange at 0.75 and red at 0.9 (the old steps' thresholds).
+/// orange at 0.75 and red at 0.9.
 pub fn usage_color(v: f32, base: Color) -> Color {
     ramp(v, &[(0.5, base), (0.6, YELLOW), (0.75, ORANGE), (0.9, RED)])
 }
@@ -269,11 +268,9 @@ impl Canvas {
         }
     }
 
-    /// Area chart in the style of Stats: an antialiased line over a fill that fades towards the
-    /// baseline. `values` are 0..1, right-aligned (newest at the right edge), resampled to the
-    /// columns like `line_chart`. `fill` carries the colour and opacity right under the line;
-    /// at the baseline a fifth of it is left. With `down` the chart hangs from the top edge
-    /// (the lower half of a mirrored chart).
+    /// Antialiased line over a fill that fades towards the baseline. `values` are 0..1, newest at
+    /// the right edge, resampled like `line_chart`; at the baseline a fifth of `fill` is left.
+    /// With `down` the chart hangs from the top edge (the lower half of a mirrored chart).
     pub fn area_chart(&mut self, x: i32, y: i32, w: i32, h: i32, values: &[f32], line: Color, fill: Color, line_w: f32, down: bool) {
         if w <= 1 || h <= 0 || values.is_empty() {
             return;
@@ -282,9 +279,7 @@ impl Canvas {
         if pts.is_empty() {
             return;
         }
-        // fill, column by column, from the line to the baseline; the fade belongs to the chart,
-        // not to the column: strong at the far edge (100%), faint at the baseline, so peaks glow
-        // and quiet stretches stay calm
+        // the fade belongs to the chart, not the column: strong at the far edge, faint at the baseline
         let hf = h.max(1) as f32;
         for &(px, py) in &pts {
             let col = (px - 0.5).round() as i32;
@@ -347,8 +342,8 @@ impl Canvas {
         }
     }
 
-    /// Mirrored chart for a pair of rates (Stats' network chart): `up` grows upwards from the
-    /// middle, `down` downwards, each half scaled to its own maximum (at least `floor`).
+    /// Mirrored chart for a pair of rates: `up` grows upwards from the middle, `down` downwards,
+    /// each half scaled to its own maximum (at least `floor`).
     pub fn mirror_chart(&mut self, x: i32, y: i32, w: i32, h: i32, up: &[f32], down: &[f32], cu: Color, cd: Color, floor: f32, line_w: f32) {
         let mid = h / 2;
         let norm = |v: &[f32]| -> Vec<f32> {

@@ -82,7 +82,6 @@ impl PageWin {
         true
     }
 
-    /// Shown and brought to the front.
     pub fn front(&mut self) {
         unsafe {
             // (an open maximized window stays maximized; one closed maximized was just placed at

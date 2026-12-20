@@ -480,8 +480,6 @@ static class LhmUpdate
         catch { }
     }
 
-    // ------------------------------------------------------------------ versions, http, json
-
     /// "1.2" -> "1.2.0", "1.2.3.0" -> "1.2.3", build metadata dropped (nuget.org's normal form).
     static string Normalize(string v)
     {

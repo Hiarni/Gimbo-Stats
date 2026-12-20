@@ -1,6 +1,6 @@
-// Update of Gimbo Stats itself from its GitHub releases. Gimbo Stats starts it (by a click in
-// the settings, or once a day when automatic updates are on); swapping the files and restarting
-// is done by Gimbo Stats, which has to stop this helper for it.
+// Update of Gimbo Stats itself from its GitHub releases, started by Gimbo Stats (settings click, or
+// once a day with automatic updates on); Gimbo Stats stops this helper, swaps the files and
+// restarts.
 //
 //   --app-check                       prints  L <version> <zip url> <sha256> <release page>,
 //                                     then N <line> for each line of the release notes
@@ -121,9 +121,8 @@ static class AppUpdate
         return 1;
     }
 
-    /// A library in the sensors folder that its own update made newer than the one in the zip
-    /// stays: the staged copy is dropped. The zip's helper config knows only the zip's versions:
-    /// it is written anew for the libraries that will be there, or a library asking for the
+    /// A library its own update made newer than the zip's stays (the staged copy is dropped). The
+    /// helper config is written anew for the libraries that will be there, or one asking for the
     /// older version would no longer load and the helper would fail at every start.
     static void KeepNewerLibraries(string staging)
     {

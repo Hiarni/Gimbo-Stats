@@ -1,10 +1,7 @@
 name: Build
 
-# Every push builds and tests the package. On main, a version from Cargo.toml without a tag yet
-# becomes a release: tag v<version>, the installer, the zip, the text from CHANGELOG.md / CHANGELOG.en.md
-# (scripts/release-notes.py) with the SHA-256 of both packages. The release starts as a draft: it is
-# signed with the Gimbo release key on the developer's PC and published from there
-# (GitHub-Tools\release-signing\sign-release.py); the app installs no update without that signature.
+# Builds and tests every push. A new version on main becomes a draft release, signed and published
+# from the developer's PC: the app installs no update without that signature.
 on:
   push:
     branches: [main]
@@ -13,7 +10,6 @@ on:
       - 'README*.md'
       - 'CONTRIBUTING.md'
       - 'CODE_SIGNING.md'
-      - 'REPORT.md'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/PULL_REQUEST_TEMPLATE.md'
       - '.github/dependabot.yml'
@@ -22,7 +18,7 @@ on:
 permissions:
   contents: write
 
-# two pushes in a row: one after the other, or both would create the same release
+# two pushes in a row would create the same release
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -33,14 +29,13 @@ jobs:
     timeout-minutes: 40
     env:
       CARGO_TERM_COLOR: never
-      # the same toolchain as the local builds (GNU, its own linker): the runner's other gcc
-      # copies (Strawberry Perl, MinGW) are never used
+      # GNU with its own linker: the runner's other gcc copies (Strawberry Perl, MinGW) stay unused
       RUSTUP_TOOLCHAIN: 1.99.0-x86_64-pc-windows-gnu
       RUSTFLAGS: -C link-self-contained=yes
     steps:
       - uses: actions/checkout@v7
         with:
-          # the write token is for the release step only (GH_TOKEN), not for every build script
+          # the write token only for the release step, not for every build script
           persist-credentials: false
 
       - name: Rust 1.99 (GNU)
@@ -67,17 +62,14 @@ jobs:
                          'sensors\GimboStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing in the package: $f" }
           }
-          # the signature check of the updater (real Gimbo key, refused cases)
           $self = & (Join-Path $dir 'sensors\GimboStats.Sensors.exe') --app-selftest | Out-String
           if ($LASTEXITCODE -ne 0 -or $self.Trim() -ne 'OK') { throw "signature self-test: $self" }
           $exe = Join-Path $dir 'GimboStats.exe'
           $product = (Get-Item $exe).VersionInfo.ProductVersion
           if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
-          # two real samples, without any window
           $out = & $exe --dump 2 500 | Out-String
           if ($out -notmatch '"cpu":' -or $out -notmatch '"summary"') { throw "no samples: $out" }
           Write-Host "Package $env:VERSION ok ($([math]::Round((Get-Item $zip).Length / 1KB)) KB)"
-          # the installer: present, the release version, the package inside
           $setup = "dist\GimboStats-Setup-$env:VERSION-x64.exe"
           if (-not (Test-Path $setup)) { throw "no installer: $setup" }
           $sv = (Get-Item $setup).VersionInfo.ProductVersion
@@ -93,13 +85,12 @@ jobs:
         run: |
           tag="v$VERSION"
           zip="dist/GimboStats-$VERSION-x64.zip"
-          # the installer: the main download
           setup="dist/GimboStats-Setup-$VERSION-x64.exe"
           python scripts/release-notes.py "$VERSION" notes.md "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          # the signing on the developer's PC checks these against the files and signs them
+          # checked against the files when signing
           printf '\n---\n\n| Datei / File | SHA-256 |\n|---|---|\n| `%s` | `%s` |\n| `%s` | `%s` |\n' \
             "$(basename "$setup")" "$(sha256sum "$setup" | cut -d' ' -f1)" "$(basename "$zip")" "$(sha256sum "$zip" | cut -d' ' -f1)" >> notes.md
-          # a draft has no tag yet: the release itself tells whether this version was released
+          # a draft has no tag yet: ask the release itself
           if gh release view "$tag" >/dev/null 2>&1; then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name')
             draft=$(gh release view "$tag" --json isDraft -q .isDraft)
@@ -107,7 +98,7 @@ jobs:
               echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
               exit 0
             fi
-            # a run before failed or this is a draft built again: these packages, back to a draft, sign anew
+            # an earlier run failed or a draft is rebuilt: new packages, back to a draft, sign again
             gh release upload "$tag" "$setup" "$zip" --clobber
             gh release edit "$tag" --notes-file notes.md --draft=true
             exit 0

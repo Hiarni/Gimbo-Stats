@@ -1,27 +1,10 @@
-//! Moving over from Windows Stats (the name until 2.3.5): the first start of Gimbo Stats takes
-//! what the old name left behind, so an update keeps the settings, the traffic statistics and
-//! starting with Windows:
-//!
-//! * a running Windows Stats is asked to close (both would show a strip otherwise);
-//! * `%APPDATA%\WindowsStats` becomes `%APPDATA%\GimboStats` (its log files are renamed too);
-//! * the HKCU Run value "WindowsStats" becomes "GimboStats" for this copy;
-//! * the logon task "WindowsStats" of the administrator option becomes "GimboStats" (needs the
-//!   rights: done by the copy that runs elevated);
-//! * `WindowsStats.exe` and the old sensor helper next to this copy are deleted (a ZIP unpacked
-//!   over the old folder);
-//! * installing (`--install`) also removes the old installation: its folder under
-//!   `%LOCALAPPDATA%\Programs\Windows Stats`, the Start menu shortcut and the Apps entry.
-//!
-//! The in-app update of Windows Stats 2.x looks for `WindowsStats-<v>-x64.zip` in the newest
-//! release (GitHub forwards the old repository name). The releases 3.0.2 to 3.0.5 therefore also
-//! carried that "bridge" package (no longer built: a 2.x now moves over with the installer, whose
-//! `--install` replaces the old installation as above): the Gimbo Stats files plus a copy of `GimboStats.exe` named
-//! `WindowsStats.exe`, which is what the old version swaps in and restarts. Started under the old
-//! name, the program hands over to `GimboStats.exe` next to it (`bridge`), which waits for it to
-//! end and then takes everything over as above, deleting `WindowsStats.exe`.
-//!
-//! Nothing here runs for a separate settings home (`GIMBO_STATS_HOME`, tests): it must never
-//! touch the real installation.
+//! Moving over from the old name Windows Stats, so an update keeps settings, traffic statistics
+//! and starting with Windows: a running Windows Stats is closed (both would show a strip), its
+//! settings folder, Run value and logon task (by the elevated copy) are renamed, its program
+//! files here deleted; `--install` also removes the old installation. Started as
+//! `WindowsStats.exe` (what the old in-app update swaps in), the program hands over to
+//! `GimboStats.exe` (`bridge`). Never runs for a separate settings home (`GIMBO_STATS_HOME`,
+//! tests): it must not touch the real installation.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +13,6 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, HKEY_CURRENT_USER};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
-/// The old names.
 const OLD_DIR: &str = "WindowsStats";
 const OLD_EXE: &str = "WindowsStats.exe";
 const OLD_HELPER: &str = "WindowsStats.Sensors.exe";
@@ -41,13 +23,10 @@ const OLD_TASK: &str = "WindowsStats";
 const OLD_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsStats";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
-/// The program file name since 3.0.0.
 const NEW_EXE: &str = "GimboStats.exe";
 
-/// Started as `WindowsStats.exe` (the bridge package of an update from 2.x): start
-/// `GimboStats.exe` from the same folder with the same arguments and end. True when it was
-/// started (the caller ends at once); false runs on under the old name (no `GimboStats.exe`
-/// next to it, or it could not be started).
+/// Started as `WindowsStats.exe`: start `GimboStats.exe` next to it with the same arguments.
+/// True when started (the caller ends at once); false runs on under the old name.
 pub fn bridge(args: &[String]) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     if !is_old_name(&exe) {
@@ -177,8 +156,7 @@ pub fn before_install() {
 /// installed copy `exe` (not to the unpacked download the installer runs from).
 pub fn installed(dir: &Path, exe: &Path) {
     if real_home() {
-        // a copy adopted in the old folder starts with Windows from there: from the new one now,
-        // before that folder goes
+        // a copy adopted in the old folder starts with Windows from there: switch before it goes
         if let (Some(old_dir), Some(target)) = (dir.parent().map(|b| b.join("Windows Stats")), crate::util::run_entry_target()) {
             if old_dir != dir && Path::new(&target).starts_with(&old_dir) {
                 crate::util::set_run_entry(Some(exe), true);
@@ -247,9 +225,8 @@ fn remove_old_files_in(dir: &Path) {
     }
 }
 
-/// This copy runs in the old default installation (`%LOCALAPPDATA%\Programs\Windows Stats`): a
-/// Windows Stats 2.x that updated itself to Gimbo Stats there. Its Start menu shortcut and Apps
-/// entry point at WindowsStats.exe, which is gone now: Gimbo Stats' own take their place.
+/// This copy runs in the old default installation (`%LOCALAPPDATA%\Programs\Windows Stats`),
+/// updated in place: its Start menu shortcut and Apps entry point at the gone WindowsStats.exe.
 fn adopt_old_install() {
     let Some(here) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
     let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return };

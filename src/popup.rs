@@ -145,7 +145,6 @@ pub struct Popup {
     anchor: RECT,
     tray: RECT,
     light: bool,
-    /// how the window background is drawn: DWM acrylic or the self-drawn layered card
     /// the best background this Windows offers (Layered when DWM refused)
     native: crate::backdrop::Mode,
     /// the background in use: `native`, or the accent policy for "more transparent"
@@ -942,7 +941,6 @@ impl Popup {
     }
 }
 
-// ---------------------------------------------------------------- layout helper
 
 struct Ui<'a> {
     c: &'a mut Canvas,
@@ -1247,7 +1245,6 @@ impl Ui<'_> {
         self.space(10.0);
     }
 
-    // ------------------------------------------------------------ hideable parts
 
     /// A key for the part about to be drawn: window / heading / label, numbered on repeats.
     fn part_key(&mut self, part: &str) -> String {
@@ -1926,7 +1923,6 @@ impl Ui<'_> {
                 self.c.fill_rect((cx + (ex - cx) * f) as i32, (cy + (ey - cy) * f) as i32, 1, 1, self.t.dim.alpha(0.25));
             }
         }
-        // legend
         let lf = self.font(10.0, FW_NORMAL);
         let lx = self.x0 + d + self.t.s(16.0);
         let mut ly = self.y + self.t.s(2.0);
@@ -2139,7 +2135,6 @@ fn pct(v: f32) -> String {
     format!("{}%", (v * 100.0).round() as i32)
 }
 
-// ---------------------------------------------------------------- modules
 
 /// "3.9 GHz" or "800 MHz".
 fn clock_text(mhz: u32) -> String {
@@ -2402,9 +2397,8 @@ fn volt(v: f32) -> String {
 /// value and the running figures read, whether it is a temperature).
 fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::sensorview::Row, fn(f32) -> String, fn(f32) -> String)]) {
     if rows.is_empty() {
-        // without administrator rights the helper reads no CPU power or voltage
-        // (as in the SMART and sensors panels: not while the helper still starts, nor when it
-        // has the rights and only the PawnIO driver is missing)
+        // without administrator rights the helper reads no CPU power or voltage (not while it still
+        // starts, nor when it has the rights and only the PawnIO driver is missing)
         let why = if m.helper_enabled && m.helper.running && !m.helper.elevated { t("popup.needs_admin") } else { t("popup.not_available") };
         ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
         // the clock above still has its average and peak
@@ -3079,7 +3073,6 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     let x_rw = x_temp + w_temp + gap;
     let x_smart = x_rw + w_rw + gap;
 
-    // header
     let head_c = ui.t.dim.alpha(0.85);
     ui.c.draw_text(&heads[0], x_drive, ui.y, fh, head_c);
     ui.c.draw_text(&heads[1], x_vol, ui.y, fh, head_c);

@@ -1,10 +1,6 @@
-//! Command-line modes used by tests, scripts and the installer:
-//!
-//! * `--dump [samples] [interval_ms]` runs the collectors without any window and prints one
-//!   JSON object per sample, then a summary with the cost of collecting (own CPU time, memory).
-//!   `scripts\compare-taskmgr.ps1` compares these values with Windows' own performance counters.
-//! * `--quit` asks a running Gimbo Stats to close (cleanly: the taskbar is put back).
-//! * `--version`, `--help`.
+//! Command-line modes for tests, scripts and the installer. `--dump [samples] [interval_ms]`
+//! prints one JSON object per sample, then the cost of collecting (own CPU time, memory);
+//! `scripts\compare-taskmgr.ps1` compares the values with Windows' performance counters.
 
 use crate::metrics::{Metrics, MetricsData};
 use crate::util::{pcwstr, wide};

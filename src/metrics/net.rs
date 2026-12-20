@@ -1,6 +1,5 @@
-//! Network throughput over the physical interfaces (GetIfTable2): every hardware adapter is
-//! listed for the popup with its own rate, IPv4 and, for Wi-Fi, the network it is joined to;
-//! the widget and the chart sum the interfaces the user has not switched off.
+//! Network throughput per physical adapter (GetIfTable2); the widget and the chart sum the
+//! interfaces the user has not switched off.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -26,7 +25,6 @@ struct IfaceSample {
     speed: u64,
 }
 
-/// One physical adapter as shown in the popup.
 #[derive(Clone, Debug)]
 pub struct NetIface {
     pub luid: u64,
@@ -127,8 +125,7 @@ impl Net {
                 if r.InterfaceAndOperStatusFlags._bitfield & 1 == 0 {
                     continue;
                 }
-                // an unplugged USB adapter (or a disabled one) stays in the table as "not
-                // present": it is gone for the user, unlike a NIC without a cable
+                // an unplugged or disabled USB adapter stays in the table as "not present"
                 if r.OperStatus == IfOperStatusNotPresent {
                     continue;
                 }
@@ -351,7 +348,6 @@ pub fn ipv4_table() -> HashMap<u64, (String, String)> {
     out
 }
 
-/// What a Wi-Fi interface is connected to.
 #[derive(Clone, Default)]
 struct WifiInfo {
     ssid: String,
@@ -361,8 +357,7 @@ struct WifiInfo {
     band: String,
 }
 
-/// Interface GUID -> network, standard and band of the Wi-Fi it is connected to (wlanapi,
-/// Windows 7+).
+/// Interface GUID -> network, standard and band of the joined Wi-Fi (wlanapi).
 fn wifi_info() -> HashMap<GUID, WifiInfo> {
     use windows::Win32::NetworkManagement::WiFi::{dot11_BSS_type_any, WlanGetNetworkBssList, DOT11_PHY_TYPE};
     let mut out = HashMap::new();
@@ -445,9 +440,8 @@ pub const WM_APP_NET: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
 
 static WATCH_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
-/// Subscribe to interface changes: an adapter plugged in or pulled out, a link going up or
-/// down. Each change posts WM_APP_NET to `hwnd`, so the list is refreshed at once instead of
-/// on the next tick. The first notification fires immediately (a self-check in the log).
+/// Post WM_APP_NET to `hwnd` on every interface change (adapter plugged or pulled, link up or
+/// down). The first notification fires at once.
 pub fn watch(hwnd: HWND) {
     use std::sync::atomic::Ordering;
     use windows::Win32::Networking::WinSock::AF_UNSPEC;

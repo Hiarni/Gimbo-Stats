@@ -1,7 +1,6 @@
-//! The traffic statistics window ("Datenverkehr"): what the network adapters moved per hour, day,
-//! week, month and year, from the store in `traffic`. Drawn like the settings window (immediate
-//! mode on the canvas, the clickable areas recorded per paint). Menus, the save dialog and the
-//! reset question run outside the app borrow (see `trafficwin_wndproc` in main.rs).
+//! The traffic statistics window: what the adapters moved per hour, day, week, month and year
+//! (`traffic`). Immediate mode on the canvas; menus and dialogs run outside the app borrow
+//! (see `trafficwin_wndproc` in main.rs).
 
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
@@ -34,7 +33,6 @@ pub enum View {
     Table,
 }
 
-/// The menus of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Menu {
     Adapter,
@@ -688,7 +686,6 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
     }
     ui.y += hh + sh + ui.t.s(14.0);
 
-    // filters
     let (from, to, head) = win.period(today, since);
     {
         let y = ui.y;

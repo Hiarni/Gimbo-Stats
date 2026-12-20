@@ -1,6 +1,5 @@
-//! Threshold notifications as a small card in the corner above the taskbar, drawn like the
-//! popups. The default, and what a copy that is not installed always shows; Windows' own
-//! notifications are an option (Settings > Notifications, `winnotify.rs`).
+//! Threshold notifications as a small card above the taskbar, drawn like the popups: the
+//! default, and always used by a copy that is not installed (Windows' own: `winnotify.rs`).
 
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::util::{pcwstr, wide};

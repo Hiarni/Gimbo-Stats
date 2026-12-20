@@ -116,10 +116,8 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
             }
             s.host.clone()
         };
-        // the name did not resolve (no network yet after start or resume, VPN coming up):
-        // ask again every few seconds instead of giving up for the session
-        // (IPv6 often comes up before IPv4 after a start or wake-up: a name with only IPv6 then
-        // is asked again too, only less often)
+        // unresolved (no network yet after start or resume, VPN coming up): ask again every 5 s;
+        // IPv6 only (it often comes up before IPv4) every minute
         let every = std::time::Duration::from_secs(if v6_only { 60 } else { 5 });
         let retry = probe.is_none() && !cur_host.is_empty() && resolved_at.elapsed() >= every;
         if cur_host != host || retry {
@@ -162,8 +160,7 @@ fn run(st: Arc<(Mutex<State>, Condvar)>) {
                 }
             }
         }
-        // One probe a second; interruptible so turning off takes effect after
-        // an in-flight echo completes.
+        // one probe a second; interruptible, so turning off takes effect after the echo in flight
         let s = m.lock().unwrap();
         let _ = cv.wait_timeout(s, Duration::from_secs(1)).unwrap();
     }

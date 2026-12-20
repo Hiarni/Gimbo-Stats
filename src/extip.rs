@@ -1,6 +1,6 @@
-//! The public (external) IPv4 address. On by default (the settings turn it off); it is asked from
-//! Cloudflare (https://1.1.1.1/cdn-cgi/trace, the line `ip=…`) only while the network popup is
-//! open, at most every few minutes and again after the network changed. Nothing else is sent.
+//! The public IPv4 address, asked from Cloudflare (https://1.1.1.1/cdn-cgi/trace, line `ip=…`)
+//! only while the network popup is open, at most every few minutes and again after a network
+//! change. Nothing else is sent.
 
 use crate::util::{pcwstr, wide};
 use std::sync::Mutex;
@@ -16,7 +16,6 @@ const RETRY: Duration = Duration::from_secs(60);
 pub struct Status {
     /// the last address fetched
     pub ip: Option<String>,
-    /// a request is under way
     pub fetching: bool,
     /// the last request failed (no connection, blocked)
     pub failed: bool,
@@ -66,9 +65,8 @@ pub fn clear() {
     }
 }
 
-/// Called while the network popup is open and the option is on: starts a request on a worker
-/// thread when the address is missing or old. `done` runs on that thread when it finished (to
-/// redraw the popup).
+/// While the network popup is open and the option is on: fetches on a worker thread when the
+/// address is missing or old; `done` runs there afterwards (to redraw the popup).
 pub fn refresh(done: impl FnOnce() + Send + 'static) {
     let gen = {
         let Ok(mut s) = STATE.lock() else { return };

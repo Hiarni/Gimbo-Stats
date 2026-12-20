@@ -1,13 +1,6 @@
-//! Built-in sensors that need neither administrator rights nor a driver:
-//!
-//! * GPU temperature and fan speed from the display driver (D3DKMT adapter performance data,
-//!   what Task Manager shows for dedicated GPUs; 0 means the driver does not report it);
-//! * disk temperature (StorageDeviceTemperatureProperty, NVMe and most SATA drives) and whether
-//!   a disk is an SSD (StorageDeviceSeekPenaltyProperty), through a handle opened without
-//!   read or write access.
-//!
-//! Anything a device does not report comes back as None and is shown as "not available on this
-//! device", never as a made-up number.
+//! Sensors without administrator rights or a driver: GPU temperature and fan from the display
+//! driver (D3DKMT), disk temperature and SSD flag through a handle without read or write access.
+//! What a device does not report is None, never a made-up number.
 
 use crate::util::{pcwstr, wide};
 use windows::Wdk::Graphics::Direct3D::*;
@@ -16,7 +9,6 @@ use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FI
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
 
-/// Readings of one GPU.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GpuSensor {
     pub luid: (u32, i32),
@@ -46,7 +38,7 @@ pub fn gpus() -> Vec<GpuSensor> {
                 pPrivateDriverData: &mut perf as *mut _ as *mut _,
                 PrivateDriverDataSize: std::mem::size_of::<D3DKMT_ADAPTER_PERFDATA>() as u32,
             };
-            // (listed also when its data cannot be read, a card asleep: it is no new adapter later)
+            // listed even when unreadable (a card asleep), so it is no new adapter later
             let ok = D3DKMTQueryAdapterInfo(&mut q).is_ok();
             // tenths of a degree; 0 = not reported
             let temp = (ok && perf.Temperature > 0 && perf.Temperature < 1500).then(|| perf.Temperature as f32 / 10.0);
@@ -85,10 +77,8 @@ fn property(h: HANDLE, id: STORAGE_PROPERTY_ID, out: &mut [u8]) -> Option<u32> {
     Some(got)
 }
 
-/// (temperature °C, SSD) of PhysicalDriveN, each None when the drive does not tell. `ssd` is
-/// what is already known: the seek-penalty question is only asked while it is unknown, and a
-/// hard disk that is spun down is left asleep (None: not asked; reading the temperature would
-/// send it a command and wake it).
+/// (°C, SSD) of PhysicalDriveN, each None when the drive does not tell. `ssd`: what is known; a
+/// spun-down hard disk is left asleep (the temperature query would wake it).
 pub fn disk(index: u32, ssd: Option<bool>) -> Option<(Option<f32>, Option<bool>)> {
     let Some(h) = open_disk(index) else { return Some((None, None)) };
     // also while it is not known yet: the first probe must not spin up a sleeping hard disk

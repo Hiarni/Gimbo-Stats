@@ -1,5 +1,5 @@
-//! Memory modules from the SMBIOS table (structure type 17), read with GetSystemFirmwareTable:
-//! no WMI, no driver, works from Windows 7 on.
+//! Memory modules from the SMBIOS table (structure type 17) via GetSystemFirmwareTable: no WMI,
+//! no driver.
 
 use windows::Win32::System::SystemInformation::{GetSystemFirmwareTable, RSMB};
 
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(channel_id(&module("Controller0-ChannelB-DIMM0", "")).as_deref(), Some("0b"));
         assert_eq!(channel_id(&module("DIMM 0", "P0 CHANNEL A")).as_deref(), Some("a"));
         assert_eq!(channel_id(&module("DIMM_B2", "BANK 1")).as_deref(), Some("b"));
-        // two modules on one channel are one channel, not two (the 3.0.3 fix)
+        // two modules on one channel are one channel, not two
         assert_eq!(channels(&[module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), Some(1));
         assert_eq!(channels(&[module("DIMM_A1", ""), module("DIMM_B1", "")]), Some(2));
         assert_eq!(channels(&[module("", "BANK 0")]), None);

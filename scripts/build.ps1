@@ -3,10 +3,8 @@
   Gimbo Stats build script.
 
 .DESCRIPTION
-  Uses the project-local toolchain (.toolchain: Rust 1.99 GNU) if present, otherwise the cargo on
-  PATH. Builds the release, optionally runs the tests, and packs dist\GimboStats-<version>\
-  (exe, sensor helper, licences, README) into a zip. Icon, version info and manifest are embedded
-  by build.rs; no windres is needed. Needs no administrator rights and changes no system settings.
+  Builds the release with .toolchain (Rust GNU) or the cargo on PATH, optionally runs the tests,
+  and packs dist\GimboStats-<version>\ into a zip and the installer. No administrator rights needed.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
@@ -19,7 +17,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# --- toolchain -------------------------------------------------------------------------------
 $tc = Join-Path $root '.toolchain'
 if (Test-Path (Join-Path $tc 'cargo\bin\cargo.exe')) {
     $env:RUSTUP_HOME = Join-Path $tc 'rustup'
@@ -32,7 +29,6 @@ if (Test-Path (Join-Path $tc 'cargo\bin\cargo.exe')) {
     Write-Error 'cargo not found. Install Rust as described in README.md > "Build".'
 }
 
-# --- build -----------------------------------------------------------------------------------
 & cargo build --release
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
 if ($Test) {
@@ -45,7 +41,6 @@ if (-not (Test-Path $exe)) { throw "no output: $exe" }
 $version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 Write-Host "Built: $exe ($version, $([math]::Round((Get-Item $exe).Length / 1KB)) KB)"
 
-# --- package ---------------------------------------------------------------------------------
 if (-not $NoPackage) {
     $dist = Join-Path $root "dist\GimboStats-$version"
     if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
@@ -59,7 +54,7 @@ if (-not $NoPackage) {
     Copy-Item (Join-Path $root 'scripts\Install.cmd') (Join-Path $dist 'Install.cmd')
     # optional sensor helper (LibreHardwareMonitorLib): needs the .NET SDK to build
     if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-        # built afresh: files of an older build (such as WindowsStats.Sensors.exe before 3.0.0) stay out of the package
+        # built afresh: files of an older build stay out of the package
         $helperOut = Join-Path $root 'target\sensors\bin\Release'
         if (Test-Path $helperOut) { Remove-Item -Recurse -Force $helperOut }
         # the helper carries the release version, so both executables report the same product version
@@ -81,8 +76,7 @@ if (-not $NoPackage) {
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"
-    # the installer, the main download: the same package inside one
-    # exe that installs it for this account (helpers\setup)
+    # the installer: the same package inside one exe (helpers\setup)
     if (Get-Command dotnet -ErrorAction SilentlyContinue) {
         $setupOut = Join-Path $root 'target\setup\bin\Release'
         if (Test-Path $setupOut) { Remove-Item -Recurse -Force $setupOut }
@@ -94,6 +88,4 @@ if (-not $NoPackage) {
     } else {
         Write-Warning 'dotnet not found: no installer built'
     }
-    # no bridge package for Windows Stats 2.x any more (WindowsStats-<v>-x64.zip, 3.0.2 to 3.0.5):
-    # a 2.x moves over with the installer, which replaces the old installation (src/migrate.rs)
 }
