@@ -3387,7 +3387,8 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
 
 fn open_taskmgr() {
     let verb = wide("open");
-    let file = wide("taskmgr.exe");
+    // full path: a bare name goes through HKCU's App Paths, which any program of the user can set
+    let file = wide(&admin::system_exe("taskmgr.exe").to_string_lossy());
     unsafe {
         ShellExecuteW(None, pcwstr(&verb), pcwstr(&file), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
     }

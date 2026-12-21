@@ -439,8 +439,7 @@ pub fn uninstall(quiet: bool) {
             std::process::id(),
             ps_quote(&dir.display().to_string())
         );
-        let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let ps = system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+        let ps = crate::admin::system_exe(r"WindowsPowerShell\v1.0\powershell.exe");
         let _ = std::process::Command::new(ps)
             .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
             .current_dir(std::env::temp_dir())
