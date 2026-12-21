@@ -218,11 +218,12 @@ pub fn format_bytes_rate(bps: f64) -> String {
 /// "12,5 Mbit/s", "1,05 Gbit/s", "850 kbit/s" (decimal units; separator by language).
 pub fn format_bits_rate(bytes_per_s: f64) -> String {
     let b = bytes_per_s.max(0.0) * 8.0;
-    if b < 1e6 {
+    // the unit after rounding: never "1000 kbit/s" or "1000 Mbit/s"
+    if b < 999.5e3 {
         format!("{} kbit/s", format_decimal(b / 1e3, 0))
-    } else if b < 1e9 {
+    } else if b < 999.5e6 {
         let m = b / 1e6;
-        format!("{} Mbit/s", format_decimal(m, if m < 100.0 { 1 } else { 0 }))
+        format!("{} Mbit/s", format_decimal(m, if m < 99.95 { 1 } else { 0 }))
     } else {
         format!("{} Gbit/s", format_decimal(b / 1e9, 2))
     }
@@ -578,6 +579,10 @@ mod tests {
         assert_eq!(format_bytes_rate(1010.0 * 1024.0 * 1024.0), "0.99 GB/s");
         assert_eq!(format_bytes_rate(1010.0 * 1024.0), "1.0 MB/s");
         assert_eq!(format_bytes_rate(1010.0), "1 KB/s");
+        assert_eq!(format_bits_rate(999.7e6 / 8.0), "1.00 Gbit/s");
+        assert_eq!(format_bits_rate(999.6e3 / 8.0), "1.0 Mbit/s");
+        assert_eq!(format_bits_rate(99.97e6 / 8.0), "100 Mbit/s");
+        assert_eq!(format_bits_rate(12.5e6 / 8.0), "12.5 Mbit/s");
     }
 }
 
