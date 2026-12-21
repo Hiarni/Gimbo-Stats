@@ -149,7 +149,7 @@ impl Pdh {
 
     /// Current clock per logical processor in MHz (base clock x performance), the way Task
     /// Manager computes it, indexed by OS index (group * 64 + index; 0 where an instance gave
-    /// no value); instances are "group,index".
+    /// no value); instances are "node,k" (see `numa_nodes`).
     pub fn core_freqs(&self) -> Vec<u32> {
         let (Some(p), Some(b)) = (self.cpu_perf, self.cpu_base) else { return Vec::new() };
         let index_of = cpu_index;
@@ -241,10 +241,39 @@ impl Drop for Pdh {
     }
 }
 
-/// OS index of a processor instance "group,index" (group * 64 + index); None for "_Total".
+/// OS indexes of each NUMA node's processors: "Processor Information" names its instances
+/// "node,k" (also within one processor group, e.g. two sockets), k counting the node's own.
+fn numa_nodes() -> &'static [Vec<usize>] {
+    static NODES: std::sync::OnceLock<Vec<Vec<usize>>> = std::sync::OnceLock::new();
+    NODES.get_or_init(|| {
+        use windows::Win32::System::SystemInformation::GROUP_AFFINITY;
+        use windows::Win32::System::Threading::{GetNumaHighestNodeNumber, GetNumaNodeProcessorMaskEx};
+        let mut highest = 0u32;
+        if unsafe { GetNumaHighestNodeNumber(&mut highest) }.is_err() {
+            return Vec::new();
+        }
+        (0..=highest.min(1023))
+            .map(|node| {
+                let mut a = GROUP_AFFINITY::default();
+                if !unsafe { GetNumaNodeProcessorMaskEx(node as u16, &mut a) }.as_bool() {
+                    return Vec::new();
+                }
+                (0..usize::BITS as usize).filter(|b| (a.Mask >> b) & 1 == 1).map(|b| a.Group as usize * 64 + b).collect()
+            })
+            .collect()
+    })
+}
+
+/// OS index (group * 64 + bit) of a processor instance; None for "_Total".
 fn cpu_index(name: &str) -> Option<usize> {
-    let (g, i) = name.split_once(',')?;
-    Some(g.parse::<usize>().ok()? * 64 + i.parse::<usize>().ok()?)
+    cpu_index_in(name, numa_nodes())
+}
+
+/// `nodes`: each node's processors; without them node * 64 + k (right for one node per group).
+fn cpu_index_in(name: &str, nodes: &[Vec<usize>]) -> Option<usize> {
+    let (n, k) = name.split_once(',')?;
+    let (n, k) = (n.parse::<usize>().ok()?, k.parse::<usize>().ok()?);
+    nodes.get(n).and_then(|list| list.get(k)).copied().or(Some(n * 64 + k))
 }
 
 #[cfg(test)]
@@ -267,9 +296,20 @@ mod tests {
 
     #[test]
     fn processor_instances_map_to_os_indexes_and_totals_to_none() {
-        assert_eq!(super::cpu_index("0,5"), Some(5));
-        assert_eq!(super::cpu_index("1,3"), Some(67));
-        assert_eq!(super::cpu_index("0,_Total"), None);
-        assert_eq!(super::cpu_index("_Total"), None);
+        let none: &[Vec<usize>] = &[];
+        assert_eq!(super::cpu_index_in("0,5", none), Some(5));
+        assert_eq!(super::cpu_index_in("1,3", none), Some(67));
+        assert_eq!(super::cpu_index_in("0,_Total", none), None);
+        assert_eq!(super::cpu_index_in("_Total", none), None);
+        // two sockets in one processor group: node 1 holds processors 12..23
+        let two = [(0..12).collect::<Vec<_>>(), (12..24).collect()];
+        assert_eq!(super::cpu_index_in("0,5", &two), Some(5));
+        assert_eq!(super::cpu_index_in("1,3", &two), Some(15));
+        assert_eq!(super::cpu_index_in("1,_Total", &two), None);
+        // this PC: every processor of node 0 under its own number
+        let here = super::numa_nodes();
+        if here.len() == 1 {
+            assert!(here[0].iter().enumerate().all(|(k, &i)| k == i));
+        }
     }
 }
