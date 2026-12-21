@@ -315,6 +315,8 @@ impl Supervisor {
                 if g.last_batch.is_some() {
                     g.last_batch = Some(now);
                 }
+                // the values from before the sleep are not live: none until the next batch
+                g.readings.clear();
             }
         }
     }
