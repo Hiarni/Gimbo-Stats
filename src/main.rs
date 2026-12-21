@@ -542,8 +542,10 @@ fn main() {
     }
     let updated_from = updated_from.filter(|v| !v.is_empty() && !first_run);
     let (collector, first) = Collector::start(hidden, collector::Settings::from_config(&cfg));
+    // (without a first sample every device looks absent: the widgets then stay as they are)
+    let fed = first.is_some();
     let metrics = first.unwrap_or_default();
-    if first_run {
+    if first_run && fed {
         let before = cfg.widgets.len();
         drop_unfed(&mut cfg.widgets, &metrics);
         if cfg.widgets.len() != before {
