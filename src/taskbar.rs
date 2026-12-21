@@ -351,7 +351,8 @@ impl Taskbar {
     pub fn restore(&self) {
         if let (Some(rebar), Some(orig)) = (self.rebar, self.rebar_original()) {
             unsafe {
-                let _ = MoveWindow(rebar, orig.left, orig.top, orig.right - orig.left, orig.bottom - orig.top, true);
+                // asynchronous like `place`: a hanging Explorer must not hold up quitting
+                let _ = SetWindowPos(rebar, None, orig.left, orig.top, orig.right - orig.left, orig.bottom - orig.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
             }
         }
     }
