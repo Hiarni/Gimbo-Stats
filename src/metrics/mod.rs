@@ -294,6 +294,10 @@ pub struct Metrics {
     gpu_luids: Vec<(u32, i32)>,
     /// the helper's GPU readings freeze on the old driver: the collector restarts it
     pub gpu_changed: bool,
+    /// an adapter came that was not there a sample before: a bigger card may be back (eco mode,
+    /// eGPU), also with a LUID seen before
+    gpu_new: bool,
+    gpu_last: Vec<(u32, i32)>,
     /// battery packs are costly to read (device listing, several driver calls)
     packs_due: std::time::Instant,
     procs: processes::Processes,
@@ -375,6 +379,8 @@ impl Metrics {
             gpu_misses: 0,
             gpu_luids: Vec::new(),
             gpu_changed: false,
+            gpu_new: false,
+            gpu_last: Vec::new(),
             packs_due: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             cpu_order,
@@ -536,20 +542,31 @@ impl Metrics {
     /// The card after a driver update (it comes back under a new LUID): found again, at most once
     /// a minute, also with no window open, as the taskbar's GPU load and temperature go by it.
     fn refind_gpu(&mut self) {
+        // (no memory counter, as in a VM: nothing tells a lost card)
+        if !self.pdh.as_ref().is_some_and(|p| p.gpu_mem_available()) {
+            return;
+        }
         let dedicated = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid));
-        if dedicated.is_some() {
+        if dedicated.is_some() && !self.gpu_new {
             self.gpu_misses = 0;
             return;
         }
+        // (at most once a minute: a laptop's card that sleeps leaves the list and comes back often)
         if self.gpu_dev.luid.is_empty() || std::time::Instant::now() < self.gpu_retry {
             return;
         }
+        let recheck = std::mem::take(&mut self.gpu_new);
         self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
-        // ignored; after 10 misses the card is gone for good and the smaller one is taken
         let g = gpu::Gpu::new();
         let smaller = g.vram_total < self.gpu_dev.vram_total;
-        if smaller && !g.luid.is_empty() {
+        if dedicated.is_some() {
+            // the card shown is still there: only a bigger one that came back replaces it
+            if !recheck || g.luid.is_empty() || g.vram_total <= self.gpu_dev.vram_total {
+                return;
+            }
+        } else if smaller && !g.luid.is_empty() {
+            // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
+            // ignored; after 10 misses the card is gone for good and the smaller one is taken
             self.gpu_misses = self.gpu_misses.saturating_add(1);
         }
         if !g.luid.is_empty() && (!smaller || self.gpu_misses >= 10) {
@@ -671,6 +688,9 @@ impl Metrics {
         // an adapter never seen before (a driver update gives the card a new one; a powered-down
         // card of a laptop leaves the list and comes back with its old one: no change)
         self.gpu_changed |= note_adapters(&mut self.gpu_luids, gpus.iter().map(|g| g.luid));
+        let now: Vec<(u32, i32)> = gpus.iter().map(|g| g.luid).collect();
+        self.gpu_new |= !self.gpu_last.is_empty() && now.iter().any(|l| !self.gpu_last.contains(l));
+        self.gpu_last = now;
         let luid = |g: &sensors::GpuSensor| format!("luid_0x{:08X}_0x{:08X}", g.luid.1 as u32, g.luid.0);
         if gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));

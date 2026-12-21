@@ -85,6 +85,10 @@ impl Pdh {
         (!mine.is_empty()).then(|| mine.iter().sum::<f64>().max(0.0) as u64)
     }
 
+    pub fn gpu_mem_available(&self) -> bool {
+        self.gpu_mem.is_some()
+    }
+
     pub fn gpu_available(&self) -> bool {
         self.gpu.is_some()
     }
