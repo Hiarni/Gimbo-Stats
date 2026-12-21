@@ -31,6 +31,8 @@ pub struct Settings {
     pub growth: bool,
     /// the drive-temperature alert rule is on (the helper reads the drives now and then)
     pub disk_alert: bool,
+    /// the free-space alert rule is on (the fixed drives are looked at once a minute)
+    pub disk_free: bool,
 }
 
 impl Settings {
@@ -46,6 +48,7 @@ impl Settings {
             capture: cfg.alerts.iter().any(|r| r.enabled && r.metric.is_capture()),
             growth: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::MemGrowth),
             disk_alert: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::DiskTemp),
+            disk_free: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::DiskFree),
         }
     }
 }
@@ -193,6 +196,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     let mut growth_at = Instant::now();
     let mut popup: Option<crate::widgets::Kind> = None;
     helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, settings.disk_alert));
+    DISK_FREE.store(settings.disk_free, std::sync::atomic::Ordering::Relaxed);
     let interval = |s: &Settings| Duration::from_millis(s.interval_ms.clamp(250, 60_000) as u64);
     let mut next = Instant::now() + interval(&settings);
     let mut slow_logged = 0u32;
@@ -215,6 +219,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     }
                     metrics.cpu_utility = s.cpu_utility;
                     metrics.disk_alert = s.disk_alert;
+                    DISK_FREE.store(s.disk_free, std::sync::atomic::Ordering::Relaxed);
                     if s != settings {
                         publish(&metrics);
                     }
@@ -420,6 +425,7 @@ static TEMPS: std::sync::Mutex<Option<crate::metrics::TempRequest>> = std::sync:
 static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// A window opened: the physical disks are looked for again at once (one plugged in since).
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DISK_FREE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The slow jobs: lowest drive and physical disks once a minute, the drive list every second while
 /// a window shows it, drive temperatures on request. Traffic saving has its own thread, so a
@@ -435,7 +441,8 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
         for n in 0u64.. {
             let mut out = Vec::new();
             if n % 60 == 0 {
-                out.push(Chore::LowDrive(crate::metrics::drives::lowest_fixed()));
+                // only for the free-space alert: nothing else shows it
+                out.push(Chore::LowDrive(if DISK_FREE.load(Relaxed) { crate::metrics::drives::lowest_fixed() } else { None }));
             }
             // the disks were found at the start
             if RESCAN.swap(false, Relaxed) || (n > 0 && n % 60 == 0) {
