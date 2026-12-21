@@ -241,12 +241,37 @@ impl Taskbar {
     /// Floating strip at `want` (screen coords), above the taskbar; only when it moved, is
     /// hidden or covered (not on every frame: that is work for the window manager each time).
     fn place_floating(&self, hwnd: HWND, want: RECT) {
+        if self.slid_away() {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            self.placed.set(None);
+            return;
+        }
         let same = self.placed.get() == Some(want);
         self.placed.set(Some(want));
         unsafe {
             if !same || !IsWindowVisible(hwnd).as_bool() || self.covers(hwnd) {
                 let _ = SetWindowPos(hwnd, HWND_TOPMOST, want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
+        }
+    }
+
+    /// An auto-hidden taskbar slid (partly) off its monitor: the floating strip goes with it, or
+    /// its edge would lie on the strip of pixels Windows watches to bring the taskbar back.
+    fn slid_away(&self) -> bool {
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        unsafe {
+            let mut r = RECT::default();
+            if GetWindowRect(self.tray, &mut r).is_err() {
+                return false;
+            }
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(MonitorFromWindow(self.tray, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+                return false;
+            }
+            let m = mi.rcMonitor;
+            r.left < m.left || r.top < m.top || r.right > m.right || r.bottom > m.bottom
         }
     }
 
