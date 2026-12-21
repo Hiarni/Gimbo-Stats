@@ -1730,7 +1730,10 @@ impl Ui<'_> {
         let bar_w = self.right() - bar_x - value_w - self.t.s(8.0);
         let bar_h = self.t.s(6.0);
         let by = self.y + (h - bar_h) / 2;
+        // a fixed column: a wider window would not show more of the label (only the tooltip)
+        let before = self.overflow;
         self.clipped(label, self.x0 + self.indent, self.y, label_w - self.indent, f, self.t.text);
+        self.overflow = before;
         self.c.fill_round_rect(bar_x, by, bar_w, bar_h, bar_h as f32 / 2.0, self.t.dim.alpha(0.18));
         let fw = (bar_w as f32 * frac.clamp(0.0, 1.0)).round() as i32;
         if fw > 0 {
@@ -3060,7 +3063,12 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
             None => {}
         }
     }
-    w_drive = w_drive.min(ui.w * 3 / 10);
+    let cap = ui.w * 3 / 10;
+    if w_drive > cap {
+        // the column gets only 3/10 of a wider window: ask for all of it at once
+        ui.overflow = ui.overflow.max((w_drive - cap) * 10 / 3 + 1);
+        w_drive = cap;
+    }
     let min_vol = ui.t.s(170.0);
     let mut w_vol = ui.w - w_drive - w_temp - w_rw - w_smart - gap * 4;
     if w_vol < min_vol {
