@@ -1433,7 +1433,8 @@ impl App {
     /// Updates: the card after an update, the daily check, installing what it found when no
     /// window is open (or saying so when installing is left to the user).
     fn tick_update(&mut self) {
-        if self.ticks == 3 {
+        // (the card waits while a game or presentation runs in full screen, like the other notes)
+        if self.ticks >= 3 && self.updated_from.is_some() && !self.fullscreen_hidden && !notifications_quiet() {
             if let Some(old) = self.updated_from.take() {
                 let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
                 self.notify(&t("update.done_title"), &body, ClickAction::None);
@@ -1456,7 +1457,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !lhm::installing();
+                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !notifications_quiet() && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
