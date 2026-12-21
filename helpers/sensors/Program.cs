@@ -627,14 +627,6 @@ sealed class DriveWorker
         try
         {
             var dir = Log.Dir();
-            // older markers in the temp folder (also under the former app name): moved over once
-            var temp = Path.GetTempPath();
-            foreach (var old in Directory.GetFiles(temp, "WindowsStats.Sensors.drive*.*")) File.Delete(old);
-            foreach (var old in Directory.GetFiles(temp, "GimboStats.Sensors.*"))
-            {
-                var to = Path.Combine(dir, Path.GetFileName(old));
-                try { if (File.Exists(to)) File.Delete(old); else File.Move(old, to); } catch { }
-            }
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crashed")) File.Delete(old);
             foreach (var old in Directory.GetFiles(dir, "GimboStats.Sensors.drive*.crash")) File.Delete(old);
             var left = Directory.GetFiles(dir, "GimboStats.Sensors.drive*.reading");
@@ -922,10 +914,15 @@ static class Log
 {
     static readonly object Gate = new object();
 
+    static readonly bool Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+
     /// The folder of Gimbo Stats' own files (also the crash markers: a cleaned-up temp folder
-    /// would lose them, and a drive that crashes the helper would be tried again).
+    /// would lose them, and a drive that crashes the helper would be tried again). Elevated: the
+    /// helper's own folder, as files are deleted and replaced here and the user's folders can be
+    /// redirected (a junction) onto any file.
     public static string Dir()
     {
+        if (Elevated) return AppDomain.CurrentDomain.BaseDirectory;
         string dir = Environment.GetEnvironmentVariable("GIMBO_STATS_HOME");
         if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboStats");
         Directory.CreateDirectory(dir);
