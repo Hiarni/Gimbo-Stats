@@ -522,29 +522,6 @@ impl Metrics {
         // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
         // only this program's own, which is next to nothing
         let dedicated = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid));
-        if dedicated.is_some() {
-            self.gpu_misses = 0;
-        }
-        if dedicated.is_none() && !self.gpu_dev.luid.is_empty() && std::time::Instant::now() >= self.gpu_retry {
-            // the adapter was restarted (driver update): found again, at most once a minute
-            self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
-            // ignored; after 10 misses the card is gone for good and the smaller one is taken
-            let g = gpu::Gpu::new();
-            let smaller = g.vram_total < self.gpu_dev.vram_total;
-            if smaller && !g.luid.is_empty() {
-                self.gpu_misses = self.gpu_misses.saturating_add(1);
-            }
-            if !g.luid.is_empty() && (!smaller || self.gpu_misses >= 10) {
-                self.gpu_misses = 0;
-                self.gpu_dev = g;
-                self.gpu_dev.update();
-                d.gpu_name = self.gpu_dev.name.clone();
-                d.gpu_adapters = self.gpu_dev.adapters.clone();
-                d.gpu_primary = self.gpu_dev.primary().cloned();
-                d.vram_total = self.gpu_dev.vram_total;
-            }
-        }
         d.vram_used = dedicated.unwrap_or(self.gpu_dev.vram_used);
         d.vram_budget = self.gpu_dev.vram_budget;
         // (the battery's detail comes with every sample; its packs change slowly: every 30 s)
@@ -556,14 +533,46 @@ impl Metrics {
         }
     }
 
+    /// The card after a driver update (it comes back under a new LUID): found again, at most once
+    /// a minute, also with no window open, as the taskbar's GPU load and temperature go by it.
+    fn refind_gpu(&mut self) {
+        let dedicated = self.pdh.as_ref().and_then(|p| p.gpu_dedicated(&self.gpu_dev.luid));
+        if dedicated.is_some() {
+            self.gpu_misses = 0;
+            return;
+        }
+        if self.gpu_dev.luid.is_empty() || std::time::Instant::now() < self.gpu_retry {
+            return;
+        }
+        self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
+        // ignored; after 10 misses the card is gone for good and the smaller one is taken
+        let g = gpu::Gpu::new();
+        let smaller = g.vram_total < self.gpu_dev.vram_total;
+        if smaller && !g.luid.is_empty() {
+            self.gpu_misses = self.gpu_misses.saturating_add(1);
+        }
+        if !g.luid.is_empty() && (!smaller || self.gpu_misses >= 10) {
+            self.gpu_misses = 0;
+            self.gpu_dev = g;
+            self.gpu_dev.update();
+            let d = &mut self.data;
+            d.gpu_name = self.gpu_dev.name.clone();
+            d.gpu_adapters = self.gpu_dev.adapters.clone();
+            d.gpu_primary = self.gpu_dev.primary().cloned();
+            d.vram_total = self.gpu_dev.vram_total;
+        }
+    }
+
     pub fn update(&mut self, details: bool) {
-        let d = &mut self.data;
         self.cpu.update();
         // one PDH collection per tick feeds CPU utility, clocks, disk and GPU
         if let Some(p) = self.pdh.as_mut() {
             p.gpu_luid.clone_from(&self.gpu_dev.luid);
             p.update();
         }
+        self.refind_gpu();
+        let d = &mut self.data;
         let utility = if self.cpu_utility { self.pdh.as_ref().and_then(|p| p.cpu_utility()) } else { None };
         match utility {
             Some((total, per)) if per.len() >= self.cpu_order.len() => {
