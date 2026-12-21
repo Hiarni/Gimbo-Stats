@@ -310,8 +310,13 @@ fn fullscreen_active(own: HWND, tray: HWND) -> bool {
 /// presentation, a full-screen app ("busy"), the quiet first hour after Windows was set up, or
 /// Do not disturb / Focus (not part of the shell's state: the notification mode tells).
 fn notifications_quiet() -> bool {
-    let shell = unsafe { matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE || s == QUNS_QUIET_TIME) };
-    shell || DO_NOT_DISTURB.load(std::sync::atomic::Ordering::Relaxed)
+    let shell = unsafe { matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_QUIET_TIME) };
+    full_screen_app() || shell || DO_NOT_DISTURB.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A game, presentation or other app runs in full screen (not Do not disturb, which may stay on).
+fn full_screen_app() -> bool {
+    unsafe { matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE) }
 }
 
 /// Do not disturb / Focus is on (Windows' notification mode), kept by `watch_do_not_disturb`.
@@ -942,7 +947,9 @@ impl App {
         if fs != self.fullscreen_hidden {
             self.fullscreen_hidden = fs;
             unsafe {
-                let _ = ShowWindow(self.bar, if fs { SW_HIDE } else { SW_SHOWNA });
+                // (back only where the taskbar is: an auto-hidden one may still be slid away)
+                let away = self.taskbar.as_ref().is_some_and(|t| t.slid_away());
+                let _ = ShowWindow(self.bar, if fs || away { SW_HIDE } else { SW_SHOWNA });
             }
             if fs {
                 self.popup.hide("fullscreen");
@@ -1459,7 +1466,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !notifications_quiet() && !lhm::installing();
+                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !full_screen_app() && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);

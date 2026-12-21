@@ -259,7 +259,7 @@ impl Taskbar {
 
     /// An auto-hidden taskbar slid (partly) off its monitor: the floating strip goes with it, or
     /// its edge would lie on the strip of pixels Windows watches to bring the taskbar back.
-    fn slid_away(&self) -> bool {
+    pub fn slid_away(&self) -> bool {
         use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
         unsafe {
             let mut r = RECT::default();
