@@ -341,6 +341,9 @@ impl Popup {
         self.mouse = None;
         if !same {
             self.locks.clear();
+            // another kind of window opens as it is shown, as after a click elsewhere
+            self.editing = false;
+            self.drag = None;
         }
         self.frozen = None;
         true
