@@ -2285,8 +2285,9 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         // remove, down, up from the right; on a taskbar at the side of the screen a chart can
         // also take the free height (stretch)
         let mut x = ui.x + ui.w - ui.t.s(16.0) - bw;
+        // (the last one stays: without a widget nothing is left to click to get back here)
         let mut buttons = vec![
-            ("\u{2715}", true, false, {
+            ("\u{2715}", n > 1, false, {
                 let nm = name.clone();
                 cfg_fx(move |c| c.widgets.retain(|w| *w != nm))
             }),
