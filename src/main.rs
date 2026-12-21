@@ -119,6 +119,9 @@ const CLASS_DRIVES: &str = "GimboStatsDrives";
 struct App {
     /// the start's "settings file broken" notice, held while a game or Do not disturb is on
     broken_notice: Option<(String, bool)>,
+    /// first start without a first sample: the widgets this machine cannot feed go with the
+    /// first one that comes
+    unfed_pending: bool,
     cfg: Config,
     hidden: HWND,
     bar: HWND,
@@ -574,6 +577,7 @@ fn main() {
             bar: HWND::default(),
             taskbar: None,
             collector: Some(collector),
+            unfed_pending: first_run && !fed,
             metrics,
             canvas: Canvas::new(),
             widgets,
@@ -1210,6 +1214,14 @@ impl App {
                 None => anim::Glide::of(&self.metrics),
             };
             self.metrics = d;
+            if std::mem::take(&mut self.unfed_pending) {
+                let before = self.cfg.widgets.len();
+                drop_unfed(&mut self.cfg.widgets, &self.metrics);
+                if self.cfg.widgets.len() != before {
+                    self.cfg.save();
+                    self.widgets = widgets::build(&self.cfg.widgets);
+                }
+            }
             self.glider = if self.animations() && !self.fullscreen_hidden {
                 anim::Glider::start(shown, anim::Glide::of(&self.metrics))
             } else {
