@@ -11,8 +11,9 @@ pub type Day = i32;
 
 /// Hours kept per hour (the "day" view and its navigation); older ones live on as days.
 const HOURS_KEPT: i32 = 62;
-/// How often the store is written while counting.
-const SAVE_EVERY_SECS: u64 = 60;
+/// How often the store is written while counting (the whole file each time; quitting, sleep and
+/// logging off write at once, a crash or power cut loses at most this much).
+const SAVE_EVERY_SECS: u64 = 600;
 
 /// Day number of a civil date (proleptic Gregorian).
 pub fn day_of(y: i32, m: u32, d: u32) -> Day {
