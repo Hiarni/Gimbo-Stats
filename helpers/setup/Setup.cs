@@ -16,6 +16,8 @@ using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 
 static class Setup
@@ -30,9 +32,14 @@ static class Setup
     static int Main(string[] args)
     {
         bool quiet = args.Any(a => QuietSwitches.Contains(a.Trim().ToLowerInvariant()));
-        string tmp = Path.Combine(Path.GetTempPath(), "GimboStats-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 12));
+        bool elevated = Elevated();
+        // elevated: under the Windows temp folder, in a folder only administrators can change (the
+        // user's %TEMP% is open to every program of the user, and the package then runs elevated)
+        string root = elevated ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") : Path.GetTempPath();
+        string tmp = Path.Combine(root, "GimboStats-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 12));
         try
         {
+            if (elevated) Directory.CreateDirectory(tmp, AdminsOnly());
             Unpack(tmp);
             string exe = Path.Combine(tmp, "GimboStats.exe");
             if (!File.Exists(exe)) throw new FileNotFoundException("GimboStats.exe is missing in the setup", exe);
@@ -63,6 +70,21 @@ static class Setup
                 catch { Thread.Sleep(300); }
             }
         }
+    }
+
+    static bool Elevated()
+    {
+        using (var id = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    static DirectorySecurity AdminsOnly()
+    {
+        var sec = new DirectorySecurity();
+        sec.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid })
+            sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid, null), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        return sec;
     }
 
     /// The package inside this file, unpacked into `dir` (nothing outside it, whatever the names
