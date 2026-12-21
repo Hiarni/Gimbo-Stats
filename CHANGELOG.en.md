@@ -12,6 +12,34 @@
 
 </div>
 
+## 3.5.6
+
+- **14 fixes**: mainly protecting the elevated copy, full screen, the graphics card after a driver update and an auto-hidden taskbar
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-14.svg" alt="14 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Running as administrator, Task Manager starts from System32, not through a registry entry any program of the user can change |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The sensor helper and the uninstaller run without the .NET variables that can load foreign code |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A portable copy in a writable folder (such as a ZIP opened in Explorer) no longer starts with administrator rights the first time |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Setup run as administrator unpacks into a protected folder instead of the user's temp folder |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Automatic updates and the "updated" card wait while a game or presentation runs in full screen |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The graphics card is found again after a driver update even with no window open; load and temperature in the strip no longer come from every graphics chip |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | CPU cores and clocks assigned correctly on PCs with several NUMA nodes (two sockets, Threadripper) |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | A window no longer grows wider on every redraw when a label is too long |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Customise mode ends when another detail window is opened instead |
+| <picture><img src="https://img.shields.io/badge/Data_traffic-8B5CF6?style=flat-square" alt="Data traffic"></picture> | The filter row wraps with large text, "Clear filters" stays inside the window |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The last widget can no longer be removed (without one, no click led back) |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A first start without a first sample no longer drops the GPU and battery widgets |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip no longer covers the edge of an auto-hidden taskbar |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: quitting no longer waits for a hanging Explorer |
+
+</details>
+
 ## 3.5.5
 
 - **20 fixes**: mainly the administrator option, the settings file, traffic and the floating strip

@@ -12,6 +12,34 @@
 
 </div>
 
+## 3.5.6
+
+- **14 Fehlerbehebungen**: u. a. Schutz der Kopie mit Administratorrechten, Vollbild, Grafikkarte nach Treiber-Update und ausgeblendete Taskleiste
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-14.svg" alt="14 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Mit Administratorrechten startet der Task-Manager aus System32, nicht über einen Registry-Eintrag, den jedes Programm des Benutzers ändern kann |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Sensor-Helfer und Deinstallation laufen ohne die .NET-Variablen, über die fremder Code geladen werden kann |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine tragbare Kopie an einem beschreibbaren Ort (etwa eine im Explorer geöffnete ZIP) startet beim ersten Mal nicht mit Administratorrechten |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Setup mit Administratorrechten entpackt in einen geschützten Ordner statt in den Temp-Ordner des Benutzers |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Automatisches Update und die Karte „aktualisiert“ warten, solange ein Spiel oder eine Präsentation im Vollbild läuft |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Die Grafikkarte wird nach einem Treiber-Update auch ohne offenes Fenster wiedergefunden; Last und Temperatur in der Leiste kommen nicht mehr von allen Grafikchips |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | CPU-Kerne und Takte auf Rechnern mit mehreren NUMA-Knoten (zwei Sockel, Threadripper) richtig zugeordnet |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ein Fenster wird bei zu langer Beschriftung nicht mehr mit jedem Neuzeichnen breiter |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Der Anpassen-Modus endet, wenn statt des offenen ein anderes Detailfenster geöffnet wird |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die Filterzeile bricht bei großer Schrift um, „Filter zurücksetzen“ bleibt im Fenster |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Das letzte Widget lässt sich nicht mehr entfernen (ohne Widget führte kein Klick zurück) |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein erster Start ohne erste Messung entfernt keine GPU- und Akku-Widgets mehr |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste verdeckt den Rand einer automatisch ausgeblendeten Taskleiste nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: Beenden wartet nicht mehr auf einen hängenden Explorer |
+
+</details>
+
 ## 3.5.5
 
 - **20 Fehlerbehebungen**: u. a. Administrator-Option, Einstellungsdatei, Datenverkehr und schwebende Leiste
