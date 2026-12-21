@@ -289,8 +289,9 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                                 };
                                 let before = ids(&metrics);
                                 metrics.set_disks(found);
-                                // the helper opens the drives once at its start: a USB disk plugged
-                                // in or out since needs a new one (a planned restart, no crash)
+                                // the library in the helper notices drives itself, but a USB disk
+                                // plugged in later got no SMART values that way (3.0.16): a new
+                                // helper (a planned restart, no crash)
                                 if !before.is_empty() && before != ids(&metrics) {
                                     crate::log!("drives changed: restarting the sensor helper");
                                     helper.restart();

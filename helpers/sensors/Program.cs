@@ -176,8 +176,8 @@ static class Program
             {
                 if (storageOpen)
                 {
-                    // every drive the library has gets its worker, a gone one's ends (the library
-                    // lists the drives once when opened: for one plugged in later the app restarts us)
+                    // the library adds and removes a drive plugged in or out by itself (a new
+                    // object each time): every drive it has gets its worker, a gone one's ends
                     try
                     {
                         var now = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).ToList();
