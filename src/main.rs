@@ -977,11 +977,8 @@ impl App {
         self.bar = HWND::default();
         // the new window starts visible; the full-screen check hides it again if need be
         self.fullscreen_hidden = false;
-        if let Some(tb) = &self.taskbar {
-            tb.restore();
-        }
         self.floating = true;
-        self.taskbar = taskbar::find(true);
+        self.taskbar = taskbar::reopen(self.taskbar.as_ref(), true);
         self.watch_floating(true);
         // the other strips follow (made again by the next tick)
         self.drop_others();
@@ -1021,12 +1018,8 @@ impl App {
         self.auto_floating = false;
         self.attach_failures = 0;
         self.watch_floating(false);
-        // Windows 10: the floating strip had the task list shrunk too; measured shrunk, it
-        // would stay so (also after quitting)
-        if let Some(tb) = &self.taskbar {
-            tb.restore();
-        }
-        self.taskbar = taskbar::find(false);
+        // Windows 10: the floating strip had the task list shrunk too
+        self.taskbar = taskbar::reopen(self.taskbar.as_ref(), false);
         self.drop_others();
     }
 

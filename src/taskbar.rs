@@ -43,6 +43,22 @@ pub fn find(floating: bool) -> Option<Taskbar> {
     Some(tb)
 }
 
+/// The taskbar again for a new strip mode, after undoing the old one's Windows 10 task-list
+/// shrink. That undo is asynchronous: measured now, the list may still be shrunk, so the old
+/// taskbar's own rect goes over (else the shrunk one would count as the list's own, also after
+/// quitting).
+pub fn reopen(old: Option<&Taskbar>, floating: bool) -> Option<Taskbar> {
+    let own = old.and_then(|t| {
+        t.restore();
+        t.rebar_original()
+    });
+    let tb = find(floating)?;
+    if tb.rebar.is_some() && own.is_some() {
+        tb.rebar_original.set(own);
+    }
+    Some(tb)
+}
+
 /// The taskbars of the other displays (Windows' "show my taskbar on all displays"), in no
 /// particular order.
 pub fn secondary_trays() -> Vec<HWND> {
