@@ -587,17 +587,25 @@ impl Ui<'_> {
     }
 
     /// A chip "Name: Value ▾" at x; returns its width.
+    fn chip_w(&mut self, name: &str, value: &str) -> i32 {
+        let f = self.f(11.5, FW_NORMAL);
+        let fb = self.f(11.5, FW_SEMIBOLD);
+        let nw = self.c.measure_text(&format!("{name}: "), f).0;
+        let vw = self.c.measure_text(value, fb).0;
+        let aw = self.c.measure_text("\u{25BE}", f).0;
+        self.t.s(10.0) * 2 + nw + vw + self.t.s(6.0) + aw
+    }
+
     fn chip(&mut self, x: i32, y: i32, name: &str, value: &str, e: Effect) -> i32 {
         let f = self.f(11.5, FW_NORMAL);
         let fb = self.f(11.5, FW_SEMIBOLD);
         let pad = self.t.s(10.0);
         let h = self.t.s(28.0);
+        let w = self.chip_w(name, value);
         let name = format!("{name}: ");
         let (nw, th) = self.c.measure_text(&name, f);
         let vw = self.c.measure_text(value, fb).0;
         let arrow = "\u{25BE}";
-        let aw = self.c.measure_text(arrow, f).0;
-        let w = pad * 2 + nw + vw + self.t.s(6.0) + aw;
         let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
         let rad = self.t.s(5.0) as f32;
         let hov = self.hovered(&r);
@@ -688,13 +696,14 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
 
     let (from, to, head) = win.period(today, since);
     {
-        let y = ui.y;
+        let mut y = ui.y;
         let f = ui.f(11.5, FW_NORMAL);
         let (lw, lh) = ui.c.measure_text(&t("traffic.filter"), f);
         let ch = ui.t.s(28.0);
         ui.c.draw_text(&t("traffic.filter"), x0, y + (ch - lh) / 2, f, ui.t.dim);
         let gap = ui.t.s(8.0);
-        let mut x = x0 + lw + ui.t.s(10.0);
+        let row_x = x0 + lw + ui.t.s(10.0);
+        let mut x = row_x;
         let dir = [t("traffic.dir_both"), t("traffic.dir_rx"), t("traffic.dir_tx")][win.dir as usize].clone();
         let view = match win.view {
             View::Bars => t("traffic.view_bars"),
@@ -703,21 +712,35 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         };
         let range = head.clone();
         let short_adapter = if adapter_name.chars().count() > 26 { format!("{}\u{2026}", adapter_name.chars().take(25).collect::<String>()) } else { adapter_name.clone() };
-        x += ui.chip(x, y, &t("traffic.adapter"), &short_adapter, Effect::Menu(Menu::Adapter)) + gap;
-        x += ui.chip(x, y, &t("traffic.direction"), &dir, Effect::Menu(Menu::Direction)) + gap;
-        x += ui.chip(x, y, &t("traffic.range"), &range, Effect::Menu(Menu::Range)) + gap;
-        x += ui.chip(x, y, &t("traffic.view"), &view, Effect::Menu(Menu::View)) + gap;
+        // a field that no longer fits starts a new line (large text, long names)
+        let chips = [
+            (t("traffic.adapter"), short_adapter, Effect::Menu(Menu::Adapter)),
+            (t("traffic.direction"), dir, Effect::Menu(Menu::Direction)),
+            (t("traffic.range"), range, Effect::Menu(Menu::Range)),
+            (t("traffic.view"), view, Effect::Menu(Menu::View)),
+        ];
+        for (name, value, e) in chips {
+            if x > row_x && x + ui.chip_w(&name, &value) > x0 + w {
+                x = row_x;
+                y += ch + gap;
+            }
+            x += ui.chip(x, y, &name, &value, e) + gap;
+        }
         let filtered = win.adapter.is_some() || win.dir != 0 || win.custom.is_some() || win.view != View::Bars;
         if filtered {
             let label = t("traffic.clear_filters");
             let (cw, chh) = ui.c.measure_text(&label, f);
+            if x > row_x && x + cw > x0 + w {
+                x = row_x;
+                y += ch + gap;
+            }
             let cx = (x0 + w - cw).max(x);
             let r = RECT { left: cx, top: y, right: cx + cw, bottom: y + ch };
             let col = if ui.hovered(&r) { ui.t.text } else { ui.t.accent };
             ui.c.draw_text(&label, cx, y + (ch - chh) / 2, f, col);
             ui.hits.push(Hit { rect: r, effect: Effect::ClearFilters });
         }
-        ui.y += ch + ui.t.s(14.0);
+        ui.y = y + ch + ui.t.s(14.0);
     }
 
     // tiles: today, this month, average per day of the period, everything
