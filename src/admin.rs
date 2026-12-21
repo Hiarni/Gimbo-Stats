@@ -87,7 +87,7 @@ fn schtasks() -> PathBuf {
 /// The folders only administrators can change by default (the two Program Files), from Windows
 /// itself: %ProgramFiles% and the like can be set by the user. Not the Windows folder: users may
 /// create folders in some of its subfolders (Temp, Tasks).
-fn protected_dirs() -> Vec<PathBuf> {
+pub fn protected_dirs() -> Vec<PathBuf> {
     use windows::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, KF_FLAG_DEFAULT};
     [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86]
         .iter()

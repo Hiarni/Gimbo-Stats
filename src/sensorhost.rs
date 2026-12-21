@@ -108,7 +108,22 @@ pub fn dotnet_command(exe: &std::path::Path) -> Command {
             cmd.env_remove(&name);
         }
     }
+    if crate::admin::is_elevated() {
+        // the library loads nvml.dll by name (PATH) or from %ProgramW6432%: both from Windows,
+        // not from HKCU\Environment
+        cmd.env("PATH", system_path(&crate::admin::system_exe("")));
+        if let Some(pf) = crate::admin::protected_dirs().into_iter().next() {
+            cmd.env("ProgramW6432", &pf).env("ProgramFiles", &pf);
+        }
+    }
     cmd
+}
+
+/// Windows' own PATH, from the System32 folder.
+fn system_path(system32: &std::path::Path) -> std::ffi::OsString {
+    let system32 = system32.components().as_path();
+    let windows = system32.parent().unwrap_or(system32);
+    std::env::join_paths([system32.to_path_buf(), windows.to_path_buf(), system32.join("Wbem"), system32.join(r"WindowsPowerShell\v1.0")]).unwrap_or_default()
 }
 
 fn is_dotnet_hook(name: &str) -> bool {
@@ -410,6 +425,10 @@ mod tests {
         for n in ["PATH", "CORE_COUNT", "COMPUTERNAME", "APPDATA", "GIMBO_STATS_HOME"] {
             assert!(!super::is_dotnet_hook(n), "{n}");
         }
+        assert_eq!(
+            super::system_path(std::path::Path::new(r"C:\Windows\System32\")),
+            std::ffi::OsString::from(r"C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0")
+        );
     }
 
     use super::*;
