@@ -178,7 +178,7 @@ pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // (without .NET 4.8 it would not run, only bring up Windows' offer to download it)
     let Some(path) = crate::sensorhost::helper_path().filter(|_| crate::sensorhost::dotnet48()) else { return };
-    let child = std::process::Command::new(&path)
+    let child = crate::sensorhost::dotnet_command(&path)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

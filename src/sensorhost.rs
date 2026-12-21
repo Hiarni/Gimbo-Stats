@@ -98,6 +98,24 @@ fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<S
     });
 }
 
+/// A command for a .NET Framework program without the variables that make .NET load other
+/// code (profiler, CLR folder, AppDomain manager): any program of the user can set them in
+/// HKCU\Environment, and an elevated copy would hand them on.
+pub fn dotnet_command(exe: &std::path::Path) -> Command {
+    let mut cmd = Command::new(exe);
+    for (name, _) in std::env::vars_os() {
+        if is_dotnet_hook(&name.to_string_lossy()) {
+            cmd.env_remove(&name);
+        }
+    }
+    cmd
+}
+
+fn is_dotnet_hook(name: &str) -> bool {
+    let n = name.to_ascii_uppercase();
+    ["COR_", "COMPLUS_", "CORECLR_", "APPDOMAIN_MANAGER_"].iter().any(|p| n.starts_with(p))
+}
+
 impl SensorHost {
     /// Runs with the caller's privileges: no UAC elevation without a protected, authenticated
     /// deployment. `after_crash`: when the helper before crashed (Unix seconds); the drive it was
@@ -120,7 +138,7 @@ impl SensorHost {
             args.push("--after-crash".into());
             args.push(at.to_string());
         }
-        let mut child = Command::new(&path)
+        let mut child = dotnet_command(&path)
             .args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -384,6 +402,16 @@ impl Drop for SensorHost {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dotnet_hooks_are_recognised() {
+        for n in ["COR_ENABLE_PROFILING", "cor_profiler_path", "COMPlus_Version", "COMPLUS_INSTALLROOT", "CORECLR_PROFILER", "APPDOMAIN_MANAGER_ASM", "AppDomain_Manager_Type"] {
+            assert!(super::is_dotnet_hook(n), "{n}");
+        }
+        for n in ["PATH", "CORE_COUNT", "COMPUTERNAME", "APPDATA", "GIMBO_STATS_HOME"] {
+            assert!(!super::is_dotnet_hook(n), "{n}");
+        }
+    }
+
     use super::*;
 
     #[test]

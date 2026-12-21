@@ -255,7 +255,7 @@ fn keep_library_config(sensors: &Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return };
-    let ok = std::process::Command::new(sensors.join("GimboStats.Sensors.exe"))
+    let ok = crate::sensorhost::dotnet_command(&sensors.join("GimboStats.Sensors.exe"))
         .args(["--lhm-update", &v])
         .current_dir(sensors)
         .creation_flags(CREATE_NO_WINDOW)
@@ -440,7 +440,7 @@ pub fn uninstall(quiet: bool) {
             ps_quote(&dir.display().to_string())
         );
         let ps = crate::admin::system_exe(r"WindowsPowerShell\v1.0\powershell.exe");
-        let _ = std::process::Command::new(ps)
+        let _ = crate::sensorhost::dotnet_command(&ps)
             .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
             .current_dir(std::env::temp_dir())
             .creation_flags(CREATE_NO_WINDOW)
