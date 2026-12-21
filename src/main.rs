@@ -438,6 +438,11 @@ fn main() {
     // option "Run as administrator": a normal start asks Windows for the rights and hands over
     // to the elevated copy (not when one is running already: that one stays)
     // (not on the defaults of a file that could not be read: the option may well be off)
+    // (off from the start for a copy that is not installed, in a folder any program can change:
+    // a ZIP opened in Explorer runs from %TEMP%; the option is then for the user to turn on)
+    if first_run && !install::installed_here() && admin::unsafe_location().is_some() {
+        cfg.run_as_admin = false;
+    }
     if cfg.run_as_admin && !config::unread() && !admin::is_elevated() && cli::running_pid().is_none() {
         let settings = OPEN_SETTINGS_AT_START.load(std::sync::atomic::Ordering::Relaxed);
         match admin::restart_elevated(if settings { &["--settings"] } else { &[] }, HWND::default()) {
