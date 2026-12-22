@@ -80,13 +80,7 @@ impl Row {
 
     /// The number the running figures are kept for (°C, W, MHz); None for untracked rows.
     fn tracked(&self) -> Option<f32> {
-        if self.track == Track::None {
-            return None;
-        }
-        match self.value {
-            Value::Temp(v) | Value::Power(v) | Value::ClockGhz(v) | Value::ClockMhz(v) | Value::Voltage(v) => Some(v),
-            _ => None,
-        }
+        self.number().filter(|_| self.track != Track::None)
     }
 }
 
