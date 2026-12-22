@@ -304,7 +304,9 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     }
                     DRIVES_WANTED.store(details, std::sync::atomic::Ordering::Relaxed);
                     // the network trace runs only while the network window shows its list
-                    crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
+                    let net_window = details && popup == Some(crate::widgets::Kind::Net);
+                    crate::metrics::netproc::set_active(net_window);
+                    metrics.net_window = net_window;
                     metrics.update(details);
                     if std::mem::take(&mut metrics.gpu_changed) {
                         // a graphics driver updated or restarted: the library keeps the old

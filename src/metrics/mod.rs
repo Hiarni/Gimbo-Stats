@@ -296,6 +296,8 @@ pub struct Metrics {
     gpu_luids: Vec<(u32, i32)>,
     /// the helper's GPU readings freeze on the old driver: the collector restarts it
     pub gpu_changed: bool,
+    /// the network window is open: addresses and Wi-Fi details are asked for (only it shows them)
+    pub net_window: bool,
     /// an adapter came that was not there a sample before: a bigger card may be back (eco mode,
     /// eGPU), also with a LUID seen before
     gpu_new: bool,
@@ -381,6 +383,7 @@ impl Metrics {
             gpu_misses: 0,
             gpu_luids: Vec::new(),
             gpu_changed: false,
+            net_window: false,
             gpu_new: false,
             gpu_last: Vec::new(),
             packs_due: std::time::Instant::now(),
@@ -521,11 +524,14 @@ impl Metrics {
 
     fn update_details(&mut self) {
         let d = &mut self.data;
-        self.net.update_details();
-        d.net_iface = self.net.iface_name.clone();
-        d.net_ip = self.net.iface_ip.clone();
-        d.net_gateway = self.net.iface_gateway.clone();
-        d.net_ifaces = self.net.ifaces.clone();
+        // (the address table and the Wi-Fi service, every second: only for the window that shows them)
+        if self.net_window {
+            self.net.update_details();
+            d.net_iface = self.net.iface_name.clone();
+            d.net_ip = self.net.iface_ip.clone();
+            d.net_gateway = self.net.iface_gateway.clone();
+            d.net_ifaces = self.net.ifaces.clone();
+        }
         self.gpu_dev.update();
         // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
         // only this program's own, which is next to nothing
