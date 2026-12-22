@@ -99,7 +99,9 @@ fn close_old_instance() -> bool {
 /// `%APPDATA%\WindowsStats` → `%APPDATA%\GimboStats`, when only the old one exists. Renamed in
 /// one step; if that fails (a file still open), copied, and the old folder stays. True when moved.
 pub fn move_settings() -> bool {
-    if !real_home() {
+    // the folders belong to the user, who could swap in a junction mid-copy and have an elevated
+    // copy write into Program Files: the next start without rights moves them
+    if !real_home() || crate::admin::is_elevated() {
         return false;
     }
     let new = crate::util::config_dir();
