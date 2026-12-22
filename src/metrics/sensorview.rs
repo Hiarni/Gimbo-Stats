@@ -222,10 +222,18 @@ pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
     if let Some(n) = cards.iter().find(|n| **n == m.gpu_name) {
         return Some(n);
     }
-    let mut one: Vec<&str> = cards.iter().copied().filter(|n| !m.gpu_adapters.iter().any(|a| a.name == *n)).collect();
+    // next to another card the integrated graphics are never the one shown by another name
+    let other = |n: &str| m.gpu_adapters.iter().any(|a| a.name == n) || (m.gpu_adapters.len() > 1 && integrated_name(n));
+    let mut one: Vec<&str> = cards.iter().copied().filter(|n| !other(n)).collect();
     one.sort_unstable();
     one.dedup();
     (one.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(one[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name)))).then(|| one[0])
+}
+
+/// Integrated graphics by name alone ("Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics").
+fn integrated_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    (n.contains("intel") && !n.contains("arc")) || (n.contains("radeon") && n.contains("graphics") && !n.contains(" rx"))
 }
 
 fn gpu_maker(name: &str) -> Option<&'static str> {
@@ -523,8 +531,8 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
             groups.push(g);
         }
     }
-    if gpus.is_empty() {
-        // without the helper: the display driver's temperature and fan
+    if main_gpu.is_none() {
+        // without the helper's readings of the card shown: the display driver's temperature and fan
         let mut rows = Vec::new();
         if let Some(v) = m.gpu_temp.filter(|v| temp_ok(*v)) {
             rows.push(Row::new("gpu|builtin|temp".into(), t("popup.temperature"), Value::Temp(v), Track::AvgPeak));
@@ -632,6 +640,8 @@ mod tests {
         arc.gpu_adapters = vec![ad("Intel(R) Arc(TM) A770 Graphics"), ad("Intel(R) UHD Graphics 770")];
         assert_eq!(main_gpu(&["Intel(R) UHD Graphics 770"], &arc), None);
         assert_eq!(main_gpu(&["Intel(R) UHD Graphics 770", "Intel Arc A770"], &arc), Some("Intel Arc A770"));
+        // the iGPU under another name than Windows gives it: still not the Arc card
+        assert_eq!(main_gpu(&["Intel UHD Graphics 770"], &arc), None);
         // its own name, or the only card of the same maker named differently
         assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060", "AMD Radeon RX 7800 XT"], &m), Some("AMD Radeon RX 7800 XT"));
         assert_eq!(main_gpu(&["AMD Radeon RX 7800 XT Graphics"], &m), Some("AMD Radeon RX 7800 XT Graphics"));
@@ -716,6 +726,19 @@ mod tests {
         let gpus = hardware(&rs, &|t| t.starts_with("Gpu"));
         assert_eq!(nth_key("gpu", &gpus, 0), "gpu|NVIDIA GeForce RTX 4070");
         assert_eq!(nth_key("gpu", &gpus, 1), "gpu|NVIDIA GeForce RTX 4070 #2");
+    }
+
+    #[test]
+    fn the_drivers_temperature_stays_when_the_helper_reports_only_another_card() {
+        use crate::metrics::gpu::AdapterInfo;
+        let ad = |n: &str| AdapterInfo { name: n.into(), vendor_id: 0, device_id: 0, dedicated: 0, driver: String::new() };
+        let mut m = MetricsData { gpu_name: "Intel(R) UHD Graphics 770".into(), gpu_temp: Some(48.0), ..Default::default() };
+        m.gpu_adapters = vec![ad("Intel(R) UHD Graphics 770"), ad("NVIDIA GeForce RTX 4070 SUPER")];
+        m.ext_sensors = sample();
+        let groups = build(&m);
+        assert!(groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key == "gpu|builtin|temp" && r.value == Value::Temp(48.0)));
+        // and not under the NVIDIA card
+        assert!(!groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with("gpu|NVIDIA") && r.value == Value::Temp(48.0)));
     }
 
     fn sample() -> Vec<Reading> {
