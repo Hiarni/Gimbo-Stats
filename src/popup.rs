@@ -2452,14 +2452,12 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
 
 fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
     let mut right = String::new();
+    // cores, not threads (SMT siblings are threads)
+    let cores = m.cpu_smt.iter().filter(|s| !**s).count().max(1);
     if !m.cpu_cores.is_empty() {
-        let cores = m.cpu_smt.iter().filter(|s| !**s).count().max(1);
         let threads = m.cpu_cores.len();
-        right = if threads > cores {
-            tf("popup.cores_threads", &[("c", &cores.to_string()), ("t", &threads.to_string())])
-        } else {
-            tf("popup.cores_only", &[("c", &cores.to_string())])
-        };
+        let c = if cores == 1 { t("popup.cores_one") } else { tf("popup.cores_only", &[("c", &cores.to_string())]) };
+        right = if threads > cores { tf("popup.cores_threads", &[("cores", &c), ("t", &threads.to_string())]) } else { c };
     }
     // an own name ("Ryzen 7") becomes the title, the reported one stays below it
     let title = if ui.t.cpu_name.is_empty() { t("popup.cpu") } else { ui.t.cpu_name.clone() };
@@ -2499,7 +2497,6 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
             stat_row(ui, &t("popup.clock"), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK), ghz_short));
         }
         // cores, not threads (the bars below are threads, the title above counts both)
-        let cores = m.cpu_smt.iter().filter(|s| !**s).count().max(1);
         tf("popup.cores", &[("n", &cores.to_string()), ("sockets", &sockets)])
     };
     // usage and temperature with the running figures since the start
