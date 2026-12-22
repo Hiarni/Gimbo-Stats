@@ -785,7 +785,7 @@ impl Popup {
             Kind::Sensors => draw_sensors(&mut ui, m),
         }
         ui.close_block();
-        ui.root.extend(ui.kids.drain(..).map(|k| (k, Vec::new())));
+        ui.root.extend(ui.kids.drain(..).map(|k| (k, Vec::new(), false)));
         if measuring {
             let l = Layout::new(&ui.root, order);
             layout = Some(l);
@@ -1022,7 +1022,8 @@ struct Ui<'a> {
     /// the shown parts of the open block (or before the first one) in drawing order
     kids: Vec<Band>,
     /// the shown blocks and parts outside blocks, each with its parts
-    root: Vec<(Band, Vec<Band>)>,
+    /// (part, its parts, is a block): a block with all its parts hidden is still one
+    root: Vec<(Band, Vec<Band>, bool)>,
     /// every shown part where it was drawn (content coords + scroll)
     placed: Vec<Band>,
     /// the user moved parts of this window ("Reset order" is offered)
@@ -1047,15 +1048,15 @@ struct Layout {
 }
 
 impl Layout {
-    fn new(root: &[(Band, Vec<Band>)], order: &[String]) -> Layout {
+    fn new(root: &[(Band, Vec<Band>, bool)], order: &[String]) -> Layout {
         let mut l = Layout::default();
         // the loose parts before the first block (in the window's first tinted group) trade
         // places only among themselves: one moved below a block would end that group there
-        let split = root.iter().position(|r| !r.1.is_empty()).unwrap_or(root.len());
+        let split = root.iter().position(|r| r.2).unwrap_or(root.len());
         let tops: Vec<Band> = root.iter().map(|r| r.0.clone()).collect();
         let mut shifts = l.place(&tops[..split], order, 0);
         shifts.extend(l.place(&tops[split..], order, 0));
-        for ((b, kids), d) in root.iter().zip(shifts) {
+        for ((b, kids, _), d) in root.iter().zip(shifts) {
             let inner = l.place(kids, order, d);
             match (kids.first(), kids.last()) {
                 // the heading above the parts and what follows the last one move with the block
@@ -1409,7 +1410,7 @@ impl Ui<'_> {
             if self.finish(m) {
                 let b = self.band(key, y0);
                 self.placed.push(b.clone());
-                self.root.push((b, kids));
+                self.root.push((b, kids, true));
             } else {
                 // its tinted field goes too
                 self.groups.truncate(groups);
@@ -1422,7 +1423,7 @@ impl Ui<'_> {
     fn open_block(&mut self, key: &str) {
         self.close_block();
         // parts before the first heading stand on their own
-        self.root.extend(self.kids.drain(..).map(|k| (k, Vec::new())));
+        self.root.extend(self.kids.drain(..).map(|k| (k, Vec::new(), false)));
         self.scope = key_part(key);
         let k = self.part_key("");
         self.sync();
@@ -3575,7 +3576,7 @@ mod tests {
     fn parts_change_places_and_the_space_between_stays() {
         let b = |k: &str, y0, y1| Band { key: k.into(), y0, y1 };
         // block "s" (10..60): heading 10..20, parts 20..30 and 34..50, tail 50..60
-        let root = vec![(b("s", 10, 60), vec![b("p", 20, 30), b("q", 34, 50)])];
+        let root = vec![(b("s", 10, 60), vec![b("p", 20, 30), b("q", 34, 50)], true)];
         let l = Layout::new(&root, &keys(&["q", "p"]));
         // q moves up to 20, the 4-pixel gap follows it, p goes below
         assert_eq!(l.shift_at(34), -14);
@@ -3591,9 +3592,14 @@ mod tests {
     fn loose_parts_before_the_first_block_stay_among_themselves() {
         let b = |k: &str, y0, y1| Band { key: k.into(), y0, y1 };
         // loose "load" 0..20, then block "s" 30..60: "load" saved below "s" stays above it
-        let root = vec![(b("load", 0, 20), vec![]), (b("s", 30, 60), vec![b("p", 40, 50)])];
+        let root = vec![(b("load", 0, 20), vec![], false), (b("s", 30, 60), vec![b("p", 40, 50)], true)];
         let l = Layout::new(&root, &keys(&["s", "load"]));
         assert_eq!((l.shift_at(5), l.shift_at(35)), (0, 0));
+        assert_eq!(*l.places["load"].0, keys(&["load"]));
+        // a block with all its parts hidden ("t" 0..10) still is one: not moved before "load"
+        let root = vec![(b("load", 20, 40), vec![], false), (b("t", 50, 60), vec![], true), (b("s", 70, 90), vec![b("p", 75, 85)], true)];
+        let l = Layout::new(&root, &keys(&["t", "s", "load"]));
+        assert_eq!(l.shift_at(25), 0);
         assert_eq!(*l.places["load"].0, keys(&["load"]));
     }
 }
