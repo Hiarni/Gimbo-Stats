@@ -12,6 +12,63 @@
 
 </div>
 
+## 3.7.1
+
+- **41 Fehlerbehebungen**: u. a. Vollbild auf mehreren Bildschirmen, Warnungen, Laufwerke, Grafikkarten und Installation
+- **Vollbild und zweiter Bildschirm**: die schwebende Leiste bleibt über Videos und Spielen weg, auch wenn du nebenan arbeitest
+- **Warnungen**: jedes betroffene Laufwerk und Programm bekommt seine eigene, nicht nur das erste
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-41.svg" alt="41 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste bleibt über einem Vollbild weg, auch wenn du auf dem zweiten Bildschirm arbeitest oder dort ein Menü öffnest |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ein schon laufendes Vollbildvideo wird auch nach einem Update oder Explorer-Neustart erkannt |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Nach einem Spiel zeigt die Leiste sofort aktuelle Werte |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Bei neuen Programmknöpfen rückt auch die zweite Leiste sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Copilot zwischen Start und den Programmen nimmt der Leiste keinen Platz mehr weg |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Nach einer verschobenen Grenze warnt die Regel wieder |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Ein zweites heißes oder volles Laufwerk und ein zweites Programm am Mikrofon oder an der Kamera bekommen eine eigene Warnung |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | „Speicher wächst“ meldet jedes wachsende Programm, nicht nur das größte |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | „Nicht stören“ gilt auch, wenn die Benachrichtigungen in Windows aus sind; Hinweise zu Datenvolumen und Updates kommen über Windows an |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Gelesene und geschriebene Daten bei SATA-Laufwerken nicht mehr bis zu 1000-fach zu hoch |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Das gewählte Laufwerk bleibt gewählt, wenn ein baugleiches dazukommt oder geht |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein Volume über mehrere Laufwerke zählt auch die ausgeblendeten |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Antwortet ein Laufwerk nicht mehr oder war lange Pause, erscheinen keine alten SMART-Werte |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Eine abgeschaltete oder abgesteckte Grafikkarte zeigt keine alte Temperatur mehr |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Eine Grafikkarte, die beim Start noch fehlte, wird später erkannt |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Radeon Pro WX und Iris Xe MAX gelten als eigene Grafikkarten |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | DDR5: keine falsche Befehlsrate mehr, Zeiten nach JEDEC richtig gerundet |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Verschiedene RAM-Module: jedes zeigt die Werte seines eigenen Chips |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Zwei Prozessoren: Speicherkanäle beider werden gezählt |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | „Stärkster Tag“ und die Adapter richten sich nach der gewählten Richtung |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Spitzenwerte erscheinen auch bei gewähltem Adapter, wenn es nur einen gibt |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Rekorde überlappen bei schmalem Fenster oder großer Schrift nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Scheitert das Speichern im letzten Schritt, bleibt die bisherige Datei erhalten |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Detailfenster schließen nicht mehr, wenn sich die Leiste des anderen Bildschirms versteckt |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Statistik- und Laufwerksfenster werden auch breiter, wenn du die Textgröße bei geschlossenem Fenster änderst |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | USV, die in Prozent zählt: keine falschen Wattstunden und Zeiten mehr |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „Als Administrator“ ausgeschaltet wirkt auch nach einem Nein bei der Windows-Frage |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Wiederherstellen und Zurücksetzen sagen es, wenn die Einstellungsdatei gerade gesperrt ist |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Fremde Dateien werden beim Wiederherstellen als solche erkannt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Die Datei-Dialoge halten keinen USB-Stick mehr fest |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Der Datenschutztext nennt auch die Latenzmessung, die Textgröße nennt Statistik- und Laufwerksfenster |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Scheitert die automatische Installation, sagt es eine Benachrichtigung |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | „Update installieren“ im Menü zeigt Fortschritt und Fehler |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Der Hinweis nach einem Update nennt die richtige Seite und öffnet sie |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Sensor-Bibliothek: Sichern und Zurückspielen überstehen einen Stromausfall |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | „Mit Windows starten“ bleibt an, auch wenn die Frage nach Administratorrechten abgelehnt wird |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Nach einem Nein zu den Administratorrechten fragt Windows nicht bei jeder Anmeldung wieder |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Das Setup mit Administratorrechten schreibt nicht durch umgeleitete Ordner |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Das Setup sagt, wenn der Start mit Windows nicht entfernt werden konnte, und erkennt seinen eigenen Ordner in jeder Schreibweise |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Umzug von Windows Stats: Einstellungen und Statistik kommen auch mit, wenn alte Dateien gerade benutzt werden |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Umzug von Windows Stats: der Start mit Windows geht nicht mehr verloren |
+
+</details>
+
 ## 3.7.0
 
 - **159 Fehlerbehebungen**: u. a. Einstellungsdatei, Warnungen, Taskleiste, Sensoren, Laufwerke und Updates

@@ -12,6 +12,63 @@
 
 </div>
 
+## 3.7.1
+
+- **41 fixes**: full screen on several monitors, alerts, drives, graphics cards, installation and more
+- **Full screen and a second monitor**: the floating strip stays away from videos and games, even while you work next to them
+- **Alerts**: every drive and program concerned gets its own, not only the first
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-41.svg" alt="41 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip stays away from a full-screen window, even while you work or open a menu on the second screen |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | A full-screen video already running is also recognised after an update or an Explorer restart |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | After a game the strip shows current values at once |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The second strip also moves at once when program buttons appear |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Copilot between Start and the programs no longer takes space from the strip |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | After its limit is moved, an alert warns again |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A second hot or full drive, or a second program using the microphone or camera, gets its own warning |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | “Memory growth” reports every growing program, not only the largest |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Do not disturb also counts when notifications are off in Windows; data volume and update notes arrive through Windows |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Data read and written on SATA drives is no longer up to 1000 times too high |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The chosen drive stays chosen when another of the same model comes or goes |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A volume across several drives counts hidden ones too |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | When a drive stops answering or after a long pause, no old SMART values appear |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | A graphics card switched off or unplugged no longer shows an old temperature |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | A graphics card missing at the start is found later |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Radeon Pro WX and Iris Xe MAX count as graphics cards of their own |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | DDR5: no wrong command rate any more, JEDEC timings rounded correctly |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Mixed memory modules: each shows the values of its own chip |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two CPUs: the memory channels of both are counted |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | “Busiest day” and the adapters follow the chosen direction |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Peaks also show with an adapter chosen when there is only one |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Records no longer overlap in a narrow window or with large text |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | If saving fails at the last step, the previous file is kept |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Detail windows no longer close when the strip of the other screen hides |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | The statistics and drives windows also get wider when you change the text size while they are closed |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | UPS that counts in percent: no more wrong watt-hours and times |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | “Run as administrator” turned off also takes effect after a no to the Windows prompt |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Restore and reset tell you when the settings file is in use |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Files of another program are recognised when restoring |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The file dialogs no longer keep a USB stick in use |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The privacy text also names the latency check, the text size names the statistics and drives windows |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A notification tells you when the automatic installation fails |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | “Install update” in the menu shows progress and errors |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The note after an update names the right page and opens it |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Sensor library: backup and restore survive a power cut |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Start with Windows stays on when the administrator prompt is declined |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | After a no to administrator rights Windows no longer asks at every sign-in |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The setup with administrator rights does not write through redirected folders |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The setup says when starting with Windows could not be removed, and recognises its own folder in any spelling |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Moving from Windows Stats: settings and statistics come along even while old files are in use |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Moving from Windows Stats: starting with Windows is no longer lost |
+
+</details>
+
 ## 3.7.0
 
 - **159 fixes**: among others the settings file, alerts, the taskbar, sensors, drives and updates
