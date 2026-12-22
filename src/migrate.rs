@@ -210,6 +210,12 @@ fn remove_old_files_in(dir: &Path) {
             crate::log!("moving over: removed {}", f.display());
         }
     }
+    // a copy started as WindowsStats.exe at sign-in: the entry follows to GimboStats.exe
+    let (old, new) = (dir.join(OLD_EXE), dir.join(NEW_EXE));
+    if !old.exists() && new.is_file() && crate::util::run_entry_target().is_some_and(|t| Path::new(&t) == old || t.eq_ignore_ascii_case(&old.to_string_lossy())) {
+        crate::util::set_run_entry(Some(&new), true);
+        crate::log!("moving over: sign-in start now {}", new.display());
+    }
 }
 
 /// This copy runs in the old default installation (`%LOCALAPPDATA%\Programs\Windows Stats`),
