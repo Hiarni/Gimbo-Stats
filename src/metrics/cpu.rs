@@ -28,6 +28,8 @@ pub struct Cpu {
     pub packages: Vec<u8>,
     /// second or later thread of a physical core (SMT / Hyper-Threading)
     pub smt: Vec<bool>,
+    /// More than one processor group (over 64 threads): this query sees only the first one.
+    pub partial: bool,
 }
 
 /// SMT siblings via RelationProcessorCore: a logical CPU whose core already has an earlier one.
@@ -104,7 +106,8 @@ impl Cpu {
         let classes = efficiency_classes(n);
         let packages = package_ids(n);
         let smt = smt_threads(n);
-        let mut c = Self { prev: vec![ProcPerf::default(); n], cores: vec![0.0; n], total: 0.0, system: 0.0, user: 0.0, name, classes, packages, smt };
+        let partial = unsafe { windows::Win32::System::Threading::GetActiveProcessorGroupCount() } > 1;
+        let mut c = Self { prev: vec![ProcPerf::default(); n], cores: vec![0.0; n], total: 0.0, system: 0.0, user: 0.0, name, classes, packages, smt, partial };
         let _ = c.query(); // prime
         c
     }

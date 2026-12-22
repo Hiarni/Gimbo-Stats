@@ -638,7 +638,9 @@ impl Metrics {
         }
         self.refind_gpu();
         let d = &mut self.data;
-        let utility = if self.cpu_utility { self.pdh.as_ref().and_then(|p| p.cpu_utility()) } else { None };
+        // over 64 threads the own query counts only the first processor group (half the load on
+        // a 128-thread CPU): the counters' figure then, which covers them all
+        let utility = if self.cpu_utility || self.cpu.partial { self.pdh.as_ref().and_then(|p| p.cpu_utility()) } else { None };
         match utility {
             Some((total, per)) if per.len() >= self.cpu_order.len() => {
                 // Task Manager's figure; the system / user split of the busy time keeps its
