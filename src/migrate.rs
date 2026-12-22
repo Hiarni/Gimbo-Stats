@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::util::{pcwstr, wide};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 const OLD_DIR: &str = "WindowsStats";
@@ -23,7 +23,7 @@ const OLD_TASK: &str = "WindowsStats";
 const OLD_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsStats";
 use crate::util::RUN_KEY;
 
-const NEW_EXE: &str = "GimboStats.exe";
+use crate::util::EXE as NEW_EXE;
 
 /// Started as `WindowsStats.exe`: start `GimboStats.exe` next to it with the same arguments.
 /// True when started (the caller ends at once); false runs on under the old name.
@@ -164,10 +164,7 @@ fn move_run_value(exe: Option<&Path>) {
     if crate::util::reg_sz(HKEY_CURRENT_USER, RUN_KEY, OLD_RUN_VALUE).is_none() {
         return;
     }
-    let (k, v) = (wide(RUN_KEY), wide(OLD_RUN_VALUE));
-    unsafe {
-        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v));
-    }
+    crate::util::delete_reg_value(RUN_KEY, OLD_RUN_VALUE);
     // with the administrator option, the logon task starts the app instead (moved by the
     // elevated copy); a Run value would start a second, unelevated one
     let admin = crate::config::Config::load_readonly().run_as_admin;

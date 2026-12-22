@@ -357,7 +357,7 @@ pub fn start_new_version() -> bool {
 
 /// The unpacked download, next to the program (a name no other program's folder has).
 const STAGING: &str = "GimboStats-update";
-const EXE: &str = "GimboStats.exe";
+use crate::util::EXE;
 
 /// Removes the leftovers of an update: the download and "x.old" next to its "x" (other files
 /// beside a portable copy are never touched). True when the caller must start the new version.

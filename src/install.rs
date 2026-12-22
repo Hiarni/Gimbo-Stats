@@ -8,7 +8,7 @@ use crate::util::{pcwstr, wide};
 use std::path::{Path, PathBuf};
 use windows::core::Interface;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD};
+use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD};
 use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
@@ -132,7 +132,7 @@ fn refresh_shortcut() {
     if !lnk.exists() {
         return;
     }
-    if let Err(e) = create_shortcut(&installed_dir().join("GimboStats.exe"), &lnk) {
+    if let Err(e) = create_shortcut(&installed_dir().join(crate::util::EXE), &lnk) {
         crate::log!("Start menu shortcut not renewed: {e}");
     }
 }
@@ -216,7 +216,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
         size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
     }
     // the program last: a failed copy keeps the old one, not a new program with an old helper
-    size += copy_retry(exe, &dir.join("GimboStats.exe"))?;
+    size += copy_retry(exe, &dir.join(crate::util::EXE))?;
     if kept.get() {
         keep_library_config(&dir.join("sensors"));
     }
@@ -263,7 +263,7 @@ pub fn install(quiet: bool) -> bool {
             }
             if was_running {
                 // bring back whatever is installed rather than leave the user without it
-                start_again(&dir.join("GimboStats.exe"), &dir);
+                start_again(&dir.join(crate::util::EXE), &dir);
             }
             return false;
         }
@@ -339,15 +339,12 @@ fn set_details() {
     set_sz("HelpLink", &format!("{PROJECT_PAGE}/issues"));
     set_sz("URLUpdateInfo", &format!("{PROJECT_PAGE}/releases"));
     // an older version wrote an untranslated key here
-    let (k, n) = (wide(UNINSTALL_KEY), wide("Comments"));
-    unsafe {
-        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n));
-    }
+    crate::util::delete_reg_value(UNINSTALL_KEY, "Comments");
 }
 
 /// The Start menu shortcut and the Settings > Apps entry for the copy in `dir`.
 fn register(dir: &Path, size: u64) -> PathBuf {
-    let installed = dir.join("GimboStats.exe");
+    let installed = dir.join(crate::util::EXE);
     if let Err(e) = create_shortcut(&installed, &shortcut_path()) {
         crate::log!("install: shortcut failed: {e}");
     }

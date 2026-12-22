@@ -69,6 +69,16 @@ pub fn set_reg_sz(subkey: &str, name: &str, value: &str) -> bool {
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32) == ERROR_SUCCESS }
 }
 
+/// Remove the value `name` under HKCU\\`subkey`; already gone counts as done.
+pub fn delete_reg_value(subkey: &str, name: &str) -> bool {
+    let (k, n) = (wide(subkey), wide(name));
+    let r = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n)) };
+    r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND
+}
+
+/// The program's file name (installed, and what an update brings).
+pub const EXE: &str = "GimboStats.exe";
+
 /// Remove HKCU\\`subkey` with everything below it.
 pub fn delete_reg_tree(subkey: &str) {
     let k = wide(subkey);
@@ -488,10 +498,7 @@ pub fn set_run_entry(exe: Option<&std::path::Path>, enable: bool) -> bool {
         let Some(exe) = exe.or(current.as_deref().ok()) else { return false };
         set_reg_sz(RUN_KEY, RUN_VALUE, &format!("\"{}\"", exe.display()))
     } else {
-        let (k, v) = (wide(RUN_KEY), wide(RUN_VALUE));
-        // already gone counts as done
-        let r = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v)) };
-        r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND
+        delete_reg_value(RUN_KEY, RUN_VALUE)
     }
 }
 
