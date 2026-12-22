@@ -45,7 +45,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 ## Was geht, was nicht
 
 - **CPU-Temperatur, Lüfter, Mainboard-Spannungen und SMART** brauchen Adminrechte und den Treiber [PawnIO](https://pawnio.eu). Gimbo Stats installiert nie selbst einen Treiber. Was die Hardware nicht liefert, bleibt leer.
-- **Mit Adminrechten** startet Gimbo Stats bei der Anmeldung über die Aufgabe `GimboStats` ohne Nachfrage. Sicherer liegt es dann in einem Ordner, den nur Administratoren ändern dürfen, etwa `C:\Program Files\Gimbo Stats`. Liegt es woanders, warnt Gimbo Stats.
+- **Mit Adminrechten** startet Gimbo Stats bei der Anmeldung über die Aufgabe `GimboStats` ohne Nachfrage. Sicherer liegt es dann unter `C:\Program Files`, wo nur Administratoren etwas ändern dürfen. Liegt es woanders, warnt Gimbo Stats.
 - **Unter Windows 11** verdeckt die Leiste nie die Programmsymbole: Fehlt Platz, wechselt sie die Seite oder blendet hintere Widgets aus. Über Vollbildprogrammen blendet sie sich aus.
 - **Auf allen Bildschirmen** nur, wenn Windows die Taskleiste dort zeigt. Widgets umordnen geht auf der Haupttaskleiste.
 - **Von Windows Stats** (bis 2.3.5) übernimmt der erste Start Einstellungen, Statistik und Autostart.

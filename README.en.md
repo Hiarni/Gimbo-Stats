@@ -45,7 +45,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 ## What works, what doesn't
 
 - **CPU temperature, fans, mainboard voltages and SMART** need admin rights and the [PawnIO](https://pawnio.eu) driver. Gimbo Stats never installs a driver itself. What the hardware does not report stays empty.
-- **With admin rights** Gimbo Stats starts at sign-in through the `GimboStats` task without a prompt. It is safer in a folder only administrators can change, such as `C:\Program Files\Gimbo Stats`. Gimbo Stats warns when it is elsewhere.
+- **With admin rights** Gimbo Stats starts at sign-in through the `GimboStats` task without a prompt. It is safer under `C:\Program Files`, where only administrators can change anything. Gimbo Stats warns when it is elsewhere.
 - **On Windows 11** the strip never covers the program icons: short of room, it changes sides or hides the last widgets. It hides over full-screen programs.
 - **On every screen** only where Windows shows the taskbar. Reordering widgets works on the main taskbar.
 - **From Windows Stats** (up to 2.3.5) the first start takes over settings, statistics and autostart.

@@ -507,30 +507,21 @@ pub fn autostart_enabled() -> bool {
     crate::util::run_entry_exists() || task_present()
 }
 
-/// The program folder when this account can change it (any program could swap the elevated
-/// copy), else None. Elevated every folder is writable, so only the protected ones count as safe.
 /// A copy that is not installed, in a folder any program can change (a ZIP opened in Explorer
 /// runs from %TEMP%): it never runs with administrator rights.
 pub fn unsafe_portable() -> bool {
     !crate::install::installed_here() && unsafe_location().is_some()
 }
 
+/// The program folder when it is not one only administrators can change (any program could
+/// swap the elevated copy), else None.
 pub fn unsafe_location() -> Option<PathBuf> {
     static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     UNSAFE
         .get_or_init(|| {
+            // the same with and without the rights: a write test would tell a folder of the
+            // user's own with an administrators-only ACL safe, elevated it would count as unsafe
             let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-            if !is_elevated() {
-                let probe = dir.join(format!(".write-test-{}", std::process::id()));
-                return match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
-                    Ok(f) => {
-                        drop(f);
-                        let _ = std::fs::remove_file(&probe);
-                        Some(dir)
-                    }
-                    Err(_) => None,
-                };
-            }
             (!is_protected(&dir)).then_some(dir)
         })
         .clone()
