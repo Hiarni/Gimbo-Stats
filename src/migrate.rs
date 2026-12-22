@@ -199,9 +199,10 @@ fn move_run_value(exe: Option<&Path>) {
     }
     crate::util::delete_reg_value(RUN_KEY, OLD_RUN_VALUE);
     // with the administrator option, the logon task starts the app instead (moved by the
-    // elevated copy); a Run value would start a second, unelevated one
-    let admin = crate::config::Config::load_readonly().run_as_admin;
-    if !admin && !crate::util::run_entry_exists() {
+    // elevated copy); a Run value would start a second, unelevated one. Without a task (its
+    // prompt was always declined) the value is all there is
+    let by_task = || crate::config::Config::load_readonly().run_as_admin && (crate::admin::task_exists(OLD_TASK) || crate::admin::task_exists(&crate::admin::task_name()));
+    if !crate::util::run_entry_exists() && !by_task() {
         crate::util::set_run_entry(exe, true);
     }
     crate::log!("moving over: start with Windows now through the value \"GimboStats\"");
