@@ -3399,17 +3399,18 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
 /// names a card differently at times), else only the driver's own readings (an Intel GPU shown,
 /// the helper reporting only the NVIDIA card next to it).
 fn main_gpu_prefix(groups: &[crate::metrics::sensorview::Group], m: &MetricsData) -> String {
-    let named = format!("gpu|{}|", m.gpu_name);
-    let rows = || groups.iter().flat_map(|g| g.rows.iter());
-    let mut cards: Vec<&str> = rows().filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next()).filter(|n| *n != "builtin").collect();
-    cards.sort_unstable();
-    cards.dedup();
-    if rows().any(|r| r.key.starts_with(&named)) {
-        named
-    } else if cards.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(cards[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name))) {
-        "gpu|".into()
-    } else {
-        "gpu|builtin|".into()
+    // the card names of the keys ("gpu|<name>|…", "gpu|<name> #2|…" for a second of its name)
+    let cards: Vec<&str> = groups
+        .iter()
+        .flat_map(|g| g.rows.iter())
+        .filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next())
+        .filter(|n| *n != "builtin")
+        .map(|n| n.rsplit_once(" #").filter(|(_, d)| d.parse::<u32>().is_ok()).map_or(n, |(a, _)| a))
+        .collect();
+    match crate::metrics::sensorview::main_gpu(&cards, m) {
+        Some(n) if n == m.gpu_name => format!("gpu|{n}|"),
+        Some(_) => "gpu|".into(),
+        None => "gpu|builtin|".into(),
     }
 }
 
@@ -3547,23 +3548,9 @@ fn table_row_key(kind: &str, d: &crate::metrics::disks::PhysicalDisk) -> String 
     format!("{kind}/{}/{}", key_part(&t("smart.drives_heading")), key_part(&d.key))
 }
 
-/// The maker of a GPU by its name ("NVIDIA GeForce RTX 4070", "AMD Radeon RX 7800 XT").
-fn gpu_maker(name: &str) -> Option<&'static str> {
-    let n = name.to_ascii_lowercase();
-    [("nvidia", "nvidia"), ("geforce", "nvidia"), ("quadro", "nvidia"), ("amd", "amd"), ("radeon", "amd"), ("intel", "intel"), ("arc", "intel")].into_iter().find(|(k, _)| n.contains(k)).map(|(_, v)| v)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{arranged, gpu_maker, move_item, Band, Layout};
-
-    #[test]
-    fn gpu_makers_by_name() {
-        assert_eq!(gpu_maker("NVIDIA GeForce RTX 4070 SUPER"), Some("nvidia"));
-        assert_eq!(gpu_maker("AMD Radeon(TM) Graphics"), Some("amd"));
-        assert_eq!(gpu_maker("Intel(R) UHD Graphics 770"), Some("intel"));
-        assert_eq!(gpu_maker("Microsoft Basic Render Driver"), None);
-    }
+    use super::{arranged, move_item, Band, Layout};
 
     fn keys(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()

@@ -214,6 +214,25 @@ fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<
 }
 
 /// "gpu|name", a second one of the same model "gpu|name #2", so each keeps its own figures.
+/// Which of the helper's cards is the main GPU, whose figures Windows gives (VRAM): the one of
+/// its name, else the only card when it can be that one (Windows sees one card, or that card is
+/// of the same maker: the helper names a card differently at times); None: only the driver's own
+/// readings are its (an Intel GPU shown, the helper reporting only the NVIDIA card next to it).
+pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
+    if let Some(n) = cards.iter().find(|n| **n == m.gpu_name) {
+        return Some(n);
+    }
+    let mut one = cards.to_vec();
+    one.sort_unstable();
+    one.dedup();
+    (one.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(one[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name)))).then(|| one[0])
+}
+
+fn gpu_maker(name: &str) -> Option<&'static str> {
+    let n = name.to_ascii_lowercase();
+    [("nvidia", "nvidia"), ("geforce", "nvidia"), ("quadro", "nvidia"), ("amd", "amd"), ("radeon", "amd"), ("intel", "intel"), ("arc", "intel")].into_iter().find(|(k, _)| n.contains(k)).map(|(_, v)| v)
+}
+
 fn nth_key(prefix: &str, list: &[(&str, Vec<&Reading>)], i: usize) -> String {
     let name = list[i].0;
     match list[..i].iter().filter(|(n, _)| *n == name).count() {
@@ -475,7 +494,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         }
     }
 
-    let main_gpu = if gpus.iter().any(|(n, _)| *n == m.gpu_name) { Some(m.gpu_name.as_str()) } else if gpus.len() == 1 { Some(gpus[0].0) } else { None };
+    let main_gpu = main_gpu(&gpus.iter().map(|(n, _)| *n).collect::<Vec<_>>(), m);
     for (i, (name, rs)) in gpus.iter().enumerate() {
         let key = nth_key("gpu", &gpus, i);
         // Windows' VRAM figure is that of the main card: the first of its name
@@ -597,6 +616,31 @@ fn jedec_mts(tck: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_main_gpu_is_the_same_card_in_every_window() {
+        use crate::metrics::gpu::AdapterInfo;
+        let ad = |n: &str| AdapterInfo { name: n.into(), vendor_id: 0, device_id: 0, dedicated: 0, driver: String::new() };
+        let mut m = MetricsData { gpu_name: "AMD Radeon RX 7800 XT".into(), ..Default::default() };
+        m.gpu_adapters = vec![ad("AMD Radeon RX 7800 XT"), ad("NVIDIA GeForce RTX 3060")];
+        // the helper reports only the NVIDIA card next to the AMD one shown: not the main one
+        assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060"], &m), None);
+        // its own name, or the only card of the same maker named differently
+        assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060", "AMD Radeon RX 7800 XT"], &m), Some("AMD Radeon RX 7800 XT"));
+        assert_eq!(main_gpu(&["AMD Radeon RX 7800 XT Graphics"], &m), Some("AMD Radeon RX 7800 XT Graphics"));
+        // Windows sees one card: the helper's only one is it
+        m.gpu_adapters.truncate(1);
+        assert_eq!(main_gpu(&["Radeon 7800"], &m), Some("Radeon 7800"));
+    }
+
+    #[test]
+    fn gpu_makers_by_name() {
+        assert_eq!(gpu_maker("NVIDIA GeForce RTX 4070 SUPER"), Some("nvidia"));
+        assert_eq!(gpu_maker("AMD Radeon(TM) Graphics"), Some("amd"));
+        assert_eq!(gpu_maker("Intel(R) UHD Graphics 770"), Some("intel"));
+        assert_eq!(gpu_maker("Microsoft Basic Render Driver"), None);
+    }
+
     use crate::sensorhost::HelperInfo;
 
     fn r(hw_type: &str, hw: &str, kind: &str, name: &str, value: f32) -> Reading {
