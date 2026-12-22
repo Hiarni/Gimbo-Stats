@@ -2094,8 +2094,9 @@ fn size_row(ui: &mut Ui, title: &str, desc: &str, value: f32, max: f32, set: fn(
     );
 }
 
-/// A spacing row of the taskbar strip: slider and [−] 6 px [+] for a value in DIP.
-fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn(&mut Config) -> &mut u32) {
+/// A number row: slider and [−] label [+] for a value between `min` and `max`.
+#[allow(clippy::too_many_arguments)]
+fn slider_row(ui: &mut Ui, title: &str, desc: &str, label: &str, value: u32, min: u32, max: u32, field: fn(&mut Config) -> &mut u32) {
     let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
     let r = ui.row_ex(title, desc, step_w + ui.t.s(12.0 + 170.0), 0);
     ui.stepper_w(
@@ -2103,17 +2104,22 @@ fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn
         0,
         64.0,
         ("\u{2212}", "+"),
-        &format!("{value} px"),
+        label,
         cfg_fx(move |c| {
             let v = field(c);
-            *v = v.saturating_sub(1);
+            *v = v.saturating_sub(1).max(min);
         }),
         cfg_fx(move |c| {
             let v = field(c);
             *v = (*v + 1).min(max);
         }),
     );
-    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 0, max, value: field });
+    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min, max, value: field });
+}
+
+/// A spacing row of the taskbar strip, in DIP.
+fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn(&mut Config) -> &mut u32) {
+    slider_row(ui, title, desc, &format!("{value} px"), value, 0, max, field);
 }
 
 fn page_appearance(ui: &mut Ui, cfg: &Config) {
@@ -2241,38 +2247,15 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.note(&t("settings.disks_shown_note"));
 }
 
-/// How many processes the lists of the detail panels show: slider and [−] 5 [+].
+/// How many processes the lists of the detail panels show.
 fn top_rows_row(ui: &mut Ui, value: u32) {
-    let max = crate::config::TOP_MAX;
-    let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
-    let r = ui.row_ex(&t("menu.top_processes"), &t("settings.top_desc"), step_w + ui.t.s(12.0 + 170.0), 0);
-    ui.stepper_w(
-        r,
-        0,
-        64.0,
-        ("\u{2212}", "+"),
-        &value.to_string(),
-        cfg_fx(|c| c.top_processes = c.top_processes.saturating_sub(1).max(1)),
-        cfg_fx(move |c| c.top_processes = (c.top_processes + 1).min(max)),
-    );
-    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 1, max, value: |c| &mut c.top_processes });
+    slider_row(ui, &t("menu.top_processes"), &t("settings.top_desc"), &value.to_string(), value, 1, crate::config::TOP_MAX, |c| &mut c.top_processes);
 }
 
-/// How many drives the disk window lists: slider and [−] bis 6 [+].
+/// How many drives the disk window lists.
 fn disk_rows_row(ui: &mut Ui, value: u32) {
-    let max = crate::config::DISK_ROWS_MAX;
-    let step_w = ui.t.s(30.0) * 2 + ui.t.s(64.0);
-    let r = ui.row_ex(&t("settings.disk_rows"), &t("settings.disk_rows_desc"), step_w + ui.t.s(12.0 + 170.0), 0);
-    ui.stepper_w(
-        r,
-        0,
-        64.0,
-        ("\u{2212}", "+"),
-        &tf("settings.disk_rows_value", &[("n", &value.to_string())]),
-        cfg_fx(|c| c.disk_rows = c.disk_rows.saturating_sub(1).max(1)),
-        cfg_fx(move |c| c.disk_rows = (c.disk_rows + 1).min(max)),
-    );
-    ui.slider(r, step_w + ui.t.s(12.0), 170.0, value, Slider { min: 1, max, value: |c| &mut c.disk_rows });
+    let label = tf("settings.disk_rows_value", &[("n", &value.to_string())]);
+    slider_row(ui, &t("settings.disk_rows"), &t("settings.disk_rows_desc"), &label, value, 1, crate::config::DISK_ROWS_MAX, |c| &mut c.disk_rows);
 }
 
 fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
