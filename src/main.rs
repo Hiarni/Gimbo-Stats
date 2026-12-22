@@ -1732,6 +1732,13 @@ impl App {
             let (mut row_y, mut row_x, mut row_start) = (edge, edge_l, 0usize);
             let mut rows: Vec<(usize, usize)> = Vec::new();
             for (i, w) in &visible {
+                // wider than the taskbar (many CPU threads on a narrow one): cut off it would show
+                // part of its values; it waits, as on a horizontal taskbar (a stretched chart fits;
+                // when none fits, one stays cut off: an empty strip has nothing to click)
+                let fits = |j: usize, v: i32| v <= avail || stretched(j);
+                if !fits(*i, *w) && visible.iter().any(|&(j, v)| fits(j, v)) {
+                    continue;
+                }
                 let cw = (*w).min(avail);
                 if row_x > edge_l && row_x + cw > edge_l + avail {
                     if row_y + 2 * h + gap + edge > room {
@@ -1748,7 +1755,7 @@ impl App {
             if row_x > edge_l {
                 rows.push((row_start, cells.len()));
             }
-            visible.truncate(cells.len());
+            visible.retain(|(i, _)| cells.iter().any(|c| c.0 == *i));
             for (a, b) in rows {
                 let used: i32 = cells[a..b].iter().map(|c| c.3).sum::<i32>() + gap * (b - a - 1) as i32;
                 let n_stretch = cells[a..b].iter().filter(|c| stretched(c.0)).count() as i32;
