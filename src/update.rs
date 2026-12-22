@@ -99,10 +99,17 @@ pub fn check(auto: bool) {
     if busy() {
         return;
     }
-    if crate::sensorhost::helper_path().is_none() || !crate::sensorhost::dotnet48() {
+    let missing = if crate::sensorhost::helper_path().is_none() {
+        Some("helper")
+    } else if !crate::sensorhost::dotnet48() {
+        Some("dotnet")
+    } else {
+        None
+    };
+    if let Some(code) = missing {
         // asked for in the settings: say why nothing happens (the daily check stays quiet)
         if !auto {
-            set(State::Failed("dotnet".into()));
+            set(State::Failed(code.into()));
         }
         return;
     }

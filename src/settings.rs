@@ -2047,6 +2047,7 @@ fn app_update(ui: &mut Ui) {
             "sign" => "settings.update_err_sign",
             "access" => "settings.update_err_access",
             "dotnet" => "settings.err_dotnet",
+            "helper" => "settings.helper_missing",
             _ => "settings.lhm_err_other",
         }),
     };
