@@ -194,6 +194,8 @@ pub struct DriveWin {
     pub page: PageWin,
     /// the drive shown on the right (PhysicalDrive number); None: the first one
     selected: Option<u32>,
+    /// `key` of the drive `selected` showed: another drive later given its number is not it
+    selected_key: Option<String>,
     /// drive cards on the left
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
@@ -237,13 +239,14 @@ impl Page for DriveWin {
 impl DriveWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
         let page = PageWin::new(hinstance, class, &t("drives.title"), (W_DIP, H_DIP), (MIN_W_DIP, MIN_H_DIP))?;
-        Some(Self { page, selected: None, hits: Vec::new(), tips: Vec::new() })
+        Some(Self { page, selected: None, selected_key: None, hits: Vec::new(), tips: Vec::new() })
     }
 
     /// Bring the window up on drive `select` (None: keep the one shown).
     pub fn show(&mut self, light: bool, base: &Theme, cfg: &Config, m: &MetricsData, select: Option<u32>) {
         if select.is_some() && select != self.selected {
             self.selected = select;
+            self.selected_key = None;
             self.page.scroll = 0;
         }
         if self.page.open(&t("drives.title"), light, cfg.traffic_font_scale, &cfg.drives_window) {
@@ -273,6 +276,7 @@ impl DriveWin {
         if let Some((_, i)) = self.hits.iter().find(|(r, _)| rect_has(r, x, y)) {
             if self.selected != Some(*i) {
                 self.selected = Some(*i);
+                self.selected_key = None;
                 self.page.scroll = 0;
             }
             self.page.invalidate();
@@ -289,10 +293,11 @@ impl DriveWin {
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, present: bool) {
         // the same text size as the statistics window
         let Some(mut f) = self.page.begin(base, cfg.traffic_font_scale) else { return };
-        // a drive that was unplugged: the first one is shown, and stays so when another drive
-        // later gets its number
-        if !m.disks.iter().any(|d| Some(d.index) == self.selected) {
-            self.selected = None;
+        // a drive that was unplugged: the first one is shown, also when another drive later gets
+        // its number
+        match m.disks.iter().find(|d| Some(d.index) == self.selected) {
+            Some(d) if self.selected_key.as_ref().is_none_or(|k| *k == d.key) => self.selected_key = Some(d.key.clone()),
+            _ => (self.selected, self.selected_key) = (None, None),
         }
         let (w, h, pad) = (f.w, f.h, f.pad);
         let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
