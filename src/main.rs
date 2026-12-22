@@ -543,8 +543,10 @@ fn main() {
         m
     };
 
-    // the first start of a new version: say so once (not on a fresh install)
-    let updated_from = (cfg.seen_version != util::VERSION).then(|| std::mem::replace(&mut cfg.seen_version, util::VERSION.to_string()));
+    // the first start of a new version: say so once (not on a fresh install); an older copy
+    // started in between (a portable one) changes nothing, the newer one is not "updated" again
+    let older = !cfg.seen_version.is_empty() && lhm::newer(&cfg.seen_version, util::VERSION);
+    let updated_from = (cfg.seen_version != util::VERSION && !older).then(|| std::mem::replace(&mut cfg.seen_version, util::VERSION.to_string()));
     if updated_from.as_deref() == Some("2.1.0") {
         // that version saved these windows at screen height: they start over at their own size
         cfg.settings_window.clear();

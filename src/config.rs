@@ -147,6 +147,9 @@ pub struct Config {
     pub update_last_check: u64,
     /// The version that ran last: a different one means an update happened.
     pub seen_version: String,
+    /// Keys this version does not know (a newer one wrote them): kept when it saves.
+    #[serde(flatten)]
+    pub rest: toml::Table,
 }
 
 /// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
@@ -248,6 +251,7 @@ impl Default for Config {
             update_auto: true,
             update_last_check: 0,
             seen_version: String::new(),
+            rest: toml::Table::new(),
         }
     }
 }
@@ -538,6 +542,10 @@ impl Config {
 
     /// Clamp values a hand-edited file may have put out of range.
     pub fn sanitize(&mut self) {
+        // keys earlier versions used: not kept like a newer version's
+        for k in ["disk", "lhm_elevated", "discovery", "share", "remotes"] {
+            self.rest.remove(k);
+        }
         // the old switch for the CPU's colour by load is the CPU's colour mode now
         if std::mem::take(&mut self.utilization_colors) {
             self.colors.entry("cpu".into()).or_insert_with(|| "utilization".into());
@@ -889,6 +897,16 @@ mod tests {
         assert_eq!(cpu.threshold, 90.0);
         // a syntax error still fails
         assert!(Config::parse("theme = ").is_err());
+    }
+
+    #[test]
+    fn a_newer_versions_keys_survive_saving_with_this_one() {
+        let c = Config::parse("future_switch = true\n[future_table]\nx = 1\n").unwrap();
+        let doc = c.to_document().unwrap();
+        let again = Config::parse(&doc).unwrap();
+        assert_eq!(again.rest.get("future_switch"), Some(&toml::Value::Boolean(true)));
+        assert!(again.rest.get("future_table").is_some_and(|t| t.get("x").is_some()));
+        assert_eq!(again, c);
     }
 
     #[test]
