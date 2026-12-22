@@ -358,6 +358,11 @@ impl Supervisor {
         }
         if let Some(h) = self.host.as_mut() {
             if !h.exited() {
+                // running long: the failed starts before are over (a planned restart later, for a
+                // new interval or drive, is not "failing" while it starts)
+                if self.started.is_some_and(|t| now.duration_since(t) >= STABLE) {
+                    self.failures = 0;
+                }
                 h.set_needs(needs);
                 return;
             }
