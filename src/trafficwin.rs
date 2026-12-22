@@ -170,6 +170,14 @@ fn without_brackets(s: &str) -> String {
     }
 }
 
+/// "12,3 MB/s · 04.12.2026 14:05" or, `date_first`, "05.11.2026 · 29,5 GB": the amount only.
+fn without_date(s: &str, date_first: bool) -> String {
+    match s.split_once(" \u{00B7} ") {
+        Some((a, b)) => if date_first { b } else { a }.to_string(),
+        None => s.to_string(),
+    }
+}
+
 impl Page for TrafficWin {
     const MIN: (i32, i32) = (760, 480);
     fn page(&mut self) -> &mut PageWin {
@@ -940,6 +948,11 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
                 value = without_brackets(&value);
                 vw = ui.c.measure_text(&value, f).0;
             }
+            // still too wide: the amount alone, without the date
+            if vw > room {
+                value = without_date(&value, label == t("traffic.record_day"));
+                vw = ui.c.measure_text(&value, f).0;
+            }
             ui.c.draw_text_clipped(&label, x + p, ty, room - vw, f, ui.t.dim);
             let vx = x + cw - p - vw;
             // "12,3 MB/s (98 Mbit/s) · 04.12.2026 14:05": date and time after the dot in their own colour
@@ -1319,6 +1332,8 @@ mod tests {
         assert_eq!(without_brackets("12,3 MB/s (98 Mbit/s) \u{00B7} 04.12.2026 14:05"), "12,3 MB/s \u{00B7} 04.12.2026 14:05");
         assert_eq!(without_brackets("05.11.2026 \u{00B7} 29,5 GB"), "05.11.2026 \u{00B7} 29,5 GB");
         assert_eq!(without_brackets("\u{2013}"), "\u{2013}");
+        assert_eq!(without_date("12,3 MB/s \u{00B7} 04.12.2026 14:05", false), "12,3 MB/s");
+        assert_eq!(without_date("05.11.2026 \u{00B7} 29,5 GB", true), "29,5 GB");
     }
 
     #[test]
