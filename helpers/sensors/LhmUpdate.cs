@@ -136,7 +136,7 @@ static class LhmUpdate
             if (Directory.Exists(partial)) Directory.Delete(partial, true);
             Directory.CreateDirectory(partial);
             foreach (var f in Directory.GetFiles(Dir, "*.dll").Concat(Directory.GetFiles(Dir, "*.exe.config")))
-                File.Copy(f, Path.Combine(partial, Path.GetFileName(f)), true);
+                CopyRetry(f, Path.Combine(partial, Path.GetFileName(f)));
             Directory.Move(partial, backup);
             swapped = true;
             foreach (var f in Directory.GetFiles(staging, "*.dll"))
