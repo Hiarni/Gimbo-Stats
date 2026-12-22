@@ -502,10 +502,13 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
             ok
         }
     } else {
-        if task_present() && !task(false) {
+        let left = task_present() && !task(false);
+        if left {
             crate::log!("autostart: the logon task could not be removed");
         }
-        crate::util::set_run_entry(Some(&exe), on)
+        // the prompt declined: the task starts this copy once more, which then has the rights to
+        // replace it by the Run entry (main.rs); both together would start it twice
+        crate::util::set_run_entry(Some(&exe), on && !(left && task_starts(&exe)))
     };
     if admin && ok {
         TASK.store(on, Ordering::Relaxed);

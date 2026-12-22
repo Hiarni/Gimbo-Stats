@@ -26,13 +26,16 @@ fn installed_dir() -> PathBuf {
     crate::util::reg_sz(HKEY_CURRENT_USER, UNINSTALL_KEY, "InstallLocation").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(install_dir)
 }
 
+/// The same folder, whatever the case ("C:\Users\…\programs" from a shortcut).
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    norm(a) == norm(b)
+}
+
 /// This copy is the installed one.
 pub fn installed_here() -> bool {
-    // Windows paths: the same folder whatever the case ("C:\Users\…\programs" from a shortcut)
-    let norm = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
-    let same = |a: &Path, b: &Path| norm(a) == norm(b);
     let here = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    here.is_some_and(|h| same(&h, &install_dir()) || same(&h, &installed_dir()))
+    here.is_some_and(|h| same_dir(&h, &install_dir()) || same_dir(&h, &installed_dir()))
 }
 
 /// This copy is the installed one and its Start menu shortcut is there: Windows shows the
@@ -273,7 +276,7 @@ pub fn install(quiet: bool) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let dir = install_dir();
-    if src == dir {
+    if same_dir(&src, &dir) {
         if !quiet {
             message(&t("install.already"), MB_OK | MB_ICONINFORMATION);
         }
@@ -337,6 +340,10 @@ pub fn install(quiet: bool) -> bool {
             c.run_as_admin = false;
             c.save();
             crate::log!("install: no administrator rights given, the option is off");
+        }
+        // "no", and the prompt to remove the logon task declined
+        if !yes && crate::admin::task_present() {
+            message(&t("install.task_stays"), MB_OK | MB_ICONWARNING);
         }
     }
     // started in its own folder: it must not keep the unpacked download folder in use (through
@@ -492,6 +499,13 @@ mod ps_quote_tests {
 
 #[cfg(test)]
 mod redirect_tests {
+    #[test]
+    fn a_folder_is_the_same_in_any_case() {
+        use std::path::Path;
+        assert!(super::same_dir(Path::new(r"C:\Users\a\AppData\Local\programs\gimbo stats\"), Path::new(r"C:\Users\a\AppData\Local\Programs\Gimbo Stats")));
+        assert!(!super::same_dir(Path::new(r"C:\Programs\Gimbo Stats 2"), Path::new(r"C:\Programs\Gimbo Stats")));
+    }
+
     #[test]
     fn a_junction_on_the_way_is_seen() {
         let base = std::env::temp_dir().join(format!("gs-junction-{}", std::process::id()));

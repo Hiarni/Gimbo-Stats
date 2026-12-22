@@ -795,11 +795,14 @@ fn main() {
     // elevated copy also moves a Run entry from before the option into the task.
     {
         let move_run_entry = cfg.run_as_admin && admin::is_elevated();
+        // (not on the defaults of a file that could not be read)
+        let option_off = !cfg.run_as_admin && !config::unread();
         let _ = std::thread::Builder::new().name("autostart".into()).spawn(move || {
             admin::refresh_task();
             // a logon task an older version pointed at this copy, in a folder any program can
-            // change: back to the Run entry, without administrator rights
-            if admin::is_elevated() && admin::unsafe_portable() && admin::task_present() {
+            // change, or one left over after the option was turned off (the prompt declined, the
+            // file edited by hand): back to the Run entry, without administrator rights
+            if admin::is_elevated() && (option_off || admin::unsafe_portable()) && admin::task_present() {
                 if let Ok(exe) = std::env::current_exe() {
                     if admin::task_starts(&exe) && admin::delete_task(&admin::task_name()) {
                         util::set_run_entry(Some(&exe), true);
