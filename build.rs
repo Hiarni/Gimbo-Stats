@@ -33,18 +33,18 @@ fn main() {
             res.extend(images.into_iter().enumerate().map(|(i, d)| (RT_ICON, i as u16 + 1, d)));
             res.push((RT_GROUP_ICON, 1, group));
         }
-        Err(e) => println!("cargo:warning=icon not embedded: {e}"),
+        // a release without its icon or manifest (DPI awareness) must not be built at all
+        Err(e) => panic!("icon not embedded: {e}"),
     }
     res.push((RT_VERSION, 1, version_info()));
     match std::fs::read(MANIFEST) {
         Ok(m) => res.push((RT_MANIFEST, 1, m)),
-        Err(e) => println!("cargo:warning=manifest not embedded: {e}"),
+        Err(e) => panic!("manifest not embedded: {e}"),
     }
 
     let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join("resources.o");
     if let Err(e) = std::fs::write(&out, coff(machine, reloc, &res)) {
-        println!("cargo:warning=windows resources not embedded: {e}");
-        return;
+        panic!("windows resources not embedded: {e}");
     }
     // only the executable carries the resources, test binaries have no use for them
     println!("cargo:rustc-link-arg-bins={}", out.display());
