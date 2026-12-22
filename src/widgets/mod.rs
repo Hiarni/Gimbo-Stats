@@ -934,6 +934,21 @@ mod tests {
     }
 
     #[test]
+    fn the_hottest_drive_stands_in_without_cpu_and_gpu() {
+        use std::sync::atomic::AtomicU8;
+        let disk = |t| crate::metrics::disks::PhysicalDisk { temp_c: t, ..Default::default() };
+        let cols = |m: &MetricsData| TempWidget.columns_with(m, &AtomicU8::new(0));
+        let mut m = MetricsData { helper_enabled: true, ..Default::default() };
+        assert!(cols(&m).is_empty());
+        m.disks = vec![disk(Some(52.0)), disk(Some(58.0)), disk(None)];
+        assert_eq!(cols(&m), vec![("SSD", Some(58.0))]);
+        m.gpu_temp = Some(41.0);
+        assert_eq!(cols(&m), vec![("GPU", Some(41.0))]);
+        (m.cpu_temp, m.gpu_temp) = (Some(48.0), None);
+        assert_eq!(cols(&m), vec![("CPU", Some(48.0))]);
+    }
+
+    #[test]
     fn temperature_columns_stay_while_a_value_is_missing() {
         use std::sync::atomic::AtomicU8;
         let seen = AtomicU8::new(0);

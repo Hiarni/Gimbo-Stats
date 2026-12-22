@@ -230,21 +230,6 @@ impl MetricsData {
             .or_else(|| self.smart_of(d).and_then(|s| s.temp).map(|t| t as f32).filter(|t| sensorview::temp_ok(*t)))
     }
 
-    /// CPU and GPU when each reports one, else the headline value (so an SSD still shows).
-    pub fn strip_temps(&self) -> Vec<(&'static str, f32)> {
-        let mut out = Vec::with_capacity(2);
-        if let Some(t) = self.cpu_temp {
-            out.push(("CPU", t));
-        }
-        if let Some(t) = self.gpu_temp {
-            out.push(("GPU", t));
-        }
-        if out.is_empty() {
-            out.extend(self.headline_temp());
-        }
-        out
-    }
-
     /// Where to draw a divider in the core charts: before core i when its socket or its
     /// efficiency class differs from core i-1.
     pub fn cpu_breaks(&self) -> Vec<bool> {
@@ -1075,31 +1060,6 @@ mod tests {
         assert_eq!(m.disk_temp(&n), None);
         m.ext_sensors.push(storage("MSI M450 1TB", "/nvme/4/temperature/1", 41.0));
         assert_eq!(m.disk_temp(&n), Some(41.0));
-    }
-
-    #[test]
-    fn strip_shows_cpu_and_gpu_side_by_side() {
-        let mut m = MetricsData { cpu_temp: Some(48.0), gpu_temp: Some(41.0), ..Default::default() };
-        m.disks.push(disk(Some(60.0)));
-        assert_eq!(m.strip_temps(), vec![("CPU", 48.0), ("GPU", 41.0)]);
-    }
-
-    #[test]
-    fn strip_shows_a_single_value_otherwise() {
-        let mut m = MetricsData::default();
-        assert!(m.strip_temps().is_empty());
-
-        m.disks.push(disk(Some(52.0)));
-        m.disks.push(disk(Some(58.0)));
-        m.disks.push(disk(None));
-        assert_eq!(m.strip_temps(), vec![("SSD", 58.0)]);
-
-        m.gpu_temp = Some(41.0);
-        assert_eq!(m.strip_temps(), vec![("GPU", 41.0)]);
-
-        m.gpu_temp = None;
-        m.cpu_temp = Some(48.0);
-        assert_eq!(m.strip_temps(), vec![("CPU", 48.0)]);
     }
 }
 
