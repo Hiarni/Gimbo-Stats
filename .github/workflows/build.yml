@@ -33,7 +33,7 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.99.0-x86_64-pc-windows-gnu
       RUSTFLAGS: -C link-self-contained=yes
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # the write token only for the release step, not for every build script
           persist-credentials: false
