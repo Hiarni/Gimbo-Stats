@@ -222,8 +222,10 @@ pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
     if let Some(n) = cards.iter().find(|n| **n == m.gpu_name) {
         return Some(n);
     }
-    // next to another card the integrated graphics are never the one shown by another name
-    let other = |n: &str| m.gpu_adapters.iter().any(|a| a.name == n) || (m.gpu_adapters.len() > 1 && integrated_name(n));
+    // next to another card the integrated graphics are not the one shown by another name,
+    // unless the one shown is integrated itself
+    let igpu_not_shown = m.gpu_adapters.len() > 1 && !integrated_name(&m.gpu_name);
+    let other = |n: &str| m.gpu_adapters.iter().any(|a| a.name == n) || (igpu_not_shown && integrated_name(n));
     let mut one: Vec<&str> = cards.iter().copied().filter(|n| !other(n)).collect();
     one.sort_unstable();
     one.dedup();
@@ -643,6 +645,10 @@ mod tests {
         assert_eq!(main_gpu(&["Intel(R) UHD Graphics 770", "Intel Arc A770"], &arc), Some("Intel Arc A770"));
         // the iGPU under another name than Windows gives it: still not the Arc card
         assert_eq!(main_gpu(&["Intel UHD Graphics 770"], &arc), None);
+        // but it is when the iGPU is the card shown
+        let mut uhd = MetricsData { gpu_name: "Intel(R) UHD Graphics 770".into(), ..Default::default() };
+        uhd.gpu_adapters = vec![ad("Intel(R) UHD Graphics 770"), ad("NVIDIA GeForce RTX 3060")];
+        assert_eq!(main_gpu(&["Intel UHD Graphics 770", "NVIDIA GeForce RTX 3060"], &uhd), Some("Intel UHD Graphics 770"));
         // its own name, or the only card of the same maker named differently
         assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060", "AMD Radeon RX 7800 XT"], &m), Some("AMD Radeon RX 7800 XT"));
         assert_eq!(main_gpu(&["AMD Radeon RX 7800 XT Graphics"], &m), Some("AMD Radeon RX 7800 XT Graphics"));
