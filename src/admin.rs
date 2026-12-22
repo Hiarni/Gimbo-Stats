@@ -294,16 +294,34 @@ fn task_command() -> Option<String> {
         .output()
         .ok()
         .filter(|o| o.status.success())?;
-    let xml = String::from_utf8_lossy(&out.stdout);
+    let xml = oem_text(&out.stdout);
     let cmd = xml.split("<Command>").nth(1)?.split("</Command>").next()?;
     Some(cmd.trim().trim_matches('"').replace("&amp;", "&").replace("&quot;", "\""))
+}
+
+/// Console output of a program (schtasks writes in the OEM code page: "ü" in a profile path).
+fn oem_text(bytes: &[u8]) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    if bytes.is_empty() {
+        return String::new();
+    }
+    let flags = MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0);
+    let n = unsafe { MultiByteToWideChar(CP_OEMCP, flags, bytes, None) };
+    let mut wide = vec![0u16; n.max(0) as usize];
+    let n = unsafe { MultiByteToWideChar(CP_OEMCP, flags, bytes, Some(&mut wide)) };
+    String::from_utf16_lossy(&wide[..n.max(0) as usize])
+}
+
+/// A path read back from schtasks for sure: a character outside the code page comes back as
+/// "?", which no path contains.
+fn read_for_sure(cmd: &str) -> bool {
+    !cmd.is_empty() && !cmd.contains(['?', '\u{FFFD}'])
 }
 
 /// The logon task starts a program that is gone: point it at this copy. Administrator rights needed.
 pub fn repair_task() {
     let Some(cmd) = task_command() else { return };
-    // the console code page may garble other characters: only a path read for sure is judged
-    if !cmd.is_ascii() || cmd.is_empty() || Path::new(&cmd).exists() {
+    if !read_for_sure(&cmd) || Path::new(&cmd).exists() {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
@@ -319,7 +337,7 @@ pub fn task_starts_protected_other(exe: &Path) -> bool {
 
 /// The logon task starts another copy than `exe` (a portable one), which is still there.
 pub fn task_starts_other(exe: &Path) -> bool {
-    task_command().is_some_and(|c| c.is_ascii() && !c.is_empty() && Path::new(&c).exists() && !c.eq_ignore_ascii_case(&exe.to_string_lossy()))
+    task_command().is_some_and(|c| read_for_sure(&c) && Path::new(&c).exists() && !c.eq_ignore_ascii_case(&exe.to_string_lossy()))
 }
 
 /// Remove the logon task `name` (this one's, or an old one; administrator rights needed).
@@ -585,5 +603,16 @@ mod tests {
         assert!(x.contains("<RunLevel>HighestAvailable</RunLevel>"));
         assert!(x.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
         assert_eq!(x.matches("<UserId>S-1-5-21-1</UserId>").count(), 2);
+    }
+}
+
+#[cfg(test)]
+mod oem_tests {
+    #[test]
+    fn task_paths_with_garbled_characters_are_not_judged() {
+        assert_eq!(super::oem_text(b"<Command>C:\\Apps\\x.exe</Command>"), "<Command>C:\\Apps\\x.exe</Command>");
+        assert!(super::read_for_sure(r"C:\Users\Jürgen\x.exe"));
+        assert!(!super::read_for_sure(r"C:\Users\J?rgen\x.exe"));
+        assert!(!super::read_for_sure(""));
     }
 }
