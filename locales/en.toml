@@ -710,6 +710,7 @@ condition_tip = "Estimated from the SMART values: the life the drive reports, mi
 limits = "Limits {warn} / {crit} °C"
 hours = "Power-on hours"
 days = "{v} days"
+day_one = "1 day"
 cycles = "Power cycles"
 volumes = "Volumes"
 free_of = "{free} free of {total}"

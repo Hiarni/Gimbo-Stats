@@ -500,7 +500,7 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
     }
     // (a drive that did not answer has no counts: not 0)
     if s.status < 4 {
-        items.push((t("drives.hours"), format_int(s.hours), ui.t.minor, tf("drives.days", &[("v", &format_int(s.hours / 24))]), None));
+        items.push((t("drives.hours"), format_int(s.hours), ui.t.minor, if s.hours / 24 == 1 { t("drives.day_one") } else { tf("drives.days", &[("v", &format_int(s.hours / 24))]) }, None));
         items.push((t("drives.cycles"), format_int(s.cycles), ui.t.minor, String::new(), None));
     }
     const GB: u64 = 1024 * 1024 * 1024;

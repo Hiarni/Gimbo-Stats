@@ -709,6 +709,7 @@ condition_tip = "Geschätzt aus den SMART-Werten: die Lebensdauer laut Laufwerk,
 limits = "Grenzen {warn} / {crit} °C"
 hours = "Betriebsstunden"
 days = "{v} Tage"
+day_one = "1 Tag"
 cycles = "Einschaltvorgänge"
 volumes = "Partitionen"
 free_of = "{free} frei von {total}"
