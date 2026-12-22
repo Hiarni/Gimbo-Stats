@@ -83,7 +83,8 @@ pub fn show(hidden: HWND, id: u32, title: &str, body: &str) -> Option<ToastNotif
         }))?;
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?;
         // switched off in Windows (all, or for this app): Show() still succeeds and nothing appears
-        let setting = notifier.Setting()?;
+        // (a setting Windows cannot tell is no reason to refuse)
+        let setting = notifier.Setting().unwrap_or(NotificationSetting::Enabled);
         if setting != NotificationSetting::Enabled {
             return Err(windows::core::Error::new(windows::Win32::Foundation::E_FAIL, format!("notifications are off in Windows ({})", setting.0)));
         }
