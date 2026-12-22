@@ -101,8 +101,9 @@ jobs:
           # checked against the files when signing
           printf '\n---\n\n| Datei / File | SHA-256 |\n|---|---|\n| `%s` | `%s` |\n| `%s` | `%s` |\n' \
             "$(basename "$setup")" "$(sha256sum "$setup" | cut -d' ' -f1)" "$(basename "$zip")" "$(sha256sum "$zip" | cut -d' ' -f1)" >> notes.md
-          # a draft has no tag yet: ask the release itself
-          if gh release view "$tag" >/dev/null 2>&1; then
+          # a draft has no tag yet: ask the release itself; any error but "not found" (API,
+          # network) stops here, or a second draft would be made
+          if view=$(gh release view "$tag" 2>&1); then
             assets=$(gh release view "$tag" --json assets -q '.assets[].name')
             draft=$(gh release view "$tag" --json isDraft -q .isDraft)
             if [ "$draft" != "true" ] && echo "$assets" | grep -qx "$(basename "$setup")" && echo "$assets" | grep -qx "$(basename "$zip")"; then
@@ -119,5 +120,9 @@ jobs:
             gh release upload "$tag" "$setup" "$zip" --clobber
             gh release edit "$tag" --target "$GITHUB_SHA" --notes-file notes.md
             exit 0
+          fi
+          if ! echo "$view" | grep -qi "not found"; then
+            echo "::error::Could not look up $tag: $view"
+            exit 1
           fi
           gh release create "$tag" "$setup" "$zip" --draft --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA"
