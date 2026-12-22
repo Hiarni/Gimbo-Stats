@@ -117,8 +117,8 @@ const CLASS_TRAFFIC: &str = "GimboStatsTraffic";
 const CLASS_DRIVES: &str = "GimboStatsDrives";
 
 struct App {
-    /// the start's "settings file broken" notice, held while a game or Do not disturb is on
-    broken_notice: Option<(String, bool)>,
+    /// "config.toml does not parse": text key and error, shown when no game or card is in the way
+    broken_notice: Option<(&'static str, String)>,
     /// first start without a first sample: the widgets this machine cannot feed go with the
     /// first one that comes
     unfed_pending: bool,
@@ -1530,13 +1530,12 @@ impl App {
             self.settings.end_edit();
         }
         // taken at once (it also allows saving again), shown when no game or Do not disturb is on
-        if let Some(b) = config::take_broken() {
-            self.broken_notice = Some(b);
-        }
-        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible).then(|| self.broken_notice.take()).flatten() {
+        if let Some((e, copied)) = config::take_broken() {
             let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
-            let body = i18n::tf(key, &[("err", &parse_error_detail(&e))]);
-            self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
+            self.broken_notice = Some((key, parse_error_detail(&e)));
+        }
+        if let Some((key, detail)) = (!self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible).then(|| self.broken_notice.take()).flatten() {
+            self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
@@ -2331,7 +2330,7 @@ impl App {
                     self.cfg.save();
                 }
                 let key = if kept { "settings.config_error_body" } else { "settings.config_error_kept_body" };
-                self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
+                self.broken_notice = Some((key, detail));
             }
         }
     }
