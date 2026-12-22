@@ -1030,6 +1030,10 @@ impl App {
             }
         } else if self.floating {
             self.go_embedded();
+        } else if self.cfg.mode != "embedded" && self.attach_failures >= 2 {
+            // "automatic" on a taskbar that refused the strip: floating at once, not at the next try
+            self.auto_floating = true;
+            self.go_floating(why);
         }
     }
 
