@@ -32,7 +32,7 @@ pub struct SensorHost {
 }
 
 /// Which hardware the helper reads (letters as it takes them): the CPU always; the GPU every
-/// interval while the GPU or sensors window is open, else every 5th (the driver query is the most
+/// interval while the GPU or sensors window is open, else about every 10 s (the driver query is the most
 /// expensive); mainboard, memory modules and drives only with the sensors window, drives
 /// also with the disk window; a drive-temperature alert reads the drives about once a minute.
 pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, disk_alert: bool) -> String {

@@ -11,7 +11,7 @@ struct UnicodeString {
     buffer: *const u16,
 }
 
-/// Leading part of SYSTEM_PROCESS_INFORMATION (x64 layout); we never read past `working_set_size`.
+/// Leading part of SYSTEM_PROCESS_INFORMATION (x64 layout); we never read past `write_transfer_count`.
 #[repr(C)]
 struct SystemProcessInformation {
     next_entry_offset: u32,

@@ -8,7 +8,7 @@
 //                                                      see MemTimings)
 //   E                                                  end of a batch
 //
-// Needs (stdin "N <letters>", start value --needs): c CPU, g GPU, h GPU every 5th interval (the
+// Needs (stdin "N <letters>", start value --needs): c CPU, g GPU, h GPU about every 10 seconds (the
 // driver query is the most expensive one), b mainboard, m memory modules, s drives every
 // interval, t drives about once a minute (drive-temperature alert), d SMART data of the drives:
 //
