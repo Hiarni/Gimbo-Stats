@@ -515,14 +515,27 @@ pub fn unsafe_portable() -> bool {
 
 /// The program folder when it is not one only administrators can change (any program could
 /// swap the elevated copy), else None.
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".write-test-{}", std::process::id()));
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(f) => {
+            drop(f);
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 pub fn unsafe_location() -> Option<PathBuf> {
     static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     UNSAFE
         .get_or_init(|| {
-            // the same with and without the rights: a write test would tell a folder of the
-            // user's own with an administrators-only ACL safe, elevated it would count as unsafe
+            // outside Program Files always (with and without the rights alike: a folder of the
+            // user's own with an administrators-only ACL is not told apart); inside it also when
+            // this account can write there (a subfolder with loosened rights), seen only without them
             let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-            (!is_protected(&dir)).then_some(dir)
+            (!is_protected(&dir) || (!is_elevated() && writable(&dir))).then_some(dir)
         })
         .clone()
 }
