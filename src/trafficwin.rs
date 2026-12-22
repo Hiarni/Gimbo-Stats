@@ -44,6 +44,7 @@ pub enum Menu {
 }
 
 /// What a click does.
+#[derive(Clone, Copy)]
 pub enum Effect {
     Tab(Tab),
     /// one period back (-1) or forward (+1)
@@ -278,8 +279,9 @@ impl TrafficWin {
             return (self.page.bar.dragging(), None);
         }
         if let Some(i) = self.hit_index(x, y) {
-            let hit = self.hits.swap_remove(i);
-            return (false, self.local(hit.effect));
+            // kept: a menu closed with Esc does not paint again, the chip must stay clickable
+            let effect = self.hits[i].effect;
+            return (false, self.local(effect));
         }
         if self.chart.as_ref().is_some_and(|g| g.days) {
             if let Some(i) = self.slot_at(x, y, false) {
