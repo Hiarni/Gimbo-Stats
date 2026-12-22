@@ -171,8 +171,9 @@ struct State {
     /// seconds the condition has held so far
     held: f32,
     fired: bool,
-    /// the drive or program the card named: another one past the limit is a new card
-    who: Option<String>,
+    /// the drives or programs named since the value was last back: another one past the limit
+    /// is a new card, one already named is not (two drives taking turns as the fullest)
+    named: Vec<String>,
 }
 
 /// The one drive or program a card of `metric` names; None for the others.
@@ -239,13 +240,14 @@ impl Alerts {
             };
             if bad {
                 let who = subject(rule.metric, m);
-                if st.fired && who != st.who {
-                    *st = State::default();
+                if st.fired && who.as_ref().is_some_and(|w| !st.named.contains(w)) {
+                    st.fired = false;
+                    st.held = 0.0;
                 }
                 st.held += dt.max(0.0);
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
-                    st.who = who;
+                    st.named.extend(who);
                     out.push(Fired { rule: rule.clone(), value: v, held: st.held });
                 }
             } else {
@@ -253,6 +255,7 @@ impl Alerts {
                 let back = if rule.above { v <= rule.threshold - hysteresis(rule) } else { v >= rule.threshold + hysteresis(rule) };
                 if back {
                     st.fired = false;
+                    st.named.clear();
                 }
             }
         }
@@ -403,6 +406,13 @@ mod tests {
         m.low_drive = Some(Drive { name: "D:".into(), ..drive(8.0) });
         assert!(a.evaluate(&rules, &m, 30.0, false).is_empty());
         assert_eq!(a.evaluate(&rules, &m, 30.0, false).len(), 1);
+        // the two taking turns as the fullest: no more cards
+        for _ in 0..3 {
+            m.low_drive = Some(drive(3.0));
+            assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
+            m.low_drive = Some(Drive { name: "D:".into(), ..drive(3.5) });
+            assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
+        }
         assert_eq!(Metric::DiskFree.format(10.0), "10 GB");
         assert_eq!(Metric::DiskFree.settings_uri(), Some("ms-settings:storagesense"));
     }
