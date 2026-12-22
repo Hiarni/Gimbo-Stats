@@ -898,10 +898,10 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         y += ch + ui.t.s(16.0);
 
         y += ui.label(&t("traffic.records"), x, y) + ui.t.s(6.0);
-        // the peaks are kept for all adapters together: with one adapter chosen they would show
-        // another one's
+        // the peaks are kept for all adapters together: with one of several chosen they would
+        // show another one's
         let peak = |p: traffic::Peak| -> String {
-            if p.bps <= 0.0 || win.adapter.is_some() {
+            if p.bps <= 0.0 || (win.adapter.is_some() && st.adapters.len() > 1) {
                 "\u{2013}".into()
             } else {
                 // with the line speed in bits, the unit providers sell it in
@@ -1269,7 +1269,7 @@ pub fn run_menu(owner: HWND, items: &[Item]) -> Option<usize> {
 
 /// The save dialog for the CSV; the path picked.
 pub fn save_dialog(owner: HWND, name: &str) -> Option<std::path::PathBuf> {
-    use windows::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    use windows::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
     let mut buf = [0u16; 1024];
     let n: Vec<u16> = name.encode_utf16().collect();
     buf[..n.len().min(1000)].copy_from_slice(&n[..n.len().min(1000)]);
@@ -1282,7 +1282,8 @@ pub fn save_dialog(owner: HWND, name: &str) -> Option<std::path::PathBuf> {
         lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()),
         nMaxFile: buf.len() as u32,
         lpstrDefExt: pcwstr(&ext),
-        Flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST,
+        // (the folder picked would stay in use: a USB stick could not be ejected)
+        Flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         ..Default::default()
     };
     unsafe {
