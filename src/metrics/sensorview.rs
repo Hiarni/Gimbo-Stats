@@ -275,8 +275,9 @@ fn cpu_group(key: String, name: &str, rs: &[&Reading], board_vcore: Option<f32>)
     if let Some(v) = cpu_power(rs) {
         rows.push(Row::new(format!("{key}|power"), t("popup.power"), Value::Power(v), Track::AvgPeak));
     }
-    // average of the per-core clocks ("Core #1" … / "CPU Core #1" …)
-    let clocks: Vec<f32> = rs.iter().filter(|r| r.kind == "Clock" && (r.name.starts_with("Core #") || r.name.starts_with("CPU Core #")) && r.value > 0.0).map(|r| r.value).collect();
+    // average of the per-core clocks ("Core #1", "CPU Core #1", "P-Core #1", "E-Core #1"), not
+    // AMD's second "Core #1 (Effective)" per core
+    let clocks: Vec<f32> = rs.iter().filter(|r| r.kind == "Clock" && r.name.contains("Core #") && !r.name.ends_with(')') && r.value > 0.0).map(|r| r.value).collect();
     if !clocks.is_empty() {
         let avg = clocks.iter().sum::<f32>() / clocks.len() as f32;
         rows.push(Row::new(format!("{key}|clock_avg"), t("popup.clock_avg"), Value::ClockGhz(avg), Track::AvgPeak));
@@ -694,6 +695,27 @@ mod tests {
             r("SuperIO", "Nuvoton NCT6687D", "Control", "CPU Fan", 71.0),
             r("SuperIO", "Nuvoton NCT6687D", "Fan", "Fan #3", 900.0),
         ]
+    }
+
+    #[test]
+    fn the_clock_average_takes_one_clock_per_core_on_amd_and_on_hybrid_intel() {
+        let avg = |rs: &[Reading]| {
+            let refs: Vec<&Reading> = rs.iter().collect();
+            cpu_group("cpu|x".into(), "x", &refs, None).rows.into_iter().find(|r| r.key == "cpu|x|clock_avg").map(|r| r.value)
+        };
+        let amd = [
+            r("Cpu", "x", "Clock", "Core #1", 3600.0),
+            r("Cpu", "x", "Clock", "Core #1 (Effective)", 100.0),
+            r("Cpu", "x", "Clock", "Core #2", 3400.0),
+            r("Cpu", "x", "Clock", "Core #2 (Effective)", 120.0),
+        ];
+        assert_eq!(avg(&amd), Some(Value::ClockGhz(3500.0)));
+        let intel = [
+            r("Cpu", "x", "Clock", "P-Core #1", 5000.0),
+            r("Cpu", "x", "Clock", "E-Core #1", 3000.0),
+            r("Cpu", "x", "Clock", "Bus Speed", 100.0),
+        ];
+        assert_eq!(avg(&intel), Some(Value::ClockGhz(4000.0)));
     }
 
     fn data(readings: Vec<Reading>) -> MetricsData {
