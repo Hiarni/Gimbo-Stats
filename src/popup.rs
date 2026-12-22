@@ -2570,21 +2570,8 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     let hist: Vec<f32> = m.gpu_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);
     let groups = crate::metrics::sensorview::build(m);
-    // the sensors of this GPU: by name, else the only card the helper reports when it can be
-    // this one (Windows sees one card, or that card is of the same maker: the helper names a
-    // card differently at times), else only the driver's own readings (an Intel GPU shown
-    // here, the helper reporting only the NVIDIA card next to it)
-    let named = format!("gpu|{}|", m.gpu_name);
-    let mut cards: Vec<&str> = groups.iter().flat_map(|g| g.rows.iter()).filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next()).filter(|n| *n != "builtin").collect();
-    cards.sort_unstable();
-    cards.dedup();
-    let prefix = if groups.iter().flat_map(|g| g.rows.iter()).any(|r| r.key.starts_with(&named)) {
-        named.as_str()
-    } else if cards.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(cards[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name))) {
-        "gpu|"
-    } else {
-        "gpu|builtin|"
-    };
+    let prefix = main_gpu_prefix(&groups, m);
+    let prefix = prefix.as_str();
     ui.group_begin();
     match m.gpu {
         Some(v) => ui.row_colored(&t("popup.load"), &pct(v), load_color(v, ui.t.minor)),
@@ -3407,6 +3394,25 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
     (value, tag, stats)
 }
 
+/// Key prefix of the main GPU's sensors: by name, else the only card the helper reports when
+/// it can be this one (Windows sees one card, or that card is of the same maker: the helper
+/// names a card differently at times), else only the driver's own readings (an Intel GPU shown,
+/// the helper reporting only the NVIDIA card next to it).
+fn main_gpu_prefix(groups: &[crate::metrics::sensorview::Group], m: &MetricsData) -> String {
+    let named = format!("gpu|{}|", m.gpu_name);
+    let rows = || groups.iter().flat_map(|g| g.rows.iter());
+    let mut cards: Vec<&str> = rows().filter_map(|r| r.key.strip_prefix("gpu|")?.split('|').next()).filter(|n| *n != "builtin").collect();
+    cards.sort_unstable();
+    cards.dedup();
+    if rows().any(|r| r.key.starts_with(&named)) {
+        named
+    } else if cards.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(cards[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name))) {
+        "gpu|".into()
+    } else {
+        "gpu|builtin|".into()
+    }
+}
+
 fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     use crate::metrics::sensorview::{Style, Value};
     let status = helper_status(m, m.helper_enabled);
@@ -3416,8 +3422,8 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     if groups.is_empty() {
         ui.row_lv(&t(if sensors_pending(m) { "popup.collecting" } else { "popup.not_available" }), "", ui.t.dim, ui.t.dim);
     }
-    // own names for the CPU and the main GPU
-    let main_gpu = format!("gpu|{}|", m.gpu_name);
+    // own names for the CPU and the main GPU (the sensors the GPU window shows as its own)
+    let main_gpu = main_gpu_prefix(&groups, m);
     for g in &groups {
         let key = g.rows.first().map(|r| r.key.as_str()).unwrap_or("");
         let title = if key.starts_with("cpu|") {
