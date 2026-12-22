@@ -579,17 +579,19 @@ impl Config {
         if !INTERVALS.contains(&self.update_ms) {
             self.update_ms = INTERVALS.iter().copied().min_by_key(|v| v.abs_diff(self.update_ms)).unwrap_or(1000);
         }
+        // out of range: the default, as for a value of the wrong type
+        let d = Config::default();
         if !(0.5..=2.0).contains(&self.font_scale) {
-            self.font_scale = 1.0;
+            self.font_scale = d.font_scale;
         }
-        for v in [&mut self.popup_font_scale, &mut self.traffic_font_scale, &mut self.toast_font_scale] {
+        for (v, d) in [(&mut self.popup_font_scale, d.popup_font_scale), (&mut self.traffic_font_scale, d.traffic_font_scale), (&mut self.toast_font_scale, d.toast_font_scale)] {
             if !(0.8..=2.0).contains(v) {
-                *v = 1.0;
+                *v = d;
             }
         }
-        for v in [&mut self.small_font_scale, &mut self.title_font_scale] {
+        for (v, d) in [(&mut self.small_font_scale, d.small_font_scale), (&mut self.title_font_scale, d.title_font_scale)] {
             if !(0.8..=1.5).contains(v) {
-                *v = 1.0;
+                *v = d;
             }
         }
         self.font_family = self.font_family.trim().chars().take(64).collect();
@@ -635,7 +637,6 @@ impl Config {
         }
         // a value that is not one of the choices falls back to the default (a typo must not
         // move the strip to the other side)
-        let d = Config::default();
         if !matches!(self.position.as_str(), "right" | "left") {
             self.position = d.position.clone();
         }
@@ -873,7 +874,7 @@ mod tests {
     fn out_of_range_values_are_clamped() {
         let c = Config::parse("update_ms = 1300\nfont_scale = 9.0\ntheme = \"purple\"\nchart_width = 5000\n").unwrap();
         assert_eq!(c.update_ms, 1000);
-        assert_eq!(c.font_scale, 1.0);
+        assert_eq!(c.font_scale, Config::default().font_scale);
         assert_eq!(c.theme, "auto");
         assert_eq!(c.chart_width, 200);
         let c = Config::parse("update_ms = 4000\n").unwrap();
@@ -945,9 +946,9 @@ cpu_name = \"  Ryzen 7  \"
 gpu_name = \"RTX\t4070\"
 ").unwrap();
         assert_eq!(c.popup_font_scale, 1.5);
-        assert_eq!(c.traffic_font_scale, 1.0);
+        assert_eq!(c.traffic_font_scale, Config::default().traffic_font_scale);
         // small print and titles go up to 150 % only
-        assert_eq!(c.small_font_scale, 1.0);
+        assert_eq!(c.small_font_scale, Config::default().small_font_scale);
         assert_eq!(c.title_font_scale, 1.3);
         assert_eq!(c.cpu_name, "Ryzen 7");
         assert_eq!(c.gpu_name, "RTX4070");
