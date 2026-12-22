@@ -177,7 +177,12 @@ impl MetricsData {
         if let Some(t) = self.gpu_temp {
             return Some(("GPU", t));
         }
-        self.disks.iter().filter_map(|d| self.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))).map(|t| ("SSD", t))
+        self.hottest_disk().map(|t| ("SSD", t))
+    }
+
+    /// The temperature of the hottest drive.
+    pub fn hottest_disk(&self) -> Option<f32> {
+        self.disks.iter().filter_map(|d| self.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))))
     }
 
     /// By drive number, and by name when the helper sent one (another drive may hold the number

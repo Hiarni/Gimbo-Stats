@@ -38,7 +38,7 @@ impl Metric {
             Metric::GpuLoad => m.gpu.map(|g| g * 100.0),
             Metric::GpuTemp => m.gpu_temp,
             Metric::MemUsage => (m.mem.total > 0).then_some(m.mem.pct * 100.0),
-            Metric::DiskTemp => m.disks.iter().filter_map(|d| m.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t)))),
+            Metric::DiskTemp => m.hottest_disk(),
             Metric::BatteryLevel => m.battery.map(|b| b.level * 100.0),
             // only while plugged in: on battery the level falls anyway
             Metric::BatteryCharged => m.battery.filter(|b| b.charging || b.on_ac).map(|b| b.level * 100.0),
