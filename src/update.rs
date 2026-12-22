@@ -151,6 +151,11 @@ pub fn install() {
         set(State::Failed("pending".into()));
         return;
     }
+    if !crate::admin::writable(&dir) {
+        // known before the download, and before the sensors are stopped for it
+        set(State::Failed("access".into()));
+        return;
+    }
     set(State::Busy(Step::Stopping));
     spawn(move || {
         // the sensor helper keeps its files open: stopped for the swap

@@ -187,6 +187,8 @@ struct App {
     toast_click: ClickAction,
     /// the version this one replaced, for a card after the first start
     updated_from: Option<String>,
+    /// the version being installed automatically: a failure is told once
+    auto_update: Option<String>,
     /// what the collector was last told about sampling processes for an alert
     watching_processes: bool,
     /// notifications shown by Windows (Settings > Notifications): what a click on each does,
@@ -629,6 +631,7 @@ fn main() {
             toast,
             toast_click: ClickAction::None,
             updated_from,
+            auto_update: None,
             watching_processes: false,
             notified: Vec::new(),
             notify_seq: 0,
@@ -1563,6 +1566,18 @@ impl App {
                 update::check(true);
             }
         }
+        if self.auto_update.is_some() && !update::busy() {
+            // (no network: tried again with the next check, nothing to do for the user)
+            if !matches!(update::state(), update::State::Failed(code) if code != "net") || self.auto_update.as_ref() == Some(&self.cfg.update_told) {
+                self.auto_update = None;
+            } else if !self.toast.visible && !self.notes_held() {
+                let v = self.auto_update.take().unwrap_or_default();
+                let body = i18n::tf("update.failed_body", &[("v", &v)]);
+                self.cfg.update_told = v;
+                self.cfg.save();
+                self.notify(&t("update.available_title"), &body, ClickAction::Updates);
+            }
+        }
         if update::FOUND_AUTO.load(std::sync::atomic::Ordering::SeqCst) {
             let update::State::Available(rel) = update::state() else {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1575,6 +1590,7 @@ impl App {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
                     update::install();
+                    self.auto_update = Some(rel.version);
                 }
             } else if !self.toast.visible && !self.notes_held() {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -3110,6 +3126,7 @@ fn config_import(owner: HWND) {
                 let old = &app.cfg;
                 c.run_as_admin = old.run_as_admin;
                 c.update_last_check = old.update_last_check;
+                c.update_told = old.update_told.clone();
                 c.seen_version = old.seen_version.clone();
                 c.traffic_window = old.traffic_window.clone();
                 c.settings_window = old.settings_window.clone();
@@ -3150,6 +3167,7 @@ fn config_reset(owner: HWND) {
             settings_window: old.settings_window.clone(),
             drives_window: old.drives_window.clone(),
             update_last_check: old.update_last_check,
+            update_told: old.update_told.clone(),
             seen_version: old.seen_version.clone(),
             ..Config::default()
         };

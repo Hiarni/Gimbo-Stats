@@ -145,6 +145,8 @@ pub struct Config {
     pub update_auto: bool,
     /// When the daily check last ran (seconds since 1970).
     pub update_last_check: u64,
+    /// the version whose automatic installation failed and was told about: once per version
+    pub update_told: String,
     /// The version that ran last: a different one means an update happened.
     pub seen_version: String,
     /// Keys this version does not know (a newer one wrote them): kept when it saves.
@@ -256,6 +258,7 @@ impl Default for Config {
             update_check: true,
             update_auto: true,
             update_last_check: 0,
+            update_told: String::new(),
             seen_version: String::new(),
             rest: toml::Table::new(),
             unknown_widgets: Vec::new(),
