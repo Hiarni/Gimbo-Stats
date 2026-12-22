@@ -120,12 +120,12 @@ fn move_settings_in(old: &Path, new: &Path, elevated: bool) -> bool {
             return take_over_texts(old, new);
         }
         // copied next to it first and renamed when complete: a copy that broke off half-way
-        // must not count as moved (the next start tries again)
+        // must not count as moved (a file held for long: at least the settings and statistics)
         let part = new.with_extension("moving");
         let _ = std::fs::remove_dir_all(&part);
         if crate::install::copy_dir(old, &part).is_err() || std::fs::rename(&part, new).is_err() {
             let _ = std::fs::remove_dir_all(&part);
-            return false;
+            return take_over_texts(old, new);
         }
     }
     for (from, to) in [
@@ -147,8 +147,9 @@ fn take_over_texts(old: &Path, new: &Path) -> bool {
     let files: [(&str, IsOurs); 2] = [("traffic.csv", |s| s.lines().any(|l| l.trim() == "v,1")), ("config.toml", crate::config::Config::is_ours)];
     let mut any = false;
     for (name, ours) in files {
-        // held by a scanner for a moment: a few tries
-        for _ in 0..5 {
+        // held by a scanner or a backup: up to 10 s, as there is no second time (the new folder
+        // is there afterwards)
+        for i in 0..50 {
             match crate::config::read_text(&old.join(name)) {
                 Ok(s) => {
                     if ours(&s) {
@@ -157,6 +158,7 @@ fn take_over_texts(old: &Path, new: &Path) -> bool {
                     break;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) if i == 49 => crate::log!("moving over: {name} not taken over: {e}"),
                 Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
             }
         }
@@ -335,6 +337,12 @@ mod tests {
         assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "widgets = [\"cpu_bars\"]\n");
         assert_eq!(std::fs::read_to_string(new.join("traffic.csv")).unwrap(), "v,1\n");
         assert!(!new.join("x.dll").exists() && old.join("x.dll").exists());
+        // without rights: a file held for long stops the copy, not the settings
+        std::fs::remove_dir_all(&new).unwrap();
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::OpenOptions::new().read(true), 0).open(old.join("x.dll")).unwrap();
+        assert!(move_settings_in(&old, &new, false));
+        drop(held);
+        assert!(new.join("config.toml").exists() && new.join("traffic.csv").exists() && !new.join("x.dll").exists());
         // free: renamed as a whole; a file of another kind is not passed on
         std::fs::remove_dir_all(&new).unwrap();
         assert!(move_settings_in(&old, &new, true) && !old.exists());
