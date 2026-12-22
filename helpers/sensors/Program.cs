@@ -702,9 +702,20 @@ sealed class DriveWorker
     int unanswered;
     volatile int sensorAt = Environment.TickCount;
 
+    /// not asked for this long (no window, no alert shows it): the values kept are old ones, and
+    /// the batch going out right after this kick must not carry them (above the 60 s of the slow pace)
+    const int StaleMs = 90000;
+    int kickAt = Environment.TickCount, smartKickAt;
+    bool smartKicked;
+
     /// Read again if the last read is done; `withSmart`: also collect the SMART lines.
     public void Kick(bool withSmart)
     {
+        int now = Environment.TickCount;
+        if (unchecked(now - kickAt) > StaleMs) sensorLines = "";
+        if (withSmart && (!smartKicked || unchecked(now - smartKickAt) > StaleMs)) lines = new string[0];
+        kickAt = now;
+        if (withSmart) { smartKickAt = now; smartKicked = true; }
         Interlocked.Increment(ref unanswered);
         // a read without SMART (the window closed) ends the wait for it: it starts anew next time
         if (!withSmart) Interlocked.Exchange(ref smartWaits, 0);
