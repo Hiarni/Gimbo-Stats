@@ -46,6 +46,13 @@ fn shortcut_path() -> PathBuf {
     base.join(r"Microsoft\Windows\Start Menu\Programs").join("Gimbo Stats.lnk")
 }
 
+/// `p` or a folder above it is a junction or link (a missing part counts as plain).
+fn redirected(p: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE_POINT: u32 = 0x400;
+    p.ancestors().any(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_attributes() & REPARSE_POINT != 0))
+}
+
 fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_STYLE) -> windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_RESULT {
     let title = wide("Gimbo Stats");
     let text = wide(text);
@@ -88,6 +95,11 @@ fn set_dword(name: &str, value: u32) {
 }
 
 fn create_shortcut(target: &Path, lnk: &Path) -> windows::core::Result<()> {
+    // the Start menu belongs to the user: a junction there would let an elevated copy overwrite
+    // any file with a shortcut
+    if crate::admin::is_elevated() && redirected(lnk) {
+        return Err(windows::Win32::Foundation::E_ACCESSDENIED.into());
+    }
     // a fresh profile (or a test sandbox) may not have the Start menu folder yet
     if let Some(parent) = lnk.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -445,5 +457,22 @@ mod ps_quote_tests {
     fn every_kind_of_single_quote_is_doubled() {
         assert_eq!(super::ps_quote(r"C:\Users\O’Neill\it's"), r"C:\Users\O’’Neill\it''s");
         assert_eq!(super::ps_quote("a‘b‚c‛d"), "a‘‘b‚‚c‛‛d");
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    #[test]
+    fn a_junction_on_the_way_is_seen() {
+        let base = std::env::temp_dir().join(format!("gs-junction-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("real")).unwrap();
+        assert!(!super::redirected(&base.join("real").join("x.lnk")));
+        let ok = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(base.join("via")).arg(base.join("real")).output().is_ok_and(|o| o.status.success());
+        if ok {
+            assert!(super::redirected(&base.join("via").join("x.lnk")));
+        }
+        let _ = std::fs::remove_dir(base.join("via"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
