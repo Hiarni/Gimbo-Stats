@@ -2405,7 +2405,13 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
     if rows.is_empty() {
         // without administrator rights the helper reads no CPU power or voltage (not while it still
         // starts, nor when it has the rights and only the PawnIO driver is missing)
-        let why = if m.helper_enabled && m.helper.running && !m.helper.elevated { t("popup.needs_admin") } else { t("popup.not_available") };
+        let why = if sensors_pending(m) {
+            t("popup.collecting")
+        } else if m.helper_enabled && m.helper.running && !m.helper.elevated {
+            t("popup.needs_admin")
+        } else {
+            t("popup.not_available")
+        };
         ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
         // the clock above still has its average and peak
         ui.stats_since(m);
@@ -3394,7 +3400,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
     // per hardware: translated rows with their average and peak since the start
     let groups = crate::metrics::sensorview::build(m);
     if groups.is_empty() {
-        ui.row_lv(&t("popup.not_available"), "", ui.t.dim, ui.t.dim);
+        ui.row_lv(&t(if sensors_pending(m) { "popup.collecting" } else { "popup.not_available" }), "", ui.t.dim, ui.t.dim);
     }
     // own names for the CPU and the main GPU
     let main_gpu = format!("gpu|{}|", m.gpu_name);
@@ -3478,6 +3484,12 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
         ui.scope = key_part("popup.since_app_start");
         ui.stats_since(m);
     }
+}
+
+/// The sensor helper is on but has sent nothing yet (starting, restarting, just woken up): its
+/// values are on the way, not missing.
+fn sensors_pending(m: &MetricsData) -> bool {
+    m.helper_enabled && (m.helper_restarting || !m.helper.running || m.ext_sensors.is_empty())
 }
 
 /// What the sensor helper is doing, for the sensors window and the settings; `on`: the option.
