@@ -321,14 +321,16 @@ impl Store {
     /// read the file, put together with the file once it can be read.
     pub fn merge(&mut self, other: &Store) {
         let name = |c: &Cell| other.adapters.get(c.adapter as usize);
-        for (d, cells) in &other.days {
+        // as in `add`: a day before the file's first one is a clock set back for a moment
+        let floor = self.since.map_or(Day::MIN, |s| s - 1);
+        for (d, cells) in other.days.range(floor..) {
             for c in cells {
                 let Some(n) = name(c) else { continue };
                 let id = self.adapter_id(n);
                 add_cell(self.days.entry(*d).or_default(), id, c.rx, c.tx);
             }
         }
-        for (h, cells) in &other.hours {
+        for (h, cells) in other.hours.range(floor as i64 * 24..) {
             for c in cells {
                 let Some(n) = name(c) else { continue };
                 let id = self.adapter_id(n);
@@ -336,7 +338,7 @@ impl Store {
             }
         }
         self.since = match (self.since, other.since) {
-            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), Some(b)) => Some(if b >= floor { a.min(b) } else { a }),
             (a, b) => a.or(b),
         };
         for (mine, theirs) in [(&mut self.peak_rx, other.peak_rx), (&mut self.peak_tx, other.peak_tx)] {
@@ -849,6 +851,20 @@ mod tests {
         assert_eq!(s.warned, (d, 80));
         s.reset(Some((d, d)));
         assert_eq!(s.warned, (0, 0));
+    }
+
+    #[test]
+    fn a_wrong_clock_while_the_file_was_locked_does_not_move_since() {
+        let file = sample();
+        let d = day_of(2026, 11, 30);
+        let mut meanwhile = Store::default();
+        // the first minute after an empty BIOS battery, then the time sync
+        meanwhile.add(day_of(2000, 1, 1), 0, "USB Ethernet", 5, 5);
+        meanwhile.add(d + 3, 0, "USB Ethernet", 7, 7);
+        let mut st = file.clone();
+        st.merge(&meanwhile);
+        assert_eq!(st.since, Some(d));
+        assert_eq!(st.total(), (file.total().0 + 7, file.total().1 + 7));
     }
 
     #[test]
