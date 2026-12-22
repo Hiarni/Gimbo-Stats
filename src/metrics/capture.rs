@@ -94,9 +94,14 @@ fn qword(key: &Key, sub: &str, value: &str) -> u64 {
     if r == ERROR_SUCCESS { data } else { 0 }
 }
 
-/// Windows keeps the camera records (10 version 1903 and later).
+/// Windows fills in the camera records: the key alone is not enough, newer Windows 11 builds
+/// keep it with empty records (a camera never used yet counts from its first use).
 pub fn supported() -> bool {
-    open(&format!("{ROOT}\\{}", Device::Camera.key())).is_some()
+    filled(&records(Device::Camera))
+}
+
+fn filled(records: &[Record]) -> bool {
+    records.iter().any(|r| r.start != 0)
 }
 
 fn records(device: Device) -> Vec<Record> {
@@ -277,6 +282,14 @@ fn desktop_running(path: &str, start: u64, procs: &[Entry]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_records_do_not_count_as_measured() {
+        let rec = |start| Record { owner: Owner::Packaged("Cam_x".into()), start, stop: 0 };
+        assert!(!filled(&[]));
+        assert!(!filled(&[rec(0), rec(0)]));
+        assert!(filled(&[rec(0), rec(133_000_000_000_000_000)]));
+    }
 
     const MIN: u64 = 60 * 10_000_000;
 

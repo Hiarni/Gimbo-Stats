@@ -386,6 +386,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                             capture_at = Instant::now() + Duration::from_secs(5);
                             let procs = crate::metrics::processes::entries(&mut capture_buf);
                             metrics.data.mic_use = mic.read(started.elapsed().as_secs(), &procs);
+                            metrics.data.camera_supported = metrics.data.camera_supported || crate::metrics::capture::supported();
                             metrics.data.camera_use = if metrics.data.camera_supported {
                                 crate::metrics::capture::read(crate::metrics::capture::Device::Camera, &procs)
                             } else {
