@@ -196,6 +196,11 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     let mut drives_open = false;
     // the volumes and drives: only for the disk popup and the drives window
     let drives_shown = |popup: Option<crate::widgets::Kind>, drives_open: bool| drives_open || popup == Some(crate::widgets::Kind::Disk);
+    // the windows with a process list
+    let shows_processes = |popup: Option<crate::widgets::Kind>| {
+        use crate::widgets::Kind;
+        matches!(popup, Some(Kind::Cpu | Kind::Mem | Kind::Disk | Kind::Net))
+    };
     helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, settings.disk_alert));
     let interval = |s: &Settings| Duration::from_millis(s.interval_ms.clamp(250, 60_000) as u64);
     let mut next = Instant::now() + interval(&settings);
@@ -251,6 +256,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 crate::metrics::netproc::set_active(popup == Some(crate::widgets::Kind::Net));
                 metrics.net_window = popup == Some(crate::widgets::Kind::Net);
                 metrics.battery_window = popup == Some(crate::widgets::Kind::Battery);
+                metrics.proc_window = shows_processes(popup);
                 next = next.min(Instant::now() + Duration::from_millis(500));
                 metrics.begin_details();
                 publish(&metrics);
@@ -318,6 +324,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     crate::metrics::netproc::set_active(net_window);
                     metrics.net_window = net_window;
                     metrics.battery_window = details && popup == Some(crate::widgets::Kind::Battery);
+                    metrics.proc_window = details && shows_processes(popup);
                     metrics.update(details);
                     if std::mem::take(&mut metrics.gpu_changed) {
                         // a graphics driver updated or restarted: the library keeps the old

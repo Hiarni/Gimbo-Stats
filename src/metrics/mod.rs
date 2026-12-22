@@ -309,6 +309,8 @@ pub struct Metrics {
     pub gpu_changed: bool,
     /// the network window is open: addresses and Wi-Fi details are asked for (only it shows them)
     pub net_window: bool,
+    /// a window with a process list is open (CPU, memory, disk, network)
+    pub proc_window: bool,
     /// the battery window is open: its packs are read (only it shows them)
     pub battery_window: bool,
     /// an adapter came that was not there a sample before: a bigger card may be back (eco mode,
@@ -397,6 +399,7 @@ impl Metrics {
             gpu_luids: Vec::new(),
             gpu_changed: false,
             net_window: false,
+            proc_window: false,
             battery_window: false,
             gpu_new: false,
             gpu_last: Vec::new(),
@@ -493,7 +496,7 @@ impl Metrics {
 
     /// Sample per process without a popup, so an alert can name the program behind the load.
     pub fn watch_processes(&mut self, on: bool, details: bool) {
-        if on && !self.watching && !details {
+        if on && !self.watching && !(details && self.proc_window) {
             self.procs.reset();
             self.procs.update();
         }
@@ -508,11 +511,13 @@ impl Metrics {
 
     /// Popup opens: a fresh baseline, so the first per-process sample is not garbage.
     pub fn begin_details(&mut self) {
-        self.procs.reset();
-        self.procs.update();
-        // memory needs no second sample: shown at once (CPU, disk and network follow shortly)
-        self.data.top_mem = self.procs.top_mem.clone();
-        self.data.mem_processes = self.procs.mem_total;
+        if self.proc_window {
+            self.procs.reset();
+            self.procs.update();
+            // memory needs no second sample: shown at once (CPU, disk and network follow shortly)
+            self.data.top_mem = self.procs.top_mem.clone();
+            self.data.mem_processes = self.procs.mem_total;
+        }
         self.packs_due = std::time::Instant::now();
         self.update_details();
     }
@@ -746,15 +751,23 @@ impl Metrics {
         }
         self.ticks += 1;
 
-        if details || self.watching {
+        let procs = details && self.proc_window;
+        if procs || self.watching {
             self.procs.update();
             d.top_cpu = self.procs.top_cpu.clone();
             d.top_mem = self.procs.top_mem.clone();
             d.top_io = self.procs.top_io.clone();
             d.top_net = self.procs.top_net.clone();
             d.mem_processes = self.procs.mem_total;
+        } else {
+            // the next window opens on "collecting", not on the processes of last time
+            d.top_cpu.clear();
+            d.top_io.clear();
+            if let Some(n) = d.top_net.as_mut() {
+                n.clear();
+            }
         }
-        if details {
+        if procs {
             unsafe {
                 use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
                 let mut pi = PERFORMANCE_INFORMATION { cb: std::mem::size_of::<PERFORMANCE_INFORMATION>() as u32, ..Default::default() };
@@ -765,6 +778,8 @@ impl Metrics {
                     d.mem_cache = pi.SystemCache as u64 * page;
                 }
             }
+        }
+        if details {
             self.update_details();
         }
     }
