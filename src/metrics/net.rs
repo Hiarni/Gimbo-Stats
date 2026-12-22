@@ -101,11 +101,7 @@ impl Net {
         for i in &mut self.ifaces {
             i.enabled = !self.disabled.contains(&i.alias);
         }
-        if !self.ifaces.iter().any(|i| i.enabled) {
-            for i in &mut self.ifaces {
-                i.enabled = true;
-            }
-        }
+        super::all_if_none(&mut self.ifaces, |i| &mut i.enabled);
     }
 
     fn sample() -> Option<HashMap<u64, IfaceSample>> {
@@ -218,12 +214,7 @@ impl Net {
             })
             .collect();
         list.sort_by(|a, b| b.up.cmp(&a.up).then_with(|| a.alias.cmp(&b.alias)));
-        // a stale config may switch off everything that exists: then count all of them
-        if !list.iter().any(|i| i.enabled) {
-            for i in &mut list {
-                i.enabled = true;
-            }
-        }
+        super::all_if_none(&mut list, |i| &mut i.enabled);
         // totals over the enabled interfaces
         let mut drx = 0u64;
         let mut dtx = 0u64;

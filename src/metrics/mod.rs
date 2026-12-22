@@ -843,6 +843,15 @@ fn note_adapters(seen: &mut Vec<(u32, i32)>, now: impl Iterator<Item = (u32, i32
     new && !first
 }
 
+/// A stale config may switch off every adapter or drive there is: then all of them count.
+fn all_if_none<T>(items: &mut [T], enabled: fn(&mut T) -> &mut bool) {
+    if !items.iter_mut().any(|i| *enabled(i)) {
+        for i in items {
+            *enabled(i) = true;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -913,6 +922,17 @@ mod tests {
         assert_eq!(m.cpu_clock(Some(2)), Some(5000));
         assert_eq!(m.cpu_clock_e(), Some(2000));
         assert_eq!(m.cpu_clock(None), Some(3000));
+    }
+
+    #[test]
+    fn all_drives_count_when_the_config_switches_off_every_one() {
+        let key = disk(None).key;
+        let all_off = disks::with_disabled(vec![disk(None)], std::slice::from_ref(&key));
+        assert!(all_off[0].enabled);
+        let mut two = vec![disk(None), disk(None)];
+        two[1].key = "other".into();
+        let one_off = disks::with_disabled(two, &[key]);
+        assert_eq!(one_off.iter().map(|d| d.enabled).collect::<Vec<_>>(), [false, true]);
     }
 
     fn disk(temp_c: Option<f32>) -> disks::PhysicalDisk {

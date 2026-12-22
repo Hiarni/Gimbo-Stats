@@ -2,7 +2,7 @@
 
 use crate::util::{pcwstr, wide};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Storage::FileSystem::{CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, OPEN_EXISTING};
+use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS};
 use windows::Win32::System::Ioctl::{DISK_EXTENT, IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER, VOLUME_DISK_EXTENTS};
 use windows::Win32::System::IO::DeviceIoControl;
 
@@ -46,7 +46,7 @@ fn is_floppy(letter: char) -> bool {
 /// Google Drive ("G:") report themselves as a disk file system, and their "free space" is the
 /// cloud quota or the cache. Unknown when the query fails (counted as a disk).
 fn virtual_drive(letter: char) -> bool {
-    let Some(h) = open_volume(letter) else { return false };
+    let Some(h) = super::sensors::open_device(&format!("{letter}:")) else { return false };
     unsafe {
         let n = device_number(h);
         let _ = CloseHandle(h);
@@ -55,11 +55,6 @@ fn virtual_drive(letter: char) -> bool {
 }
 
 /// The volume "\\.\X:" for metadata queries (no read access, no admin rights).
-fn open_volume(letter: char) -> Option<HANDLE> {
-    let path = wide(&format!("\\\\.\\{letter}:"));
-    unsafe { CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok() }
-}
-
 unsafe fn device_number(h: HANDLE) -> Option<STORAGE_DEVICE_NUMBER> {
     let mut n = STORAGE_DEVICE_NUMBER::default();
     let mut got = 0u32;
@@ -80,7 +75,7 @@ fn letters() -> impl Iterator<Item = (char, Vec<u16>)> {
 /// spanned or striped one; empty for network and cloud drives. Asks the volume's metadata only;
 /// the disks are not read.
 fn disk_numbers(letter: char) -> Vec<u32> {
-    let Some(h) = open_volume(letter) else { return Vec::new() };
+    let Some(h) = super::sensors::open_device(&format!("{letter}:")) else { return Vec::new() };
     unsafe {
         // room for 16 extents (the struct carries one)
         let mut buf = vec![0u8; std::mem::size_of::<VOLUME_DISK_EXTENTS>() + 15 * std::mem::size_of::<DISK_EXTENT>()];

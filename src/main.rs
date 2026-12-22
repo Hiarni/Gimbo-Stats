@@ -1319,10 +1319,7 @@ impl App {
         }
         self.tick();
         // Never automate the user's normal instance. Use an explicit scratch home and dump dir.
-        if self.debug_samples == 4
-            && std::env::var_os("GIMBO_STATS_HOME").is_some()
-            && crate::util::debug_dump().is_some()
-        {
+        if self.debug_samples == 4 && util::capture_setup() {
             self.debug_samples += 1; // consume the one-shot even if another message has no data
             let kind = match std::env::var("GIMBO_STATS_DEBUG_POPUP").as_deref() {
                 Ok("cpu") => Some(Kind::Cpu),

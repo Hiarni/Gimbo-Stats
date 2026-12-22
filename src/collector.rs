@@ -450,7 +450,7 @@ static TEMPS: std::sync::Mutex<Option<crate::metrics::TempRequest>> = std::sync:
 /// battery's (a variable left behind must not give real drives made-up temperatures).
 fn debug_smart() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("GIMBO_STATS_HOME").is_some() && crate::util::debug_dump().is_some() && std::env::var_os("GIMBO_STATS_DEBUG_SMART").is_some())
+    *ON.get_or_init(|| crate::util::capture_setup() && std::env::var_os("GIMBO_STATS_DEBUG_SMART").is_some())
 }
 
 /// The drives panel or window is open: the chores thread lists the drives every second.

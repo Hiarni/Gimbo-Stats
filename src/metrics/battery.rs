@@ -436,7 +436,7 @@ enum Fake {
 fn fake() -> Option<Fake> {
     static F: std::sync::OnceLock<Option<Fake>> = std::sync::OnceLock::new();
     *F.get_or_init(|| {
-        if std::env::var_os("GIMBO_STATS_HOME").is_none() || crate::util::debug_dump().is_none() {
+        if !crate::util::capture_setup() {
             return None;
         }
         match std::env::var("GIMBO_STATS_DEBUG_BATTERY").ok()?.as_str() {

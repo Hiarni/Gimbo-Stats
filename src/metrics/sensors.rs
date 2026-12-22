@@ -52,9 +52,10 @@ pub fn gpus() -> Vec<GpuSensor> {
     out
 }
 
-pub(super) fn open_disk(index: u32) -> Option<HANDLE> {
-    let path = wide(&format!("\\\\.\\PhysicalDrive{index}"));
-    // no read / write access: the property queries below do not need it (and no admin rights)
+/// `\\.\<name>` ("PhysicalDrive3", "C:") for queries; no read / write access: the property and
+/// device-number queries do not need it (and no admin rights).
+pub(super) fn open_device(name: &str) -> Option<HANDLE> {
+    let path = wide(&format!("\\\\.\\{name}"));
     unsafe { CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok() }
 }
 
@@ -80,7 +81,7 @@ pub(super) fn property(h: HANDLE, id: STORAGE_PROPERTY_ID, out: &mut [u8]) -> Op
 /// (°C, SSD) of PhysicalDriveN, each None when the drive does not tell. `ssd`: what is known; a
 /// spun-down hard disk is left asleep (the temperature query would wake it).
 pub fn disk(index: u32, ssd: Option<bool>) -> Option<(Option<f32>, Option<bool>)> {
-    let Some(h) = open_disk(index) else { return Some((None, None)) };
+    let Some(h) = open_device(&format!("PhysicalDrive{index}")) else { return Some((None, None)) };
     // also while it is not known yet: the first probe must not spin up a sleeping hard disk
     if ssd != Some(true) {
         let mut on = windows::Win32::Foundation::BOOL(1);

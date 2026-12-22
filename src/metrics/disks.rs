@@ -62,7 +62,7 @@ fn cstr_at(buf: &[u8], off: u32) -> String {
 }
 
 fn query(index: u32) -> Option<PhysicalDisk> {
-    let h = super::sensors::open_disk(index)?;
+    let h = super::sensors::open_device(&format!("PhysicalDrive{index}"))?;
     let result = unsafe {
         let mut buf = vec![0u8; 4096];
         let got = super::sensors::property(h, StorageDeviceProperty, &mut buf).unwrap_or(0);
@@ -127,11 +127,7 @@ pub fn with_disabled(mut disks: Vec<PhysicalDisk>, disabled: &[String]) -> Vec<P
     for d in &mut disks {
         d.enabled = !disabled.contains(&d.key);
     }
-    if !disks.iter().any(|d| d.enabled) {
-        for d in &mut disks {
-            d.enabled = true;
-        }
-    }
+    super::all_if_none(&mut disks, |d| &mut d.enabled);
     disks
 }
 

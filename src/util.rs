@@ -16,6 +16,12 @@ pub fn debug_dump() -> Option<std::ffi::OsString> {
     std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| !crate::admin::is_elevated())
 }
 
+/// The screenshot setup: a scratch settings home and a dump folder. Made-up values and automated
+/// windows only there, never in the user's normal instance (a variable left behind alone is not it).
+pub fn capture_setup() -> bool {
+    std::env::var_os("GIMBO_STATS_HOME").is_some() && debug_dump().is_some()
+}
+
 /// Null-terminated UTF-16 buffer.
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
