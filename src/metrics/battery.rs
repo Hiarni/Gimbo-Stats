@@ -70,9 +70,17 @@ pub fn detail() -> Option<BatteryDetail> {
     if status.is_err() || !s.BatteryPresent.as_bool() {
         return None;
     }
+    Some(in_mwh(s.Rate, s.RemainingCapacity, s.MaxCapacity))
+}
+
+/// The state as Windows reports it. A battery with relative capacity (many a USB UPS) counts in
+/// percent, not mWh: a maximum of 100 is no real battery's, so its figures count as unknown (0).
+fn in_mwh(rate: u32, remaining_mwh: u32, max_mwh: u32) -> BatteryDetail {
+    if (1..=100).contains(&max_mwh) {
+        return BatteryDetail::default();
+    }
     // BATTERY_UNKNOWN_RATE (0x80000000): the firmware does not say; shown as no flow
-    let rate_mw = if s.Rate == 0x8000_0000 { 0 } else { s.Rate as i32 };
-    Some(BatteryDetail { rate_mw, remaining_mwh: s.RemainingCapacity, max_mwh: s.MaxCapacity })
+    BatteryDetail { rate_mw: if rate == 0x8000_0000 { 0 } else { rate as i32 }, remaining_mwh, max_mwh }
 }
 
 /// One battery as its driver describes it (some laptops have two).
@@ -478,6 +486,15 @@ impl Fake {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ups_that_counts_in_percent_gives_no_energy() {
+        let d = in_mwh(-5i32 as u32, 80, 100);
+        assert_eq!((d.rate_mw, d.remaining_mwh, d.max_mwh), (0, 0, 0));
+        let d = in_mwh(-9_800i32 as u32, 19_970, 48_700);
+        assert_eq!((d.rate_mw, d.remaining_mwh, d.max_mwh), (-9_800, 19_970, 48_700));
+        assert_eq!(in_mwh(0x8000_0000, 19_970, 48_700).rate_mw, 0);
+    }
 
     #[test]
     fn health_and_grade() {
