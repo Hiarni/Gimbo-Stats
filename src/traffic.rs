@@ -622,7 +622,9 @@ fn save_inner(force: bool) {
     static WRITE: Mutex<()> = Mutex::new(());
     let _writing = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let p = path();
-    let due = |sh: &Shared| sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= SAVE_EVERY_SECS);
+    // a file locked at the start is tried again every minute: until then the statistics and the
+    // data cap know only the count since the start
+    let due = |sh: &Shared| sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= if sh.unread { 60 } else { SAVE_EVERY_SECS });
     // the file could not be read at start: read it now (outside the lock) and add the count so
     // far to it; still locked, nothing is written
     let unread = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| sh.unread && due(sh))).unwrap_or(false);
