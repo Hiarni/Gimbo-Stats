@@ -2642,6 +2642,12 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
             with_app(|app| {
                 app.poke_items();
                 app.tick();
+                // an open settings window follows too (light / dark, a taskbar moved to the side)
+                if app.settings.visible {
+                    settings::VERTICAL.store(app.taskbar.as_ref().is_some_and(|t| t.vertical()), std::sync::atomic::Ordering::Relaxed);
+                    crate::util::title_bar(app.settings.hwnd, app.is_light());
+                    app.settings.invalidate();
+                }
             });
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
