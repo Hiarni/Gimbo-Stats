@@ -701,7 +701,8 @@ impl Widget for MemText {
     }
     fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
         let f = t.font(10.0, FW_SEMIBOLD);
-        let reserve = c.measure_text(&format_size(88 * 1024 * 1024 * 1024 + 900 * 1024 * 1024), f).0;
+        // no value is wider than the total (over 100 GB the figures gain a digit)
+        let reserve = c.measure_text(&format_size(88 * 1024 * 1024 * 1024 + 900 * 1024 * 1024), f).0.max(c.measure_text(&format_size(m.mem.total), f).0);
         let cur = Self::rows(m).iter().map(|v| c.measure_text(v, f).0).max().unwrap_or(0);
         label_width(t) + reserve.max(cur)
     }
