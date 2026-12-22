@@ -362,10 +362,10 @@ fn cleanup_in(dir: &Path, portable: bool) {
     if !swap_marker(dir).exists() {
         let _ = std::fs::remove_dir_all(dir.join(STAGING));
     }
-    // older versions unpacked to "update": only removed when it holds our program, and not
-    // beside a portable copy (there it may be a release the user unpacked)
+    // older versions unpacked to "update", portable copies too: only removed when it holds
+    // our program
     let legacy = dir.join("update");
-    if !portable && legacy.join("GimboStats.exe").is_file() {
+    if legacy.join("GimboStats.exe").is_file() {
         let _ = std::fs::remove_dir_all(&legacy);
     }
     for (n, d) in [dir.to_path_buf(), dir.join("sensors"), dir.join("licenses")].into_iter().enumerate() {
