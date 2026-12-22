@@ -110,7 +110,7 @@ pub static OPEN_SETTINGS_AT_START: std::sync::atomic::AtomicBool = std::sync::at
 const CLASS_HIDDEN: &str = "GimboStatsHidden";
 const CLASS_BAR: &str = "GimboStatsBar";
 const CLASS_POPUP: &str = "GimboStatsPopup";
-const CLASS_SHADOW: &str = "GimboStatsShadow";
+pub(crate) const CLASS_SHADOW: &str = "GimboStatsShadow";
 const CLASS_TOAST: &str = "GimboStatsToast";
 const CLASS_SETTINGS: &str = "GimboStatsSettings";
 const CLASS_TRAFFIC: &str = "GimboStatsTraffic";
@@ -2694,8 +2694,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
 unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // a strip on another display's taskbar: hover and click, no dragging
     if let Some(i) = with_app(|app| app.other_of(hwnd)).flatten() {
-        let x = (lparam.0 & 0xFFFF) as i16 as i32;
-        let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+        let (x, y) = xy(lparam);
         match msg {
             WM_RBUTTONUP => {
                 with_app(|app| app.menu_strip = Some(i));
@@ -2725,14 +2724,12 @@ unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         // Do not let Explorer activate the taskbar (it would eat the click while our popup is foreground).
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_LBUTTONDOWN => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let (x, y) = xy(lparam);
             with_app(|app| app.drag_start(x, y));
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let (x, y) = xy(lparam);
             if wparam.0 & 0x0001 != 0 {
                 with_app(|app| app.drag_move(x, y));
             } else {
@@ -2745,8 +2742,7 @@ unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
             LRESULT(0)
         }
         WM_LBUTTONUP => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let (x, y) = xy(lparam);
             with_app(|app| app.drag_end(x, y));
             LRESULT(0)
         }
@@ -2807,8 +2803,7 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         // the classes have CS_DBLCLKS (the strip opens Task Manager on a double click): a quick
         // second click arrives as a double click and counts as a click here
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let (x, y) = xy(lparam);
             let bar = with_app(|app| {
                 if app.popup.press_bar(x, y) {
                     app.render_popup(false);
@@ -2875,8 +2870,7 @@ unsafe extern "system" fn popup_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let (x, y) = xy(lparam);
             // ask for WM_MOUSELEAVE so hover highlights go away when the mouse leaves
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
             let _ = TrackMouseEvent(&mut tme);
@@ -3178,7 +3172,6 @@ fn language_menu(owner: HWND, current: &str) -> Option<String> {
 }
 
 unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
     match msg {
         WM_PAINT => {
             let painted = with_app(|app| {
@@ -3186,23 +3179,12 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                 app.settings.paint(&th, &app.cfg, &app.metrics, admin::autostart_enabled());
             });
             if painted.is_none() {
-                let mut ps = PAINTSTRUCT::default();
-                BeginPaint(hwnd, &mut ps);
-                let _ = EndPaint(hwnd, &ps);
+                unpainted(hwnd);
             }
             LRESULT(0)
         }
-        WM_ERASEBKGND => LRESULT(1),
-        WM_SIZE => {
-            with_app(|app| app.settings.invalidate());
-            LRESULT(0)
-        }
-        WM_SIZING => {
-            with_app(|app| app.settings.fit.user_sized());
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
         WM_MOUSEMOVE => {
-            let (x, y) = xy();
+            let (x, y) = xy(lparam);
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
             let _ = TrackMouseEvent(&mut tme);
             with_app(|app| {
@@ -3224,7 +3206,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             LRESULT(0)
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-            let (x, y) = xy();
+            let (x, y) = xy(lparam);
             let shift = (wparam.0 & 0x0004) != 0;
             match with_app(|app| {
                 let cfg = app.cfg.clone();
@@ -3329,45 +3311,94 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
+        _ => {
+            // narrower than this, the alert rows (limit and duration steppers) overlap their labels
+            let frame = Frame {
+                min_dip: (settings::MIN_W_DIP, settings::MIN_H_DIP),
+                invalidate: &|app| app.settings.invalidate(),
+                user_sized: &|app| app.settings.fit.user_sized(),
+                over_control: &|app, x, y| app.settings.over_control(x, y),
+                hide: &|app| app.settings.hide(),
+            };
+            frame_message(hwnd, msg, wparam, lparam, &frame).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
+        }
+    }
+}
+
+/// What differs between the own windows (settings, drives, statistics) for `frame_message`.
+struct Frame<'a> {
+    /// smallest size in DIP
+    min_dip: (i32, i32),
+    invalidate: &'a dyn Fn(&mut App),
+    user_sized: &'a dyn Fn(&mut App),
+    over_control: &'a dyn Fn(&mut App, i32, i32) -> bool,
+    hide: &'a dyn Fn(&mut App),
+}
+
+/// A WM_PAINT the App could not take (busy): validated, or it comes again at once.
+unsafe fn unpainted(hwnd: HWND) {
+    let mut ps = PAINTSTRUCT::default();
+    BeginPaint(hwnd, &mut ps);
+    let _ = EndPaint(hwnd, &ps);
+}
+
+/// The window messages the own windows handle alike: size, smallest size, DPI, the place kept,
+/// the hand over a control, closing. None: the window's own procedure decides.
+unsafe fn frame_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, f: &Frame) -> Option<LRESULT> {
+    Some(match msg {
+        WM_ERASEBKGND => LRESULT(1),
+        WM_SIZE => {
+            with_app(|app| (f.invalidate)(app));
+            LRESULT(0)
+        }
+        WM_SIZING => {
+            with_app(|app| (f.user_sized)(app));
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_SETCURSOR => {
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             let _ = ScreenToClient(hwnd, &mut pt);
-            if with_app(|app| app.settings.over_control(pt.x, pt.y)).unwrap_or(false) {
+            if with_app(|app| (f.over_control)(app, pt.x, pt.y)).unwrap_or(false) {
                 if let Ok(c) = LoadCursorW(None, IDC_HAND) {
                     SetCursor(c);
                 }
-                return LRESULT(1);
+                return Some(LRESULT(1));
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_GETMINMAXINFO => {
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            // narrower than this, the alert rows (limit and duration steppers) overlap their labels
-            mmi.ptMinTrackSize = min_track_size(hwnd, settings::MIN_W_DIP * s / 96, settings::MIN_H_DIP * s / 96);
+            // constants, not the App: this also comes while the App is busy resizing the window
+            mmi.ptMinTrackSize = min_track_size(hwnd, f.min_dip.0 * s / 96, f.min_dip.1 * s / 96);
             LRESULT(0)
         }
         WM_DPICHANGED => {
             let r = &*(lparam.0 as *const RECT);
             let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-            with_app(|app| app.settings.invalidate());
+            with_app(|app| (f.invalidate)(app));
             LRESULT(0)
         }
         WM_EXITSIZEMOVE => {
             // keep the place and size the user gave it
-            with_app(|app| app.keep_window_rect(hwnd, false));
+            with_app(|app| app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd));
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_CLOSE => {
             with_app(|app| {
-                app.keep_window_rect(hwnd, false);
-                app.settings.hide();
+                app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd);
+                (f.hide)(app);
             });
             LRESULT(0)
         }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
-    }
+        _ => return None,
+    })
+}
+
+/// The client coordinates of a mouse message (signed: left of or above a window on another monitor).
+fn xy(lparam: LPARAM) -> (i32, i32) {
+    ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32)
 }
 
 /// The smallest size of a window, `w` × `h` px, no larger than the work area of the monitor it is
@@ -3384,24 +3415,13 @@ unsafe fn min_track_size(hwnd: HWND, w: i32, h: i32) -> POINT {
 /// The window messages the drives and the statistics window handle alike (`win` picks the
 /// window, `paint` paints it); None: the window's own procedure decides.
 unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, win: fn(&mut App) -> &mut W, paint: fn(&mut App)) -> Option<LRESULT> {
-    let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+    let (x, y) = xy(lparam);
     Some(match msg {
         WM_PAINT => {
             if with_app(paint).is_none() {
-                let mut ps = PAINTSTRUCT::default();
-                BeginPaint(hwnd, &mut ps);
-                let _ = EndPaint(hwnd, &ps);
+                unpainted(hwnd);
             }
             LRESULT(0)
-        }
-        WM_ERASEBKGND => LRESULT(1),
-        WM_SIZE => {
-            with_app(|app| win(app).page().invalidate());
-            LRESULT(0)
-        }
-        WM_SIZING => {
-            with_app(|app| win(app).page().fit.user_sized());
-            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_MOUSEMOVE => {
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
@@ -3428,25 +3448,6 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
             with_app(|app| win(app).page().wheel(delta));
             LRESULT(0)
         }
-        WM_SETCURSOR => {
-            let mut pt = POINT::default();
-            let _ = GetCursorPos(&mut pt);
-            let _ = ScreenToClient(hwnd, &mut pt);
-            if with_app(|app| win(app).over_control(pt.x, pt.y)).unwrap_or(false) {
-                if let Ok(c) = LoadCursorW(None, IDC_HAND) {
-                    SetCursor(c);
-                }
-                return Some(LRESULT(1));
-            }
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-        WM_GETMINMAXINFO => {
-            let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
-            let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            // a constant, not the App: this also comes while the App is busy resizing the window
-            mmi.ptMinTrackSize = min_track_size(hwnd, W::MIN.0 * s / 96, W::MIN.1 * s / 96);
-            LRESULT(0)
-        }
         WM_KEYDOWN => {
             if wparam.0 as u16 == VK_ESCAPE.0 {
                 let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
@@ -3455,30 +3456,22 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
             }
             LRESULT(0)
         }
-        WM_DPICHANGED => {
-            let r = &*(lparam.0 as *const RECT);
-            let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-            with_app(|app| win(app).page().invalidate());
-            LRESULT(0)
+        _ => {
+            let frame = Frame {
+                min_dip: W::MIN,
+                invalidate: &|app| win(app).page().invalidate(),
+                user_sized: &|app| win(app).page().fit.user_sized(),
+                over_control: &|app, x, y| win(app).over_control(x, y),
+                hide: &|app| win(app).hide(),
+            };
+            return frame_message(hwnd, msg, wparam, lparam, &frame);
         }
-        WM_EXITSIZEMOVE => {
-            with_app(|app| app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd));
-            DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-        WM_CLOSE => {
-            with_app(|app| {
-                app.keep_window_rect(hwnd, hwnd == app.traffic.page.hwnd);
-                win(app).hide();
-            });
-            LRESULT(0)
-        }
-        _ => return None,
     })
 }
 
 unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK {
-        let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+        let (x, y) = xy(lparam);
         if with_app(|app| app.drives.press(x, y)).unwrap_or(false) {
             SetCapture(hwnd);
         }
@@ -3492,10 +3485,9 @@ unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
 }
 
 unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let xy = || ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
     match msg {
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-            let (x, y) = xy();
+            let (x, y) = xy(lparam);
             let Some((drag, effect)) = with_app(|app| app.traffic.press(x, y)) else { return LRESULT(0) };
             if drag {
                 SetCapture(hwnd);

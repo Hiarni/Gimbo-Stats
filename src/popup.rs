@@ -230,7 +230,7 @@ impl Popup {
     pub fn new(hinstance: HINSTANCE, class: &str, opacity: crate::backdrop::Opacity) -> Option<Self> {
         let (hwnd, backdrop, native) = create_window(hinstance, class, crate::backdrop::mode(), opacity)?;
         let shadow = unsafe {
-            let cls = wide("GimboStatsShadow");
+            let cls = wide(crate::CLASS_SHADOW);
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
                 pcwstr(&cls),
