@@ -1667,11 +1667,17 @@ impl App {
             // flow layout: a row takes the next widgets while they fit side by side, rows are
             // `h` tall; stretched charts share what is left of their row, other rows are centred
             let avail = (thick - edge_l - edge_r).max(1);
+            // only as many rows as fit above the notification area (the rest wait, as on a
+            // horizontal taskbar)
+            let room = tb.vertical_room() - theme.s(self.cfg.offset as f32);
             let (mut row_y, mut row_x, mut row_start) = (edge, edge_l, 0usize);
             let mut rows: Vec<(usize, usize)> = Vec::new();
             for (i, w) in &visible {
                 let cw = (*w).min(avail);
                 if row_x > edge_l && row_x + cw > edge_l + avail {
+                    if row_y + 2 * h + gap + edge > room {
+                        break;
+                    }
                     rows.push((row_start, cells.len()));
                     row_y += h + gap;
                     row_x = edge_l;
@@ -1683,6 +1689,7 @@ impl App {
             if row_x > edge_l {
                 rows.push((row_start, cells.len()));
             }
+            visible.truncate(cells.len());
             for (a, b) in rows {
                 let used: i32 = cells[a..b].iter().map(|c| c.3).sum::<i32>() + gap * (b - a - 1) as i32;
                 let n_stretch = cells[a..b].iter().filter(|c| stretched(c.0)).count() as i32;

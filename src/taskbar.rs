@@ -306,6 +306,14 @@ impl Taskbar {
         }
     }
 
+    /// Vertical taskbar: the length between the top of the task list and the notification area,
+    /// the most the strip may take.
+    pub fn vertical_room(&self) -> i32 {
+        let rc = self.client();
+        let end = self.notify.and_then(|n| child_rect(self.tray, n)).map_or(rc.bottom, |n| n.top);
+        end - self.rebar_original().map_or(rc.top, |o| o.top)
+    }
+
     /// Vertical taskbar: the strip is a column. "left" is the top end, "right" the end next to
     /// the notification area, like the horizontal layout turned by 90 degrees.
     fn place_vertical(&self, hwnd: HWND, len: i32, position: &str, offset_px: i32, rc: RECT, notify: Option<RECT>) -> RECT {
