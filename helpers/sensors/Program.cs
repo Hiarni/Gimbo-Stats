@@ -810,8 +810,9 @@ sealed class DriveWorker
                     else if (!kept)
                     {
                         // failed twice in a row: the old values are no answer any more (then
-                        // "no response"), once may be a passing timeout
-                        if (windowsFailed) windowsLines = null;
+                        // "no response"), once may be a passing timeout; none at all after a pause
+                        // or sleep, when they were dropped as old already (Kick, Forget)
+                        if (windowsFailed || lines.Length == 0) windowsLines = null;
                         windowsFailed = true;
                     }
                 }
