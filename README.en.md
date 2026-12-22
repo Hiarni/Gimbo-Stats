@@ -58,7 +58,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 - About 0.05 % of the whole CPU and 43 MB of memory (Ryzen 7 5700X, panels closed). The CPU load differs from Task Manager by 2 points at most.
 - A typo in `config.toml` leaves the settings as they are. Before every restore or reset the file so far is kept as `config-<date>-<time>.bak`.
 - Updates install only with a valid signature of the Gimbo key ([CODE_SIGNING.md](CODE_SIGNING.md)).
-- No account, no telemetry, no open ports. Connects only to GitHub (updates, once a day, can be turned off), nuget.org (LibreHardwareMonitor update at the push of a button) and Cloudflare `1.1.1.1` (external IP, only while the network panel is open, can be turned off). The latency check (off by default) pings only the address you enter. Statistics and settings stay in `%APPDATA%\GimboStats`.
+- No account, no telemetry, no open ports. Connects only to GitHub (updates, once a day, can be turned off), nuget.org (LibreHardwareMonitor update at the push of a button) and Cloudflare `1.1.1.1` (external IP, only while the network panel is open, can be turned off). The latency check (off by default) pings only the address you choose. Statistics and settings stay in `%APPDATA%\GimboStats`.
 
 ## Screenshots
 

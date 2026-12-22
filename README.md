@@ -58,7 +58,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 - Etwa 0,05 % der gesamten CPU und 43 MB Speicher (Ryzen 7 5700X, Fenster zu). Die CPU-Last weicht höchstens 2 Punkte vom Task-Manager ab.
 - Ein Tippfehler in `config.toml` lässt die Einstellungen, wie sie sind. Vor jedem Wiederherstellen oder Zurücksetzen bleibt die bisherige Datei als `config-<Datum>-<Uhrzeit>.bak`.
 - Updates werden nur mit gültiger Signatur des Gimbo-Schlüssels installiert ([CODE_SIGNING.md](CODE_SIGNING.md)).
-- Kein Konto, keine Telemetrie, keine offenen Ports. Verbindet sich nur mit GitHub (Updates, einmal am Tag, abschaltbar), nuget.org (LibreHardwareMonitor-Update auf Knopfdruck) und Cloudflare `1.1.1.1` (externe IP, nur bei offenem Netzwerk-Fenster, abschaltbar). Die Latenzmessung (ab Werk aus) pingt nur die Adresse, die du einträgst. Statistik und Einstellungen bleiben in `%APPDATA%\GimboStats`.
+- Kein Konto, keine Telemetrie, keine offenen Ports. Verbindet sich nur mit GitHub (Updates, einmal am Tag, abschaltbar), nuget.org (LibreHardwareMonitor-Update auf Knopfdruck) und Cloudflare `1.1.1.1` (externe IP, nur bei offenem Netzwerk-Fenster, abschaltbar). Die Latenzmessung (ab Werk aus) pingt nur die Adresse, die du auswählst. Statistik und Einstellungen bleiben in `%APPDATA%\GimboStats`.
 
 ## Screenshots
 
