@@ -159,7 +159,7 @@ pub fn install() {
     let Some(dir) = install_dir() else { return };
     if swap_marker(&dir).exists() {
         // an unfinished swap is finished at the next start: a new one would leave a mix of two versions
-        set(State::Failed("restart".into()));
+        set(State::Failed("pending".into()));
         return;
     }
     set(State::Busy(Step::Stopping));
@@ -180,7 +180,10 @@ pub fn install() {
         });
         if result.is_ok() {
             set(State::Busy(Step::Install));
+            // a portable copy only: an installed one is GimboStats.exe, and one still running under
+            // the old name hands over to GimboStats.exe at its next start
             let me = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_owned()));
+            let me = me.filter(|n| !crate::install::installed_here() && !n.eq_ignore_ascii_case(crate::migrate::OLD_EXE));
             result = take_my_name(&staging, me.as_deref()).and_then(|()| swap(&staging, &dir)).map_err(|e| {
                 crate::log!("update: installing failed: {e}");
                 if e.kind() == std::io::ErrorKind::PermissionDenied { "access".to_string() } else { "other".to_string() }

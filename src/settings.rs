@@ -2049,6 +2049,7 @@ fn app_update(ui: &mut Ui) {
             "dotnet" => "settings.err_dotnet",
             "helper" => "settings.helper_missing",
             "restart" => "settings.update_err_restart",
+            "pending" => "settings.update_err_pending",
             _ => "settings.lhm_err_other",
         }),
     };

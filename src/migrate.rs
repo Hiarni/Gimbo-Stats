@@ -14,7 +14,7 @@ use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 const OLD_DIR: &str = "WindowsStats";
-const OLD_EXE: &str = "WindowsStats.exe";
+pub const OLD_EXE: &str = "WindowsStats.exe";
 const OLD_HELPER: &str = "WindowsStats.Sensors.exe";
 const OLD_CLASS: &str = "WindowsStatsHidden";
 const OLD_TITLE: &str = "Windows Stats";

@@ -305,6 +305,7 @@ update_err_net = "GitHub ist nicht erreichbar oder hat keine Version veröffentl
 update_err_hash = "Der Download passt nicht zur veröffentlichten Prüfsumme und wurde verworfen."
 update_err_sign = "Dieses Update hat keine gültige Gimbo-Signatur und wird darum nicht installiert. Bitte später noch einmal suchen."
 update_err_restart = "Die neue Version ist installiert und läuft ab dem nächsten Start von Gimbo Stats."
+update_err_pending = "Ein früheres Update wird beim nächsten Start von Gimbo Stats fertig installiert, danach lässt sich diese Version installieren."
 err_dotnet = "Nicht möglich: Dafür braucht es .NET Framework 4.8."
 update_err_access = "Kein Schreibzugriff auf den Programmordner: Gimbo Stats mit Administratorrechten starten."
 update_highlights = "Das ist neu in {v}"
