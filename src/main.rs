@@ -1299,10 +1299,8 @@ impl App {
                 }
                 _ => None,
             };
-            if let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| Some(*k) == kind).copied() {
-                let (m, c) = ((p0 + p1) / 2, (q0 + q1) / 2);
-                let (x, y) = if self.taskbar.as_ref().is_some_and(|t| t.vertical()) { (c, m) } else { (m, c) };
-                self.click(x, y);
+            if let Some(kind) = kind {
+                self.click_widget(kind);
             }
         }
     }
@@ -1590,9 +1588,7 @@ impl App {
             let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.bar, dwHoverTime: 0 };
             self.hover_tracked = unsafe { TrackMouseEvent(&mut tme).is_ok() };
         }
-        let vertical = self.taskbar.as_ref().is_some_and(|t| t.vertical());
-        let (p, q) = if vertical { (y, x) } else { (x, y) };
-        let over = self.layout.iter().find(|(_, _, p0, p1, q0, q1)| p >= *p0 && p < *p1 && q >= *q0 && q < *q1).map(|c| c.0);
+        let over = self.widget_at(x, y).map(|c| c.0);
         if over != self.hover {
             self.hover = over;
             self.render_strip();
@@ -2024,17 +2020,22 @@ impl App {
         if self.popup.visible && self.popup.kind == Some(kind) {
             return;
         }
-        let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| *k == kind).copied() else {
+        if !self.click_widget(kind) {
             match kind {
                 Kind::Cpu | Kind::Mem => open_taskmgr(),
                 Kind::Net => self.open_traffic(),
                 _ => {}
             }
-            return;
-        };
+        }
+    }
+
+    /// Click the middle of the first widget of `kind` on the strip; false when there is none.
+    fn click_widget(&mut self, kind: Kind) -> bool {
+        let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| *k == kind).copied() else { return false };
         let (m, c) = ((p0 + p1) / 2, (q0 + q1) / 2);
         let (x, y) = if self.taskbar.as_ref().is_some_and(|t| t.vertical()) { (c, m) } else { (m, c) };
         self.click(x, y);
+        true
     }
 
     /// Left click on the strip at bar-client (x, y).
