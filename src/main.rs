@@ -1884,11 +1884,9 @@ impl App {
                 }
             }
             Effect::RunAsAdmin(on) => self.set_run_as_admin(on),
-            Effect::Open(target) => shell_open(&target),
-            Effect::OpenText(path) => open_text(&path),
-            // handled in settings_wndproc: menus, dialogs and message boxes must not run while
-            // the app is borrowed
-            Effect::LanguageMenu | Effect::ConfigExport | Effect::ConfigImport | Effect::ConfigReset => {}
+            // handled in settings_wndproc: menus, dialogs, message boxes and opened programs must
+            // not run while the app is borrowed
+            Effect::Open(_) | Effect::OpenText(_) | Effect::LanguageMenu | Effect::ConfigExport | Effect::ConfigImport | Effect::ConfigReset => {}
             // on a thread of their own; the settings window repaints as they go
             Effect::LhmCheck => lhm::check(),
             Effect::UpdateCheck => update::check(false),
