@@ -521,6 +521,11 @@ fn load_from(p: &std::path::Path) -> (Store, bool) {
     let p = p.to_path_buf();
     match read_store(&p) {
         Ok(Some((st, true))) => (st, false),
+        // the folder is not there (a drive not connected yet): the file may well exist
+        Ok(None) if !p.parent().is_some_and(|d| d.is_dir()) => {
+            crate::log!("traffic: the folder of traffic.csv is not reachable yet, counting on and adding to it later");
+            (Store::default(), true)
+        }
         Ok(found) => {
             if let Ok(Some((bak, true))) = read_store(&p.with_extension("csv.bak")) {
                 crate::log!("traffic: traffic.csv {}, taken from traffic.csv.bak", if found.is_some() { "is damaged" } else { "is missing" });
@@ -802,8 +807,13 @@ mod tests {
         assert!(p.with_extension("csv.bad").exists());
         // no file at all and no backup: an empty start, nothing marked unread
         let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
         let (st, unread) = load_from(&p);
         assert_eq!((st.total(), unread), ((0, 0), false));
+        // the folder is not there (a drive not connected yet): read later, never written over
+        let _ = std::fs::remove_dir_all(&d);
+        let (st, unread) = load_from(&p);
+        assert_eq!((st.total(), unread), ((0, 0), true));
     }
 
     #[test]

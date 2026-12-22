@@ -484,6 +484,15 @@ impl Config {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let c = Config::default();
                 c.save();
+                // the folder itself is not there (GIMBO_STATS_HOME on a drive not connected yet):
+                // the file may well exist; read once it shows, never written over meanwhile
+                if Config::save_pending() && !path.parent().is_some_and(|d| d.is_dir()) {
+                    crate::log!("config folder not reachable; using defaults until config.toml can be read");
+                    SAVE_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let _ = read_failed();
+                    GUESSED_ADMIN.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return Config { run_as_admin: admin_unknown(), ..c };
+                }
                 c
             }
             Err(e) => {
