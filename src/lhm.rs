@@ -162,7 +162,9 @@ pub fn finish_interrupted() {
         let _ = std::fs::remove_file(&tried);
         return;
     }
-    if tried.exists() {
+    // without the rights for the folder (Program Files, a start without them) neither the undo
+    // nor its "tried" mark can be written: the next start with rights does it
+    if tried.exists() || !crate::admin::writable(&dir) {
         return;
     }
     let mut ok = false;
