@@ -1431,7 +1431,7 @@ impl App {
             // "The battery is charged to 80 % … unplug now"
             body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
             // the battery details only open from its widget
-            if self.layout.iter().any(|(_, k, ..)| *k == Kind::Battery) {
+            if self.on_strip(Kind::Battery) {
                 body.push('\n');
                 body.push_str(&t("alerts.click_battery"));
                 click = ClickAction::Panel(Kind::Battery);
@@ -2036,6 +2036,8 @@ impl App {
         if self.popup.visible && self.popup.kind == Some(kind) {
             return;
         }
+        // the click on the card or banner just hid a panel: opening it is no toggle
+        self.popup.hidden_at = None;
         if !self.click_widget(kind) {
             match kind {
                 Kind::Cpu | Kind::Mem => open_taskmgr(),
@@ -2045,10 +2047,15 @@ impl App {
         }
     }
 
+    /// The strip shows a widget of `kind` (no strip window, the taskbar refused it: its last
+    /// layout is stale).
+    fn on_strip(&self, kind: Kind) -> bool {
+        unsafe { IsWindow(self.bar) }.as_bool() && self.layout.iter().any(|(_, k, ..)| *k == kind)
+    }
+
     /// Click the middle of the first widget of `kind` on the strip; false when there is none.
     fn click_widget(&mut self, kind: Kind) -> bool {
-        // no strip window (the taskbar refused it): its last layout is stale
-        if !unsafe { IsWindow(self.bar) }.as_bool() {
+        if !self.on_strip(kind) {
             return false;
         }
         let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| *k == kind).copied() else { return false };
