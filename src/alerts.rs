@@ -277,7 +277,8 @@ impl Alerts {
             // a new limit: no margin to come back by for what is on its good side
             if std::mem::take(&mut st.edited) {
                 st.fired &= bad;
-                st.named.retain(|n| all.iter().any(|s| s.id == *n && past(s.value)));
+                // (one without a value now, a program not the worst at the moment, stays named)
+                st.named.retain(|n| all.iter().find(|s| s.id == *n).is_none_or(|s| past(s.value)));
             }
             if bad {
                 // one not named yet comes first: a drive past the limit for weeks must not hide
@@ -838,6 +839,14 @@ mod tests {
         // the SSD cools down while the HDD stays hot, then heats up again
         assert!(a.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).is_empty());
         assert_eq!(a.evaluate(&rules, &hot(61.0, 75.0), 60.0, false).len(), 1);
+        // without a reading just when the limit is changed: still the drive already named
+        let mut lower = rules.clone();
+        lower[0].threshold = 59.0;
+        a.reset_changed(&rules, &lower);
+        let mut asleep = hot(61.0, 75.0);
+        asleep.disks[0].temp_c = None;
+        assert!(a.evaluate(&lower, &asleep, 60.0, false).is_empty());
+        assert!(a.evaluate(&lower, &hot(61.0, 75.0), 60.0, false).is_empty());
         // the microphone: a second program past the limit while the first still runs
         let rules = vec![Rule { enabled: true, metric: Metric::MicInUse, above: true, threshold: 30.0, seconds: 0 }];
         let mic = |zoom: u64, discord: u64| MetricsData { mic_use: vec![CaptureUse { app: "Zoom".into(), secs: zoom * 60 }, CaptureUse { app: "Discord".into(), secs: discord * 60 }], ..Default::default() };
