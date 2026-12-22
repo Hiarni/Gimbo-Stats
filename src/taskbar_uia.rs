@@ -138,7 +138,9 @@ pub fn occupied(items: &[Item]) -> Occupied {
     // (before the tray) on a left-aligned one
     let widgets: Vec<RECT> = items.iter().filter(|it| visible(&it.rect) && is_widgets(it)).map(|it| it.rect).collect();
     let right_of = |r: &RECT| mid.is_some_and(|(_, b)| r.left >= b);
-    let left_end = widgets.iter().filter(|r| !right_of(r)).map(|r| r.right).max();
+    // (Copilot next to the task view is inside the middle group: it ends neither side)
+    let left_of = |r: &RECT| mid.is_none_or(|(a, _)| r.left < a);
+    let left_end = widgets.iter().filter(|r| left_of(r)).map(|r| r.right).max();
     let tray = items.iter().filter(|it| visible(&it.rect) && it.id == TRAY_ID).map(|it| it.rect.left);
     let right_start = tray.chain(widgets.iter().filter(|r| right_of(r)).map(|r| r.left)).min();
     Occupied { left_end, middle: mid, right_start }
@@ -276,5 +278,10 @@ mod tests {
         ];
         let o = occupied(&copilot);
         assert_eq!((o.middle, o.right_start), (Some((680, 900)), Some(1600)));
+        // Copilot between Start and the task buttons takes nothing from the left side
+        let mut inside = copilot;
+        inside[3].rect = RECT { left: 740, top: 1032, right: 780, bottom: 1080 };
+        let o = occupied(&inside);
+        assert_eq!((o.left_end, o.middle, o.right_start), (None, Some((680, 900)), Some(1600)));
     }
 }
