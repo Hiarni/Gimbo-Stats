@@ -1146,6 +1146,8 @@ struct Mark {
     tips: usize,
     groups: usize,
     pie: bool,
+    /// the width wanted beyond the window before it: a hidden part must not widen the window
+    overflow: i32,
 }
 
 /// A stable name for a text on screen: the locale key of a translated text, else the text.
@@ -1281,7 +1283,7 @@ impl Ui<'_> {
     }
 
     fn mark(&mut self, key: String) -> Mark {
-        let mut m = Mark { key, park: None, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some() };
+        let mut m = Mark { key, park: None, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some(), overflow: self.overflow };
         if self.layout.is_some() && !self.editing && self.is_hidden(&m.key) {
             m.park = Some((self.y, self.delta));
             (self.y, m.y, m.check_y) = (PARK, PARK, PARK);
@@ -1358,6 +1360,7 @@ impl Ui<'_> {
             self.c.clear_rows(m.y, self.y);
             self.hits.truncate(m.hits);
             self.tips.truncate(m.tips);
+            self.overflow = m.overflow;
             if !m.pie {
                 self.pie = None;
             }
