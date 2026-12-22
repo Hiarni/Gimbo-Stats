@@ -123,7 +123,9 @@ pub struct Occupied {
 /// left group is what sits left of Start (the widgets button on a centred taskbar).
 pub fn occupied(items: &[Item]) -> Occupied {
     let visible = |r: &RECT| r.right > r.left && r.bottom > r.top;
-    let is_widgets = |it: &Item| it.id == "WidgetsButton" || it.class.contains("WidgetsButton");
+    // Copilot (Windows 11 22H2/23H2) sits at the far right, past the tray: like the widgets
+    // button it ends a free span instead of stretching the middle group to the edge
+    let is_widgets = |it: &Item| it.id == "WidgetsButton" || it.class.contains("WidgetsButton") || it.id == "CopilotButton";
     let is_middle = |it: &Item| !is_widgets(it) && (it.class == TASK_BUTTON_CLASS || BUTTON_IDS.contains(&it.id.as_str()) || it.class.contains("SearchBox"));
     let mut mid: Option<(i32, i32)> = None;
     for it in items.iter().filter(|it| visible(&it.rect) && is_middle(it)) {
@@ -265,5 +267,14 @@ mod tests {
         ];
         let o = occupied(&left);
         assert_eq!((o.left_end, o.right_start), (None, Some(1400)));
+        // Copilot past the tray does not make the middle group reach the right edge
+        let copilot = vec![
+            Item { class: "ToggleButton".into(), name: String::new(), id: "StartButton".into(), rect: RECT { left: 680, top: 1032, right: 724, bottom: 1080 } },
+            item("Taskbar.TaskListButtonAutomationPeer", 724, 900),
+            Item { class: "SystemTray.NormalButton".into(), name: String::new(), id: TRAY_ID.into(), rect: RECT { left: 1600, top: 1032, right: 1860, bottom: 1080 } },
+            Item { class: "ToggleButton".into(), name: String::new(), id: "CopilotButton".into(), rect: RECT { left: 1870, top: 1032, right: 1910, bottom: 1080 } },
+        ];
+        let o = occupied(&copilot);
+        assert_eq!((o.middle, o.right_start), (Some((680, 900)), Some(1600)));
     }
 }
