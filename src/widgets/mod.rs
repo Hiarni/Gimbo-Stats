@@ -248,27 +248,16 @@ pub const MODULES: &[Kind] = &[Kind::Cpu, Kind::Gpu, Kind::Mem, Kind::Disk, Kind
 
 /// True for the history-chart widgets (the ones that can be stretched on a vertical taskbar).
 pub fn is_chart(name: &str) -> bool {
-    let n = split_name(name).1;
-    n.ends_with("_line") || n.ends_with("_chart")
-}
-
-/// "machine/cpu_line" -> ("machine", "cpu_line"); "cpu_line" -> ("", "cpu_line").
-pub fn split_name(name: &str) -> (&str, &str) {
-    match name.find('/') {
-        Some(p) => (&name[..p], &name[p + 1..]),
-        None => ("", name),
-    }
+    name.ends_with("_line") || name.ends_with("_chart")
 }
 
 fn catalog_index(name: &str) -> Option<usize> {
-    let (_, base) = split_name(name);
-    CATALOG.iter().position(|(_, n, _)| *n == base)
+    CATALOG.iter().position(|(_, n, _)| *n == name)
 }
 
-/// (source, module) a config name belongs to; None for unknown widgets.
-fn block_key(name: &str) -> Option<(String, Kind)> {
-    let (src, _) = split_name(name);
-    catalog_index(name).map(|i| (src.to_string(), CATALOG[i].0))
+/// The module a config name belongs to; None for unknown widgets.
+fn block_key(name: &str) -> Option<Kind> {
+    catalog_index(name).map(|i| CATALOG[i].0)
 }
 
 /// Enable or disable a widget in the config list, keeping widgets of one module together.
@@ -320,18 +309,8 @@ pub fn make(name: &str) -> Option<Box<dyn Widget>> {
 }
 
 pub fn build(names: &[String]) -> Vec<Box<dyn Widget>> {
-    names
-        .iter()
-        .filter_map(|n| {
-            let w = make(n);
-            if w.is_none() {
-                crate::log!("unknown widget '{n}' in config");
-            }
-            w
-        })
-        .collect()
+    names.iter().filter_map(|n| make(n)).collect()
 }
-
 
 const LABEL_DIP: f32 = 6.0;
 
