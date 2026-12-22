@@ -177,6 +177,8 @@ struct App {
     alerts: alerts::Alerts,
     /// when the rules last advanced (the time a sample covers)
     alerts_at: std::time::Instant,
+    /// last try of a save that failed: tried again every 30 s, whatever the interval
+    save_retry_at: std::time::Instant,
     /// a drag in the settings changed the config without writing it yet (see `apply_settings`)
     unsaved_drag: bool,
     toast: toast::Toast,
@@ -618,6 +620,7 @@ fn main() {
             embed_probe_at: std::time::Instant::now(),
             alerts: alerts::Alerts::default(),
             alerts_at: std::time::Instant::now(),
+            save_retry_at: std::time::Instant::now(),
             unsaved_drag: false,
             broken_notice: None,
             toast,
@@ -1589,8 +1592,9 @@ impl App {
             config::read_ok();
             let _ = config::take_guessed_admin();
             self.cfg.save();
-        } else if (!self.settings.dragging() && !self.settings.editing() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
+        } else if (!self.settings.dragging() && !self.settings.editing() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.save_retry_at.elapsed() >= std::time::Duration::from_secs(30)) {
             // typed or dragged in the settings; a save that failed (a held file) tried again now and then
+            self.save_retry_at = std::time::Instant::now();
             self.cfg.save();
         }
         // after the check above: its daily save must not write over a change made by hand
