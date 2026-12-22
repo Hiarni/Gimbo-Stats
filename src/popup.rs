@@ -3325,7 +3325,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.row(&t("popup.made"), &md);
         }
         if let Some(c) = p.temp_c {
-            let tc = temp_color(c, ui.t.minor);
+            let tc = crate::widgets::battery_temp_color(c, ui.t.minor);
             ui.row_colored(&t("popup.temperature"), &format!("{c:.0} \u{00B0}C"), tc);
         }
     }

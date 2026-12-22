@@ -813,6 +813,11 @@ pub fn disk_temp_color(c: f32, base: Color) -> Color {
     crate::canvas::level_color(c, 60.0, 70.0, base)
 }
 
+/// Lithium batteries age fast when hot: warm from 45 °C, critical from 55 °C.
+pub fn battery_temp_color(c: f32, base: Color) -> Color {
+    crate::canvas::level_color(c, 45.0, 55.0, base)
+}
+
 /// Load and usage (0..1) as text in the windows: warm from 85 %, critical from 95 %.
 pub fn load_color(v: f32, base: Color) -> Color {
     crate::canvas::level_color(v, 0.85, 0.95, base)
