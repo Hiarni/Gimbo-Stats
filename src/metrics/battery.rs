@@ -324,11 +324,7 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn update(&mut self, b: Option<Battery>, d: Option<BatteryDetail>, now: Instant, clock: u32) {
-        let Some(b) = b else {
-            *self = Track::default();
-            return;
-        };
+    pub fn update(&mut self, b: Battery, d: Option<BatteryDetail>, now: Instant, clock: u32) {
         if self.history.is_empty() && fake().is_some() {
             self.seed_fake(now, clock);
         }
@@ -545,36 +541,36 @@ mod tests {
         let on_bat = Battery { level: 0.5, charging: false, on_ac: false, remaining_secs: None, saver: false };
         let det = |r| Some(BatteryDetail { rate_mw: r, remaining_mwh: 20_000, max_mwh: 40_000 });
         let mut tr = Track::default();
-        tr.update(Some(on_ac), det(20_000), t0, 600);
+        tr.update(on_ac, det(20_000), t0, 600);
         assert_eq!(tr.rate_mw, Some(20_000.0));
         assert!(tr.unplug.is_none());
         // smoothing: one second moves the average only a little
-        tr.update(Some(on_ac), det(30_000), t0 + Duration::from_secs(1), 600);
+        tr.update(on_ac, det(30_000), t0 + Duration::from_secs(1), 600);
         let r = tr.rate_mw.unwrap();
         assert!(r > 20_000.0 && r < 21_000.0, "{r}");
         // pulled: the sign flips, the average starts over, the time on battery begins
-        tr.update(Some(on_bat), det(-8_000), t0 + Duration::from_secs(2), 601);
+        tr.update(on_bat, det(-8_000), t0 + Duration::from_secs(2), 601);
         assert_eq!(tr.rate_mw, Some(-8_000.0));
         let u = tr.unplug.unwrap();
         assert!(!u.from_start);
         assert_eq!(u.clock, 601);
         assert_eq!(tr.drain.avg(), Some(8.0));
         // plugged in again: over
-        tr.update(Some(on_ac), det(15_000), t0 + Duration::from_secs(3), 602);
+        tr.update(on_ac, det(15_000), t0 + Duration::from_secs(3), 602);
         assert!(tr.unplug.is_none());
         // one history point per 30 s
         assert_eq!(tr.history.len(), 1);
-        tr.update(Some(on_ac), det(15_000), t0 + Duration::from_secs(31), 602);
+        tr.update(on_ac, det(15_000), t0 + Duration::from_secs(31), 602);
         assert_eq!(tr.history.len(), 2);
         // started on battery: the unplug moment is unknown
         let mut tr = Track::default();
-        tr.update(Some(on_bat), det(-8_000), t0, 600);
+        tr.update(on_bat, det(-8_000), t0, 600);
         assert!(tr.unplug.unwrap().from_start);
         // an hour asleep on battery does not count as time on battery
-        tr.update(Some(on_bat), det(-8_000), t0 + Duration::from_secs(10), 600);
+        tr.update(on_bat, det(-8_000), t0 + Duration::from_secs(10), 600);
         let slept = Battery { level: 0.45, ..on_bat };
         let after = Some(BatteryDetail { rate_mw: -8_000, remaining_mwh: 18_000, max_mwh: 40_000 });
-        tr.update(Some(slept), after, t0 + Duration::from_secs(3610), 660);
+        tr.update(slept, after, t0 + Duration::from_secs(3610), 660);
         // the curve starts afresh after the sleep, with the level now
         assert_eq!(tr.history.iter().copied().collect::<Vec<_>>(), vec![0.45]);
         let u = tr.unplug.unwrap();
@@ -584,7 +580,7 @@ mod tests {
         assert_eq!(u.mwh, Some(18_000));
         // another sleep whose energy reading fails at waking: the energy is left alone
         let slept2 = Battery { level: 0.40, ..on_bat };
-        tr.update(Some(slept2), None, t0 + Duration::from_secs(7300), 720);
+        tr.update(slept2, None, t0 + Duration::from_secs(7300), 720);
         let u = tr.unplug.unwrap();
         assert!((u.level - 0.40).abs() < 1e-6);
         assert_eq!(u.mwh, Some(18_000));

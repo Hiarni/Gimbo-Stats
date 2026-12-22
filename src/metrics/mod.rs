@@ -684,10 +684,10 @@ impl Metrics {
         d.battery = battery::read();
         d.battery_available |= d.battery.is_some();
         // (a short "unknown" from the driver, after waking: the history stays)
-        if d.battery.is_some() {
+        if let Some(b) = d.battery {
             let det = battery::detail();
             d.battery_detail = det;
-            d.battery_track.update(d.battery, det, std::time::Instant::now(), crate::util::local_minutes());
+            d.battery_track.update(b, det, std::time::Instant::now(), crate::util::local_minutes());
         }
 
         // cheap kernel query, every sample; only the named card (not the iGPU), else all (VM,
