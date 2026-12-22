@@ -335,6 +335,8 @@ pub struct Metrics {
     /// eGPU), also with a LUID seen before
     gpu_new: bool,
     gpu_last: Vec<(u32, i32)>,
+    /// an adapter came that was never there before while the card shown was missing
+    gpu_replaced: bool,
     /// battery packs are costly to read (device listing, several driver calls)
     packs_due: std::time::Instant,
     procs: processes::Processes,
@@ -421,6 +423,7 @@ impl Metrics {
             battery_window: false,
             gpu_new: false,
             gpu_last: Vec::new(),
+            gpu_replaced: false,
             packs_due: std::time::Instant::now(),
             procs: processes::Processes::new(cores, top_n),
             cpu_order,
@@ -748,7 +751,8 @@ impl Metrics {
         let mut gpus = sensors::gpus();
         // an adapter never seen before (a driver update gives the card a new one; a powered-down
         // card of a laptop leaves the list and comes back with its old one: no change)
-        self.gpu_changed |= note_adapters(&mut self.gpu_luids, gpus.iter().map(|g| g.luid));
+        let new_adapter = note_adapters(&mut self.gpu_luids, gpus.iter().map(|g| g.luid));
+        self.gpu_changed |= new_adapter;
         let now: Vec<(u32, i32)> = gpus.iter().map(|g| g.luid).collect();
         self.gpu_new |= !self.gpu_last.is_empty() && now.iter().any(|l| !self.gpu_last.contains(l));
         self.gpu_last = now;
@@ -756,14 +760,15 @@ impl Metrics {
         // the card's own; once it was in this list also when it is gone (eco mode, an eGPU
         // unplugged): no temperature then, not the integrated GPU's under the card's name
         let card_seen = !self.gpu_dev.luid.is_empty() && self.gpu_luids.iter().any(|l| gpu::luid_name(l.0, l.1).eq_ignore_ascii_case(&self.gpu_dev.luid));
-        if card_seen || gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
+        let listed = gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
+        // (an empty list is a query that failed or a driver being swapped, not a missing card)
+        d.gpu_gone = card_gone(listed, card_seen && !gpus.is_empty(), new_adapter, &mut self.gpu_replaced);
+        if card_seen || listed {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
         }
         // the taskbar's temperature of the last sample, the helper's GPU value included (it is
         // added after this, in `apply_helper`)
         let had_temp = d.cpu_temp.is_some() || d.gpu_temp.is_some();
-        // (an empty list is a query that failed or a driver being swapped, not a missing card)
-        d.gpu_gone = card_seen && gpus.is_empty() && !self.gpu_last.is_empty();
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).reduce(f32::max);
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
         // disk temperatures change slowly: every 10th sample (and once right away for the popup),
@@ -843,6 +848,14 @@ fn same_drive_name(a: &str, b: &str) -> bool {
 }
 
 
+/// The card shown is switched off or unplugged: known (`seen`), others are there, it is not. Not
+/// when a new adapter came in its place: a driver update gives the card a new LUID, and the
+/// restarted helper reads it before `refind_gpu` has taken it.
+fn card_gone(listed: bool, seen: bool, new_adapter: bool, replaced: &mut bool) -> bool {
+    *replaced = !listed && (*replaced || new_adapter);
+    seen && !listed && !*replaced
+}
+
 /// Add the adapters not seen before to `seen`; true when one came after the first listing
 /// (a driver update), not for those of the first listing itself (a PC with two adapters).
 fn note_adapters(seen: &mut Vec<(u32, i32)>, now: impl Iterator<Item = (u32, i32)>) -> bool {
@@ -893,13 +906,30 @@ mod tests {
     }
 
     #[test]
+    fn a_card_under_a_new_luid_is_not_gone() {
+        use super::card_gone;
+        let mut r = false;
+        assert!(!card_gone(true, true, false, &mut r));
+        // eco mode: gone, and back with its old LUID
+        assert!(card_gone(false, true, false, &mut r));
+        assert!(!card_gone(true, true, false, &mut r));
+        // a driver update: the new adapter keeps counting until the card is found again
+        assert!(!card_gone(false, true, true, &mut r));
+        assert!(!card_gone(false, true, false, &mut r));
+        assert!(!card_gone(true, true, false, &mut r));
+        assert!(card_gone(false, true, false, &mut r));
+        // never seen in the list (a driver without LUIDs)
+        assert!(!card_gone(false, false, false, &mut r));
+    }
+
+    #[test]
     fn a_card_that_is_gone_has_no_helper_values() {
         use crate::sensorhost::{HelperInfo, Reading};
         let r = |hw_type: &str, hw: &str, v: f32| Reading { hw_type: hw_type.into(), hw: hw.into(), kind: "Temperature".into(), name: "GPU Core".into(), value: v, id: String::new() };
         let rs = vec![r("GpuNvidia", "NVIDIA GeForce RTX 4070", 84.0), r("GpuAmd", "AMD Radeon(TM) Graphics", 45.0)];
         let mut m = MetricsData { gpu_name: "NVIDIA GeForce RTX 4070".into(), ..Default::default() };
         let run = HelperInfo { running: true, ..Default::default() };
-        m.apply_helper(rs.clone(), run.clone());
+        m.apply_helper(rs.clone(), run);
         assert_eq!(m.gpu_temp, Some(84.0));
         (m.gpu_temp, m.gpu_gone) = (None, true);
         m.apply_helper(rs, run);
