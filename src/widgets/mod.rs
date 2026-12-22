@@ -333,7 +333,7 @@ pub fn make(name: &str) -> Option<Box<dyn Widget>> {
         "net" => Box::new(Speed(Kind::Net)),
         "net_chart" => Box::new(DualChart(Kind::Net)),
         "battery" => Box::new(BatteryWidget),
-        "temp" => Box::new(TempWidget::default()),
+        "temp" => Box::new(TempWidget),
         _ => return None,
     };
     Some(w)
@@ -793,18 +793,22 @@ impl Widget for BatteryWidget {
 /// The CPU and GPU temperatures side by side, each with where it comes from above it, like the
 /// Mini widget (a lone SSD value when neither reports); takes no room on a machine that reports
 /// no temperature at all.
-#[derive(Default)]
-pub struct TempWidget {
-    /// CPU (1) and GPU (2) shown once: their columns stay while a value is briefly missing
-    /// (after waking up, a laptop GPU asleep), so the widgets beside them do not shift
-    seen: std::cell::Cell<u8>,
-}
+pub struct TempWidget;
+
+/// CPU (1) and GPU (2) shown once since the start: their columns stay while a value is briefly
+/// missing (after waking up, a laptop GPU asleep), so the widgets beside them do not shift. Not
+/// in the widget: a settings change builds the widgets anew.
+static TEMP_SEEN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 impl TempWidget {
     fn columns(&self, m: &MetricsData) -> Vec<(&'static str, Option<f32>)> {
+        self.columns_with(m, &TEMP_SEEN)
+    }
+
+    fn columns_with(&self, m: &MetricsData, seen: &std::sync::atomic::AtomicU8) -> Vec<(&'static str, Option<f32>)> {
         let (cpu, gpu) = (m.cpu_temp, m.gpu_temp);
-        self.seen.set(self.seen.get() | u8::from(cpu.is_some()) | (u8::from(gpu.is_some()) << 1));
-        let seen = self.seen.get();
+        let now = u8::from(cpu.is_some()) | (u8::from(gpu.is_some()) << 1);
+        let seen = seen.fetch_or(now, std::sync::atomic::Ordering::Relaxed) | now;
         // never a CPU or GPU value, but another one standing in: that one (once they were
         // there, their columns stay)
         if seen == 0 {
@@ -962,13 +966,15 @@ mod tests {
 
     #[test]
     fn temperature_columns_stay_while_a_value_is_missing() {
-        let w = TempWidget::default();
+        use std::sync::atomic::AtomicU8;
+        let seen = AtomicU8::new(0);
         let both = MetricsData { cpu_temp: Some(48.0), gpu_temp: Some(41.0), ..Default::default() };
-        assert_eq!(w.columns(&both), vec![("CPU", Some(48.0)), ("GPU", Some(41.0))]);
+        assert_eq!(TempWidget.columns_with(&both, &seen), vec![("CPU", Some(48.0)), ("GPU", Some(41.0))]);
+        // a new widget (a settings change) still knows them
         let gpu_asleep = MetricsData { cpu_temp: Some(50.0), ..Default::default() };
-        assert_eq!(w.columns(&gpu_asleep), vec![("CPU", Some(50.0)), ("GPU", None)]);
-        assert_eq!(w.columns(&MetricsData::default()).len(), 2, "after waking up");
+        assert_eq!(TempWidget.columns_with(&gpu_asleep, &seen), vec![("CPU", Some(50.0)), ("GPU", None)]);
+        assert_eq!(TempWidget.columns_with(&MetricsData::default(), &seen).len(), 2, "after waking up");
         // never had a GPU: one column only
-        assert_eq!(TempWidget::default().columns(&gpu_asleep), vec![("CPU", Some(50.0))]);
+        assert_eq!(TempWidget.columns_with(&gpu_asleep, &AtomicU8::new(0)), vec![("CPU", Some(50.0))]);
     }
 }
