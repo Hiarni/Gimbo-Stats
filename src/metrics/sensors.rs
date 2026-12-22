@@ -52,13 +52,13 @@ pub fn gpus() -> Vec<GpuSensor> {
     out
 }
 
-fn open_disk(index: u32) -> Option<HANDLE> {
+pub(super) fn open_disk(index: u32) -> Option<HANDLE> {
     let path = wide(&format!("\\\\.\\PhysicalDrive{index}"));
     // no read / write access: the property queries below do not need it (and no admin rights)
     unsafe { CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok() }
 }
 
-fn property(h: HANDLE, id: STORAGE_PROPERTY_ID, out: &mut [u8]) -> Option<u32> {
+pub(super) fn property(h: HANDLE, id: STORAGE_PROPERTY_ID, out: &mut [u8]) -> Option<u32> {
     let q = STORAGE_PROPERTY_QUERY { PropertyId: id, QueryType: PropertyStandardQuery, AdditionalParameters: [0] };
     let mut got = 0u32;
     unsafe {

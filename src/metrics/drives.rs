@@ -1,7 +1,7 @@
 //! Fixed, removable and optical drives with label, file system, free and total space.
 
 use crate::util::{pcwstr, wide};
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, OPEN_EXISTING};
 use windows::Win32::System::Ioctl::{DISK_EXTENT, IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER, VOLUME_DISK_EXTENTS};
 use windows::Win32::System::IO::DeviceIoControl;
@@ -46,34 +46,42 @@ fn is_floppy(letter: char) -> bool {
 /// Google Drive ("G:") report themselves as a disk file system, and their "free space" is the
 /// cloud quota or the cache. Unknown when the query fails (counted as a disk).
 fn virtual_drive(letter: char) -> bool {
-    let path = wide(&format!("\\\\.\\{letter}:"));
+    let Some(h) = open_volume(letter) else { return false };
     unsafe {
-        let Ok(h) = CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None) else { return false };
-        let mut n = STORAGE_DEVICE_NUMBER::default();
-        let mut got = 0u32;
-        let ok = DeviceIoControl(
-            h,
-            IOCTL_STORAGE_GET_DEVICE_NUMBER,
-            None,
-            0,
-            Some(&mut n as *mut _ as *mut _),
-            std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32,
-            Some(&mut got),
-            None,
-        )
-        .is_ok();
+        let n = device_number(h);
         let _ = CloseHandle(h);
-        ok && n.DeviceType != FILE_DEVICE_DISK
+        n.is_some_and(|n| n.DeviceType != FILE_DEVICE_DISK)
     }
+}
+
+/// The volume "\\.\X:" for metadata queries (no read access, no admin rights).
+fn open_volume(letter: char) -> Option<HANDLE> {
+    let path = wide(&format!("\\\\.\\{letter}:"));
+    unsafe { CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok() }
+}
+
+unsafe fn device_number(h: HANDLE) -> Option<STORAGE_DEVICE_NUMBER> {
+    let mut n = STORAGE_DEVICE_NUMBER::default();
+    let mut got = 0u32;
+    DeviceIoControl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, None, 0, Some(&mut n as *mut _ as *mut _), std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32, Some(&mut got), None).ok()?;
+    Some(n)
+}
+
+/// Every drive letter in use, with its root ("C:\\") as a wide string.
+fn letters() -> impl Iterator<Item = (char, Vec<u16>)> {
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8).filter(move |i| mask & (1 << i) != 0).map(|i| {
+        let letter = (b'A' + i) as char;
+        (letter, wide(&format!("{letter}:\\")))
+    })
 }
 
 /// The physical disks (PhysicalDriveN) a volume lies on: one for a plain volume, several for a
 /// spanned or striped one; empty for network and cloud drives. Asks the volume's metadata only;
 /// the disks are not read.
 fn disk_numbers(letter: char) -> Vec<u32> {
-    let path = wide(&format!("\\\\.\\{letter}:"));
+    let Some(h) = open_volume(letter) else { return Vec::new() };
     unsafe {
-        let Ok(h) = CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None) else { return Vec::new() };
         // room for 16 extents (the struct carries one)
         let mut buf = vec![0u8; std::mem::size_of::<VOLUME_DISK_EXTENTS>() + 15 * std::mem::size_of::<DISK_EXTENT>()];
         let mut got = 0u32;
@@ -91,8 +99,7 @@ fn disk_numbers(letter: char) -> Vec<u32> {
             }
         } else {
             // fall back to the device number (some removable media)
-            let mut n = STORAGE_DEVICE_NUMBER::default();
-            if DeviceIoControl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, None, 0, Some(&mut n as *mut _ as *mut _), std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32, Some(&mut got), None).is_ok() && n.DeviceType == FILE_DEVICE_DISK {
+            if let Some(n) = device_number(h).filter(|n| n.DeviceType == FILE_DEVICE_DISK) {
                 out.push(n.DeviceNumber);
             }
         }
@@ -104,14 +111,8 @@ fn disk_numbers(letter: char) -> Vec<u32> {
 /// ("C:", disk number) of every fixed or removable drive letter (floppies left alone); a volume
 /// over several disks appears once per disk.
 pub fn letters_by_disk() -> Vec<(String, u32)> {
-    let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
-    for i in 0..26 {
-        if mask & (1 << i) == 0 {
-            continue;
-        }
-        let letter = (b'A' + i as u8) as char;
-        let root = wide(&format!("{letter}:\\"));
+    for (letter, root) in letters() {
         let kind = unsafe { GetDriveTypeW(pcwstr(&root)) };
         if kind != DRIVE_FIXED && !(kind == DRIVE_REMOVABLE && !is_floppy(letter)) {
             continue;
@@ -127,14 +128,8 @@ pub fn letters_by_disk() -> Vec<(String, u32)> {
 /// drives are not touched; volumes under 1 GB (small vendor partitions) and cloud drives (see
 /// `virtual_drive`) are skipped.
 pub fn fixed() -> Vec<Drive> {
-    let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
-    for i in 0..26 {
-        if mask & (1 << i) == 0 {
-            continue;
-        }
-        let letter = (b'A' + i as u8) as char;
-        let root = wide(&format!("{letter}:\\"));
+    for (letter, root) in letters() {
         unsafe {
             if GetDriveTypeW(pcwstr(&root)) != DRIVE_FIXED || virtual_drive(letter) {
                 continue;
@@ -151,14 +146,8 @@ pub fn fixed() -> Vec<Drive> {
 }
 
 pub fn list() -> Vec<Drive> {
-    let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
-    for i in 0..26 {
-        if mask & (1 << i) == 0 {
-            continue;
-        }
-        let letter = (b'A' + i as u8) as char;
-        let root = wide(&format!("{letter}:\\"));
+    for (letter, root) in letters() {
         unsafe {
             let kind = match GetDriveTypeW(pcwstr(&root)) {
                 DRIVE_FIXED => "",

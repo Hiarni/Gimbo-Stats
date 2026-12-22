@@ -151,7 +151,7 @@ impl MetricsData {
                 .iter()
                 .filter(|r| hw(r) && r.kind == "Temperature" && !r.name.contains("Distance") && sensorview::temp_ok(r.value))
                 .map(|r| r.value)
-                .fold(None, |a: Option<f32>, v| Some(a.map_or(v, |a| a.max(v))))
+                .reduce(f32::max)
         };
         self.cpu_temp = temp(&|r| r.hw_type == "Cpu", &sensorview::CPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
         if self.gpu_temp.is_none() {
@@ -182,7 +182,7 @@ impl MetricsData {
 
     /// The temperature of the hottest drive.
     pub fn hottest_disk(&self) -> Option<f32> {
-        self.disks.iter().filter_map(|d| self.disk_temp(d)).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))))
+        self.disks.iter().filter_map(|d| self.disk_temp(d)).reduce(f32::max)
     }
 
     /// By drive number, and by name when the helper sent one (another drive may hold the number
@@ -540,6 +540,11 @@ impl Metrics {
         self.net.update();
         // the bytes since the last tick count too, or they would be lost to the statistics
         crate::traffic::record(&self.net.deltas, 0.0);
+        self.net_details();
+    }
+
+    /// The adapter in use, its addresses and the adapter list, read again.
+    fn net_details(&mut self) {
         self.net.update_details();
         let d = &mut self.data;
         d.net_iface = self.net.iface_name.clone();
@@ -549,15 +554,11 @@ impl Metrics {
     }
 
     fn update_details(&mut self) {
-        let d = &mut self.data;
         // (the address table and the Wi-Fi service, every second: only for the window that shows them)
         if self.net_window {
-            self.net.update_details();
-            d.net_iface = self.net.iface_name.clone();
-            d.net_ip = self.net.iface_ip.clone();
-            d.net_gateway = self.net.iface_gateway.clone();
-            d.net_ifaces = self.net.ifaces.clone();
+            self.net_details();
         }
+        let d = &mut self.data;
         self.gpu_dev.update();
         // all programs' video memory (Task Manager's "Dedicated GPU memory"); DXGI's figure is
         // only this program's own, which is next to nothing
@@ -742,7 +743,7 @@ impl Metrics {
         if card_seen || gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
         }
-        d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
+        d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).reduce(f32::max);
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
         // disk temperatures change slowly: every 10th sample (and once right away for the popup),
         // and only while something shows them: a window, a drive-temperature alert, or the

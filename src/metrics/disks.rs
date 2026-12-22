@@ -1,8 +1,6 @@
 //! Physical disks: model, bus and size through IOCTL_STORAGE_QUERY_PROPERTY on \\.\PhysicalDriveN.
 
-use crate::util::{pcwstr, wide};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
 
@@ -64,26 +62,11 @@ fn cstr_at(buf: &[u8], off: u32) -> String {
 }
 
 fn query(index: u32) -> Option<PhysicalDisk> {
-    let path = wide(&format!("\\\\.\\PhysicalDrive{index}"));
-    let h: HANDLE = unsafe {
-        CreateFileW(pcwstr(&path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok()?
-    };
+    let h = super::sensors::open_disk(index)?;
     let result = unsafe {
-        let q = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceProperty, QueryType: PropertyStandardQuery, AdditionalParameters: [0] };
         let mut buf = vec![0u8; 4096];
-        let mut got = 0u32;
-        let ok = DeviceIoControl(
-            h,
-            IOCTL_STORAGE_QUERY_PROPERTY,
-            Some(&q as *const _ as *const _),
-            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            Some(buf.as_mut_ptr() as *mut _),
-            buf.len() as u32,
-            Some(&mut got),
-            None,
-        )
-        .is_ok();
-        if !ok || (got as usize) < std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
+        let got = super::sensors::property(h, StorageDeviceProperty, &mut buf).unwrap_or(0);
+        if (got as usize) < std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
             None
         } else {
             let d = &*(buf.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR);
