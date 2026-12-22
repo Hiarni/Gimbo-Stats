@@ -898,8 +898,10 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         y += ch + ui.t.s(16.0);
 
         y += ui.label(&t("traffic.records"), x, y) + ui.t.s(6.0);
+        // the peaks are kept for all adapters together: with one adapter chosen they would show
+        // another one's
         let peak = |p: traffic::Peak| -> String {
-            if p.bps <= 0.0 {
+            if p.bps <= 0.0 || win.adapter.is_some() {
                 "\u{2013}".into()
             } else {
                 // with the line speed in bits, the unit providers sell it in
