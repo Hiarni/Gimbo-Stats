@@ -463,9 +463,13 @@ fn ps_quote(s: &str) -> String {
 
 
 /// Start the copy again: through the logon task when it starts this copy (elevated without a
-/// prompt), else directly.
+/// prompt), else directly; never with this process's rights (setup run as administrator: the
+/// copy in the user's folder must not run elevated without the option), Explorer starts it then.
 fn start_again(exe: &Path, dir: &Path) {
     if crate::admin::task_starts(exe) && crate::admin::run_task() {
+        return;
+    }
+    if crate::open_unelevated(&exe.to_string_lossy()) {
         return;
     }
     let _ = std::process::Command::new(exe).current_dir(dir).spawn();
