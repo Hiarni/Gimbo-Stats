@@ -333,7 +333,7 @@ pub fn make(name: &str) -> Option<Box<dyn Widget>> {
         "net" => Box::new(Speed(Kind::Net)),
         "net_chart" => Box::new(DualChart(Kind::Net)),
         "battery" => Box::new(BatteryWidget),
-        "temp" => Box::new(TempWidget),
+        "temp" => Box::new(TempWidget::default()),
         _ => return None,
     };
     Some(w)
@@ -793,9 +793,34 @@ impl Widget for BatteryWidget {
 /// The CPU and GPU temperatures side by side, each with where it comes from above it, like the
 /// Mini widget (a lone SSD value when neither reports); takes no room on a machine that reports
 /// no temperature at all.
-pub struct TempWidget;
+#[derive(Default)]
+pub struct TempWidget {
+    /// CPU (1) and GPU (2) shown once: their columns stay while a value is briefly missing
+    /// (after waking up, a laptop GPU asleep), so the widgets beside them do not shift
+    seen: std::cell::Cell<u8>,
+}
 
 impl TempWidget {
+    fn columns(&self, m: &MetricsData) -> Vec<(&'static str, Option<f32>)> {
+        let (cpu, gpu) = (m.cpu_temp, m.gpu_temp);
+        self.seen.set(self.seen.get() | u8::from(cpu.is_some()) | (u8::from(gpu.is_some()) << 1));
+        let seen = self.seen.get();
+        // nothing from the CPU or GPU, but another value standing in: that one
+        if cpu.is_none() && gpu.is_none() {
+            if let Some(h) = m.headline_temp() {
+                return vec![(h.0, Some(h.1))];
+            }
+        }
+        let mut out = Vec::with_capacity(2);
+        if seen & 1 != 0 {
+            out.push(("CPU", cpu));
+        }
+        if seen & 2 != 0 {
+            out.push(("GPU", gpu));
+        }
+        out
+    }
+
     /// Width of one label-over-value column; the same for every column so the strip stays
     /// steady as values change.
     fn column_w(&self, c: &mut Canvas, t: &Theme) -> i32 {
@@ -829,14 +854,14 @@ impl Widget for TempWidget {
         Kind::Sensors
     }
     fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32 {
-        let n = m.strip_temps().len() as i32;
+        let n = self.columns(m).len() as i32;
         if n == 0 {
             return 0;
         }
         n * self.column_w(c, t) + (n - 1) * t.s(4.0)
     }
     fn draw(&self, c: &mut Canvas, x: i32, y: i32, t: &Theme, m: &MetricsData) {
-        let temps = m.strip_temps();
+        let temps = self.columns(m);
         if temps.is_empty() {
             return;
         }
@@ -847,6 +872,15 @@ impl Widget for TempWidget {
         let mut cx = x;
         for (src, v) in temps {
             let lw = c.measure_text(src, lf).0;
+            let Some(v) = v else {
+                let text = "--\u{00B0}";
+                let vw = c.measure_text(text, vf).0;
+                let [(ly, _), (vy, _)] = stack_rows(c, t, y, [(lf, src), (vf, DIGITS)]);
+                c.draw_text(src, cx + (w - lw) / 2, ly, lf, t.dim);
+                c.draw_text(text, cx + (w - vw) / 2, vy, vf, t.dim);
+                cx += w + gap;
+                continue;
+            };
             let text = temp_text(v);
             let vw = c.measure_text(&text, vf).0;
             let [(ly, _), (vy, _)] = stack_rows(c, t, y, [(lf, src), (vf, DIGITS)]);
@@ -923,5 +957,17 @@ mod tests {
         let mut c = Canvas::new();
         let w = Ring(Kind::Mem).width(&mut c, &t, &MetricsData::default());
         assert_eq!(w, label_width(&t) + 30, "a 26 px row gets a 30 px ring");
+    }
+
+    #[test]
+    fn temperature_columns_stay_while_a_value_is_missing() {
+        let w = TempWidget::default();
+        let both = MetricsData { cpu_temp: Some(48.0), gpu_temp: Some(41.0), ..Default::default() };
+        assert_eq!(w.columns(&both), vec![("CPU", Some(48.0)), ("GPU", Some(41.0))]);
+        let gpu_asleep = MetricsData { cpu_temp: Some(50.0), ..Default::default() };
+        assert_eq!(w.columns(&gpu_asleep), vec![("CPU", Some(50.0)), ("GPU", None)]);
+        assert_eq!(w.columns(&MetricsData::default()).len(), 2, "after waking up");
+        // never had a GPU: one column only
+        assert_eq!(TempWidget::default().columns(&gpu_asleep), vec![("CPU", Some(50.0))]);
     }
 }
