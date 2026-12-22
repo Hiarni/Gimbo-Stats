@@ -51,16 +51,26 @@ static class Program
         SensorType.Power, SensorType.Voltage, SensorType.SmallData,
     };
 
+    const uint FailCriticalErrors = 1, NoFaultErrorBox = 2;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern uint SetErrorMode(uint mode);
+
+    /// Its reason in sensors.log first, then the end; an access violation reaches it only with
+    /// these attributes (.NET 4).
+    [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
+    static void Crashed(object sender, UnhandledExceptionEventArgs e)
+    {
+        Log.Write($"helper {Version} crashed: {e.ExceptionObject}");
+        Environment.Exit(3);
+    }
+
     static int Main(string[] args)
     {
         // a failure must end the helper quietly (Gimbo Stats starts it again), never with a
-        // crash dialog or an error report
-        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-        {
-            // its reason in sensors.log first: the handler ends the process
-            Log.Write($"helper {Version} crashed: {e.ExceptionObject}");
-            Environment.Exit(3);
-        };
+        // crash dialog or an error report: an access violation in a driver too
+        SetErrorMode(FailCriticalErrors | NoFaultErrorBox);
+        AppDomain.CurrentDomain.UnhandledException += Crashed;
 
         // the library update must not load the library it replaces: dispatched before any code
         // that uses it is compiled
