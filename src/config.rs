@@ -457,8 +457,9 @@ impl Config {
                     UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
                     *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((e.to_string(), copied));
                     // saved later as the new file: no logon task with administrator rights comes
-                    // from a guess (the default turns it on), as in `load_readonly`
-                    Config { run_as_admin: false, ..Config::default() }
+                    // from a guess (the default turns it on); running elevated, the option was on
+                    // (the task or the restart started this copy), and it stays so with its task
+                    Config { run_as_admin: crate::admin::is_elevated(), ..Config::default() }
                 }
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
