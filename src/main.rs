@@ -1923,7 +1923,9 @@ impl App {
         self.cfg.run_as_admin = on;
         self.cfg.save();
         // moved to or from the logon task on a thread: that may ask through UAC and wait
-        if autostart {
+        // (not from a copy that is not installed, in a folder any program can change: the task
+        // is the installed copy's, and the Run entry would point at this one)
+        if autostart && !admin::unsafe_portable() {
             self.apply_settings(settings::Effect::Autostart(true));
         }
     }
