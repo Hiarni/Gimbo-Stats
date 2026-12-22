@@ -2278,8 +2278,7 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let n = cfg.widgets.len();
     // drawn in the bar at all: a widget without values (no GPU, no temperatures) takes no room
     let visible = |name: &str| match crate::widgets::CATALOG.iter().find(|(_, n, _)| *n == name).map(|w| w.0) {
-        Some(Kind::Gpu) => m.gpu_available,
-        Some(Kind::Battery) => m.battery_available,
+        Some(Kind::Battery) => m.battery.is_some(),
         Some(Kind::Sensors) => !m.strip_temps().is_empty(),
         _ => true,
     };
