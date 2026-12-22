@@ -2729,8 +2729,10 @@ fn draw_net(ui: &mut Ui, m: &MetricsData) {
         TableRow { label: t("popup.total_all"), label_color: Some(text), cells: cells(tr.total.0, tr.total.1, true), part: None },
     ];
     ui.table(&[t("popup.received"), t("popup.sent")], &rows);
-    let since = tr.since.map(crate::traffic::date_text).unwrap_or_default();
-    ui.note(&tf("popup.traffic_note", &[("date", &since)]));
+    // (nothing counted yet, or all reset: no "since" without a date)
+    if let Some(since) = tr.since.map(crate::traffic::date_text) {
+        ui.note(&tf("popup.traffic_note", &[("date", &since)]));
+    }
     ui.button(&t("popup.open_stats"), Action::OpenTraffic);
 
     // the apps on the network now (received / sent), like the CPU and memory lists
