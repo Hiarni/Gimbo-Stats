@@ -162,6 +162,14 @@ fn nice_max(v: u64) -> u64 {
     m * unit
 }
 
+/// "12,3 MB/s (98 Mbit/s) · 04.12.2026" without the part in brackets.
+fn without_brackets(s: &str) -> String {
+    match (s.find(" ("), s.find(')')) {
+        (Some(a), Some(b)) if a < b => format!("{}{}", &s[..a], &s[b + 1..]),
+        _ => s.to_string(),
+    }
+}
+
 impl Page for TrafficWin {
     const MIN: (i32, i32) = (760, 480);
     fn page(&mut self) -> &mut PageWin {
@@ -924,8 +932,15 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         for (label, value, col) in rows {
             let th = ui.c.measure_text("X", f).1;
             let ty = ry + (rh - th) / 2;
-            ui.c.draw_text(&label, x + p, ty, f, ui.t.dim);
-            let vw = ui.c.measure_text(&value, f).0;
+            let mut value = value;
+            let mut vw = ui.c.measure_text(&value, f).0;
+            // too narrow (a small window, large text): without the rate in bits, then the label cut
+            let room = cw - 2 * p - ui.t.s(12.0);
+            if vw + ui.c.measure_text(&label, f).0 > room {
+                value = without_brackets(&value);
+                vw = ui.c.measure_text(&value, f).0;
+            }
+            ui.c.draw_text_clipped(&label, x + p, ty, room - vw, f, ui.t.dim);
             let vx = x + cw - p - vw;
             // "12,3 MB/s (98 Mbit/s) · 04.12.2026 14:05": date and time after the dot in their own colour
             match value.rfind(" \u{00B7} ") {
@@ -1298,6 +1313,13 @@ pub fn save_dialog(owner: HWND, name: &str) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_narrow_record_loses_the_rate_in_bits() {
+        assert_eq!(without_brackets("12,3 MB/s (98 Mbit/s) \u{00B7} 04.12.2026 14:05"), "12,3 MB/s \u{00B7} 04.12.2026 14:05");
+        assert_eq!(without_brackets("05.11.2026 \u{00B7} 29,5 GB"), "05.11.2026 \u{00B7} 29,5 GB");
+        assert_eq!(without_brackets("\u{2013}"), "\u{2013}");
+    }
 
     #[test]
     fn axis_maximum_is_round() {
