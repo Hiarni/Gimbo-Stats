@@ -54,7 +54,7 @@ fn virtual_drive(letter: char) -> bool {
     }
 }
 
-/// The volume "\\.\X:" for metadata queries (no read access, no admin rights).
+/// The type and number of the device behind an open volume; None for one over several disks.
 unsafe fn device_number(h: HANDLE) -> Option<STORAGE_DEVICE_NUMBER> {
     let mut n = STORAGE_DEVICE_NUMBER::default();
     let mut got = 0u32;

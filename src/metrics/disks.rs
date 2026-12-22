@@ -139,8 +139,8 @@ pub fn enumerate() -> Vec<PhysicalDisk> {
     disks
 }
 
-/// Put the drive letters on the disks their volumes live on (a volume spanning several disks
-/// answers no single disk and is left out).
+/// Put the drive letters on the disks their volumes live on (a volume over several disks on each
+/// of them).
 pub fn set_letters(disks: &mut [PhysicalDisk]) {
     apply_letters(disks, &super::drives::letters_by_disk());
 }
