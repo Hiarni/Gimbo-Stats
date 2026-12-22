@@ -3394,10 +3394,8 @@ fn sensor_texts(r: &crate::metrics::sensorview::Row, stats: &crate::metrics::sen
     (value, tag, stats)
 }
 
-/// Key prefix of the main GPU's sensors: by name, else the only card the helper reports when
-/// it can be this one (Windows sees one card, or that card is of the same maker: the helper
-/// names a card differently at times), else only the driver's own readings (an Intel GPU shown,
-/// the helper reporting only the NVIDIA card next to it).
+/// Key prefix of the main GPU's sensors (`sensorview::main_gpu`): the first card of its name,
+/// a second one of the same model keeps its own ("gpu|<name> #2|"); None: the driver's readings.
 fn main_gpu_prefix(groups: &[crate::metrics::sensorview::Group], m: &MetricsData) -> String {
     // the card names of the keys ("gpu|<name>|…", "gpu|<name> #2|…" for a second of its name)
     let cards: Vec<&str> = groups
@@ -3408,8 +3406,7 @@ fn main_gpu_prefix(groups: &[crate::metrics::sensorview::Group], m: &MetricsData
         .map(|n| n.rsplit_once(" #").filter(|(_, d)| d.parse::<u32>().is_ok()).map_or(n, |(a, _)| a))
         .collect();
     match crate::metrics::sensorview::main_gpu(&cards, m) {
-        Some(n) if n == m.gpu_name => format!("gpu|{n}|"),
-        Some(_) => "gpu|".into(),
+        Some(n) => format!("gpu|{n}|"),
         None => "gpu|builtin|".into(),
     }
 }
