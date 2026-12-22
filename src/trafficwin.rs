@@ -1003,11 +1003,8 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let sw = ui.c.measure_text(&s, f).0;
             ui.c.draw_text(&s, x + cw - p - sw, ty, f, ui.t.accent);
         } else {
-            let start = traffic::cycle_start(today, cfg.traffic_cap_day);
-            let (rx, tx) = st.sum(start, today, &|_| true);
-            let used = rx + tx;
-            let cap = traffic::cap_bytes(cfg.traffic_cap_gb);
-            let frac = (used as f64 / cap as f64) as f32;
+            let (start, used, level) = st.cap_use(today, cfg.traffic_cap_gb, cfg.traffic_cap_day);
+            let frac = (used as f64 / traffic::cap_bytes(cfg.traffic_cap_gb) as f64) as f32;
             let head = tf("traffic.cap_period", &[("date", &traffic::date_text(start))]);
             ui.c.draw_text(&head, x + p, ty, f, ui.t.text);
             let value = format!("{} / {} GB", traffic::cap_gb_text(used), cfg.traffic_cap_gb);
@@ -1019,7 +1016,11 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let bh = ui.t.s(5.0);
             let by = y + ui.t.s(6.0) + (rh - bh) / 2;
             ui.c.fill_round_rect(bar_x, by, bar_w, bh, bh as f32 / 2.0, ui.t.dim.alpha(0.18));
-            let col = if frac >= 1.0 { Color::rgb(0xE5, 0x48, 0x48) } else if frac >= 0.8 { Color::rgb(0xFF, 0xB9, 0x00) } else { Color::rgb(0x4C, 0xAF, 0x50) };
+            let col = match level {
+                100 => Color::rgb(0xE5, 0x48, 0x48),
+                80 => Color::rgb(0xFF, 0xB9, 0x00),
+                _ => Color::rgb(0x4C, 0xAF, 0x50),
+            };
             let fw = (bar_w as f32 * frac.min(1.0)).round() as i32;
             if fw > 0 {
                 ui.c.fill_round_rect(bar_x, by, fw.max(bh), bh, bh as f32 / 2.0, col);

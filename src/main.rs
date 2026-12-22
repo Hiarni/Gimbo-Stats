@@ -1316,13 +1316,7 @@ impl App {
             return;
         }
         let today = traffic::now_local().0;
-        let start = traffic::cycle_start(today, self.cfg.traffic_cap_day);
-        let cap = traffic::cap_bytes(self.cfg.traffic_cap_gb);
-        let (used, warned) = traffic::with(|st| {
-            let (rx, tx) = st.sum(start, today, &|_| true);
-            (rx + tx, st.warned)
-        });
-        let level = if used >= cap { 100 } else if used * 10 >= cap * 8 { 80 } else { 0 };
+        let ((start, used, level), warned) = traffic::with(|st| (st.cap_use(today, self.cfg.traffic_cap_gb, self.cfg.traffic_cap_day), st.warned));
         let mut done = if warned.0 == start { warned.1 } else { 0 };
         if level < done {
             // the cap was raised (or the count reset): crossing the new marks warns again

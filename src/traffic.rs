@@ -221,6 +221,16 @@ impl Store {
         }
     }
 
+    /// The data cap's period up to `today`: its first day, the bytes used in it and the mark
+    /// reached (0, 80 or 100 %), as the warning and the statistics window show it.
+    pub fn cap_use(&self, today: Day, gb: u32, start_day: u32) -> (Day, u64, u32) {
+        let start = cycle_start(today, start_day);
+        let (rx, tx) = self.sum(start, today, &|_| true);
+        let (used, cap) = (rx + tx, cap_bytes(gb));
+        let level = if used >= cap { 100 } else if used * 10 >= cap * 8 { 80 } else { 0 };
+        (start, used, level)
+    }
+
     /// Sum over `from..=to` of the adapters `keep` lets through.
     pub fn sum(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> (u64, u64) {
         // a period before the first day counted: nothing (BTreeMap::range would panic)
