@@ -2829,7 +2829,7 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
         let dc = ui.on_off(ui.t.dim, d.enabled);
         ui.group_r(&d.model, &d.model, &crate::drivewin::disk_kind(d), dc);
         let start = ui.here();
-        for v in volume_cells(m, n, d) {
+        for v in volume_cells(m, n, d, &|x| !ui.disks_hidden.contains(&x.key) && !ui.hides_in(&heading, &x.key)) {
             match v.frac {
                 _ if v.faded => ui.row_lv(&v.label, &v.value, dc, dc),
                 None => ui.row(&v.label, &v.value),
@@ -2926,12 +2926,14 @@ struct VolCell {
 
 /// The volumes of disk `n`: a bar with the free space each; a volume over several drives
 /// (spanned, striped) has its bar on the first one and a faded "part i of n" on the others.
-fn volume_cells(m: &MetricsData, n: usize, d: &crate::metrics::disks::PhysicalDisk) -> Vec<VolCell> {
+/// `shown`: the drives listed (a volume over several shows its bar on the first one listed, not
+/// on a hidden one).
+fn volume_cells(m: &MetricsData, n: usize, d: &crate::metrics::disks::PhysicalDisk, shown: &dyn Fn(&crate::metrics::disks::PhysicalDisk) -> bool) -> Vec<VolCell> {
     let mut vols = Vec::new();
     for l in &d.letters {
         let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
         let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
-        let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
+        let on: Vec<usize> = m.disks.iter().enumerate().filter(|(i, x)| x.letters.contains(l) && (*i == n || shown(x))).map(|(i, _)| i).collect();
         if on.len() > 1 && on[0] != n {
             let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
             vols.push(VolCell { label, frac: None, value: tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), faded: true });
@@ -2962,6 +2964,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
     let bar_h = ui.t.s(4.0);
     let heads = [t("smart.col_drive"), t("smart.col_volumes"), t("smart.col_temp"), t("popup.read_write"), t("smart.col_smart")];
     let details = format!("{} \u{203A}", t("smart.details_short"));
+    let heading = t("smart.drives_heading");
 
     // what each row shows, measured before anything is drawn
     struct Row<'a> {
@@ -2979,7 +2982,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
         .enumerate()
         .filter(|(_, d)| !ui.disks_hidden.contains(&d.key))
         .map(|(n, d)| {
-            let vols = volume_cells(m, n, d);
+            let vols = volume_cells(m, n, d, &|x| !ui.disks_hidden.contains(&x.key) && !ui.hides_in(&heading, &x.key));
             let temp = m.disk_temp(d).map(|tc| {
                 let col = disk_temp_color(tc, ui.t.minor);
                 (format!("{tc:.0} \u{00B0}C"), col)
