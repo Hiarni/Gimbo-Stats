@@ -223,7 +223,8 @@ pub fn module_size(b: u64) -> String {
 pub fn channel(bank: &str) -> Option<String> {
     let up = bank.to_ascii_uppercase();
     let i = up.find("CHANNEL")?;
-    let rest = bank[i + "CHANNEL".len()..].trim();
+    // the same separators as `channel_id` ("CHANNEL-A", "Channel_B")
+    let rest = bank[i + "CHANNEL".len()..].trim_start_matches([' ', '_', '-', '#']);
     let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
     (!id.is_empty()).then(|| crate::i18n::tf("popup.channel", &[("c", &id)]))
 }
@@ -247,6 +248,8 @@ mod tests {
         assert_eq!(channel_id(&module("Controller0-ChannelB-DIMM0", "")).as_deref(), Some("0b"));
         assert_eq!(channel_id(&module("DIMM 0", "P0 CHANNEL A")).as_deref(), Some("a"));
         assert_eq!(channel_id(&module("DIMM_B2", "BANK 1")).as_deref(), Some("b"));
+        // the label of the sensors window reads the bank alike
+        assert!(channel("P0 CHANNEL-A").is_some());
         // two modules on one channel are one channel, not two
         assert_eq!(channels(&[module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), Some(1));
         assert_eq!(channels(&[module("DIMM_A1", ""), module("DIMM_B1", "")]), Some(2));
