@@ -932,7 +932,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             }
         };
         let when_col = ui.t.dim;
-        let top_day = st.top_day(since, today, &keep).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
+        let top_day = st.top_day(since, today, &keep, &|rx, tx| win.amount(rx, tx)).map(|(d, v)| format!("{} \u{00B7} {}", traffic::date_text(d), format_bytes(v))).unwrap_or_else(|| "\u{2013}".into());
         let rows = [(t("traffic.record_day"), top_day, ui.t.minor), (t("traffic.record_rx"), peak(st.peak_rx), ui.t.down), (t("traffic.record_tx"), peak(st.peak_tx), ui.t.up)];
         let ch = rh * rows.len() as i32 + ui.t.s(12.0);
         ui.card(x, y, cw, ch);
@@ -983,7 +983,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         let f = ui.f(11.5, FW_NORMAL);
         let rh = ui.t.s(24.0);
         y += ui.label(&t("traffic.by_adapter"), x, y) + ui.t.s(6.0);
-        let adapters = st.per_adapter(from, to.min(today));
+        let adapters = st.per_adapter(from, to.min(today), &|rx, tx| win.amount(rx, tx));
         let shown: Vec<&(u16, u64, u64)> = adapters.iter().take(6).collect();
         let ch = rh * shown.len().max(1) as i32 + ui.t.s(12.0);
         ui.card(x, y, cw, ch);
@@ -1067,8 +1067,9 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         y += ch + ui.t.s(14.0);
 
         let bw = (cw - ui.t.s(10.0)) / 2;
-        ui.button(x, y, bw, &t("traffic.export"), false, Effect::Export);
-        ui.button(x + bw + ui.t.s(10.0), y, bw, &t("traffic.reset"), true, Effect::Menu(Menu::Reset));
+        // (as wide as its text at least: the second one starts after it)
+        let ew = ui.button(x, y, bw, &t("traffic.export"), false, Effect::Export);
+        ui.button(x + ew + ui.t.s(10.0), y, bw, &t("traffic.reset"), true, Effect::Menu(Menu::Reset));
         y += ui.t.s(32.0) + ui.t.s(6.0);
         // word-wrapped to the column: larger small print may need a second line
         let nf = ui.f(10.0, FW_NORMAL);

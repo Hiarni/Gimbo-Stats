@@ -278,8 +278,8 @@ impl Store {
         out
     }
 
-    /// Per adapter over `from..=to`, largest first.
-    pub fn per_adapter(&self, from: Day, to: Day) -> Vec<(u16, u64, u64)> {
+    /// Per adapter over `from..=to`, largest first by `amount` of (received, sent).
+    pub fn per_adapter(&self, from: Day, to: Day, amount: &dyn Fn(u64, u64) -> u64) -> Vec<(u16, u64, u64)> {
         let mut out: Vec<(u16, u64, u64)> = Vec::new();
         if from > to {
             return out;
@@ -293,13 +293,13 @@ impl Store {
                 None => out.push((c.adapter, c.rx, c.tx)),
             }
         }
-        out.sort_by(|a, b| (b.1 + b.2).cmp(&(a.1 + a.2)));
+        out.sort_by_key(|e| std::cmp::Reverse(amount(e.1, e.2)));
         out
     }
 
-    /// The busiest day of `from..=to`.
-    pub fn top_day(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool) -> Option<(Day, u64)> {
-        self.per_day(from, to, keep).into_iter().map(|(d, rx, tx)| (d, rx + tx)).filter(|e| e.1 > 0).max_by_key(|e| e.1)
+    /// The busiest day of `from..=to` by `amount` of (received, sent).
+    pub fn top_day(&self, from: Day, to: Day, keep: &dyn Fn(u16) -> bool, amount: &dyn Fn(u64, u64) -> u64) -> Option<(Day, u64)> {
+        self.per_day(from, to, keep).into_iter().map(|(d, rx, tx)| (d, amount(rx, tx))).filter(|e| e.1 > 0).max_by_key(|e| e.1)
     }
 
     /// Forget `from..=to`; everything when None.
@@ -809,7 +809,7 @@ mod tests {
         // "from" clamped to the first day counted lies after "to" (the ‹ button went back)
         let (from, to) = (st.since.unwrap() + 5, st.since.unwrap() - 3);
         assert_eq!(st.sum(from, to, &|_| true), (0, 0));
-        assert!(st.per_adapter(from, to).is_empty());
+        assert!(st.per_adapter(from, to, &|a, b| a + b).is_empty());
         assert!(st.per_day(from, to, &|_| true).is_empty());
         assert_eq!(st.csv(from, to, &|_| true, ';', ["a", "b", "c", "d"]).lines().count(), 1);
     }
@@ -899,6 +899,17 @@ mod tests {
     }
 
     #[test]
+    fn records_follow_the_direction() {
+        let mut s = Store::default();
+        let d = day_of(2026, 11, 30);
+        s.add(d, 1, "LAN", 50, 1);
+        s.add(d + 1, 1, "WLAN", 5, 20);
+        assert_eq!(s.top_day(d, d + 1, &|_| true, &|rx, _| rx), Some((d, 50)));
+        assert_eq!(s.top_day(d, d + 1, &|_| true, &|_, tx| tx), Some((d + 1, 20)));
+        assert_eq!(s.per_adapter(d, d + 1, &|_, tx| tx)[0], (1, 5, 20));
+    }
+
+    #[test]
     fn sums_per_day_month_and_adapter() {
         let s = sample();
         let d = day_of(2026, 11, 30);
@@ -908,8 +919,9 @@ mod tests {
         let months = s.per_month(d, d + 2, &|_| true);
         assert_eq!(months, vec![(day_of(2026, 11, 1), 1500, 150), (day_of(2026, 12, 1), 307, 30)]);
         assert_eq!(s.per_hour(d, &|_| true)[11], (11, 500, 50));
-        assert_eq!(s.per_adapter(d, d + 2)[0], (0, 1507, 150));
-        assert_eq!(s.top_day(d, d + 2, &|_| true), Some((d, 1650)));
+        let both = |rx, tx| rx + tx;
+        assert_eq!(s.per_adapter(d, d + 2, &both)[0], (0, 1507, 150));
+        assert_eq!(s.top_day(d, d + 2, &|_| true, &both), Some((d, 1650)));
         assert_eq!(s.since, Some(d));
     }
 
