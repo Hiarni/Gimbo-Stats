@@ -198,8 +198,7 @@ impl MetricsData {
         }
         let temps: Vec<&crate::sensorhost::Reading> =
             self.ext_sensors.iter().filter(|r| r.hw_type == "Storage" && sensorview::drive_temp(r)).collect();
-        // "/ssd/2/temperature/0" -> 2, the PhysicalDrive number
-        let number = |r: &crate::sensorhost::Reading| r.id.split('/').nth(2).and_then(|s| s.parse::<u32>().ok());
+        let number = |r: &crate::sensorhost::Reading| sensorview::drive_number(r);
         let named = |r: &crate::sensorhost::Reading| same_drive_name(&r.hw, &d.model);
         let unique_name = self.disks.iter().filter(|o| same_drive_name(&o.model, &d.model)).count() == 1;
         temps

@@ -164,6 +164,11 @@ pub(crate) fn temp_ok(v: f32) -> bool {
     v > 0.0 && v < 150.0
 }
 
+/// The PhysicalDrive number of a drive sensor: "/ssd/2/temperature/0" -> 2.
+pub(crate) fn drive_number(r: &Reading) -> Option<u32> {
+    r.id.split('/').nth(2).and_then(|s| s.parse().ok())
+}
+
 /// Not the "Warning" / "Critical" limits (70-85 °C) an NVMe drive also reports as temperatures.
 pub(crate) fn drive_temp(r: &crate::sensorhost::Reading) -> bool {
     r.kind == "Temperature" && temp_ok(r.value) && !r.name.contains("Warning") && !r.name.contains("Critical")
@@ -568,7 +573,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         // here): by the PhysicalDrive number in "/ssd/2/…", as `disk_temp` pairs them (two of a
         // model, only one with a Windows value); without one, as many as Windows shows
         let shown = |d: &&super::disks::PhysicalDisk| d.temp_c.is_some() && super::same_drive_name(&d.model, name);
-        let number = rs.first().and_then(|r| r.id.split('/').nth(2)).and_then(|s| s.parse::<u32>().ok());
+        let number = rs.first().and_then(|r| drive_number(r));
         let skip = match number {
             Some(k) => m.disks.iter().filter(shown).any(|d| d.index == k),
             None => n < m.disks.iter().filter(shown).count(),
