@@ -351,9 +351,21 @@ fn gpu_group(key: String, name: &str, rs: &[&Reading]) -> Group {
 }
 
 /// Clock cycles of a time in ns at a cycle time of `tck` ns (JEDEC rounds up; a little slack for
-/// values stored in fine steps).
+/// values stored in fine steps). DDR5 (no DDR4 is as fast by JEDEC) stores the cycle time cut to
+/// whole picoseconds and has a rule of its own for that: 0.3 % off, then the next whole number.
 fn cycles(ns: f32, tck: f32) -> u32 {
+    if tck < DDR5_TCK {
+        return (ns * 0.997 / tck).floor() as u32 + 1;
+    }
     (ns / tck - 0.025).ceil().max(1.0) as u32
+}
+
+const DDR5_TCK: f32 = 0.6;
+
+/// The CAS latency; DDR5 has even ones only.
+fn cas_latency(ns: f32, tck: f32) -> u32 {
+    let n = cycles(ns, tck);
+    if tck < DDR5_TCK { n.next_multiple_of(2) } else { n }
 }
 
 /// Per module: slot, size, type, speed (SMBIOS), maker, the controller's active timings (AMD),
@@ -401,7 +413,7 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
         let mts = jedec_mts(tck);
         Some(format!(
             "{mts} \u{00B7} CL{} \u{00B7} {}-{}-{}",
-            cycles(v("tAA")?, tck),
+            cas_latency(v("tAA")?, tck),
             cycles(v("tRCD")?, tck),
             cycles(v("tRP")?, tck),
             cycles(v("tRAS")?, tck)
@@ -413,18 +425,25 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
     // every chip belongs to one module: two identical modules (the same part number, as in
     // most kits) have chips named alike ("… (#0)", "… (#1)") and must not both get the first
     let mut used = vec![false; spd.len()];
-    for i in 0..n {
-        let md = modules.get(i);
-        // the SPD chip of this module: by part number, else by position, else the next free one
-        let part = md.map(|md| md.part.trim()).filter(|p| !p.is_empty());
-        let k = part
-            .and_then(|p| (0..spd.len()).find(|&k| !used[k] && spd[k].0.contains(p)))
-            .or_else(|| (i < spd.len() && !used[i]).then_some(i))
-            .or_else(|| (0..spd.len()).find(|&k| !used[k]));
-        if let Some(k) = k {
+    // the SPD chip of each module: by part number for all of them first (one whose chip was not
+    // read must not take another's), then by position, else the next free one
+    let mut chips: Vec<Option<usize>> = (0..n)
+        .map(|i| {
+            let p = modules.get(i).map(|md| md.part.trim()).filter(|p| !p.is_empty())?;
+            let k = (0..spd.len()).find(|&k| !used[k] && spd[k].0.contains(p))?;
+            used[k] = true;
+            Some(k)
+        })
+        .collect();
+    for (i, chip) in chips.iter_mut().enumerate().filter(|(_, c)| c.is_none()) {
+        *chip = (i < spd.len() && !used[i]).then_some(i).or_else(|| (0..spd.len()).find(|&k| !used[k]));
+        if let Some(k) = *chip {
             used[k] = true;
         }
-        let chip = k.map(|k| &spd[k]);
+    }
+    for (i, chip) in chips.into_iter().enumerate() {
+        let md = modules.get(i);
+        let chip = chip.map(|k| &spd[k]);
         let key = format!("memory|{i}");
         let (head, desc, maker) = match md {
             Some(md) => {
@@ -898,6 +917,28 @@ mod tests {
     fn jedec_speeds_round_to_their_names() {
         let got: Vec<u32> = [0.938, 0.75, 0.682, 0.625, 0.416, 0.357, 0.333, 1.071, 0.312, 0.277, 0.25, 0.227].iter().map(|t| jedec_mts(*t)).collect();
         assert_eq!(got, vec![2133, 2666, 2933, 3200, 4800, 5600, 6000, 1866, 6400, 7200, 8000, 8800]);
+    }
+
+    #[test]
+    fn ddr5_timings_follow_its_own_rounding() {
+        // DDR5-4800B: 40-40-40-77, DDR5-5600B: 46-45-45-90
+        let t = |ns: &[f32], tck: f32| -> Vec<u32> { std::iter::once(cas_latency(ns[0], tck)).chain(ns[1..].iter().map(|v| cycles(*v, tck))).collect() };
+        assert_eq!(t(&[16.666, 16.666, 16.666, 32.0], 0.416), vec![40, 40, 40, 77]);
+        assert_eq!(t(&[16.0, 16.0, 16.0, 32.0], 0.357), vec![46, 45, 45, 90]);
+        // DDR4-3200AA, DDR4-2933Y: odd latencies stay
+        assert_eq!(t(&[13.75, 13.75, 13.75, 32.0], 0.625), vec![22, 22, 22, 52]);
+        assert_eq!(cas_latency(14.32, 0.682), 21);
+    }
+
+    #[test]
+    fn a_module_without_a_chip_does_not_take_the_next_ones() {
+        use crate::metrics::smbios::MemModule;
+        let module = |slot: &str, part: &str| MemModule { slot: slot.into(), bank: String::new(), mem_type: "DDR4", speed: 3200, configured_speed: 3200, manufacturer: String::new(), part: part.into(), size: 32 << 30 };
+        let mut m = data(vec![r("Memory", "Lexar Co Limited - LD4AU032G-3200ST (#1)", "Temperature", "Temperature", 41.0)]);
+        m.mem_modules = vec![module("DIMM 0", "CT32G4DFD832A.C16FF"), module("DIMM 1", "LD4AU032G-3200ST")];
+        let warm: Vec<String> = memory_rows(&m).into_iter().filter(|r| matches!(r.value, Value::Temp(_))).map(|r| r.key).collect();
+        assert_eq!(warm.len(), 1);
+        assert!(warm[0].starts_with("memory|1"), "{warm:?}");
     }
 
     #[test]
