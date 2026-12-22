@@ -552,9 +552,16 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         // a second drive of the same model: its own row (and key)
         let n = seen.iter().filter(|s| **s == name).count();
         seen.push(name);
-        // skip as many of this model as Windows already shows ("NVMe MSI M450 1TB" there is
-        // "MSI M450 1TB" here)
-        if n < m.disks.iter().filter(|d| d.temp_c.is_some() && super::same_drive_name(&d.model, name)).count() {
+        // skip the drives Windows already shows ("NVMe MSI M450 1TB" there is "MSI M450 1TB"
+        // here): by the PhysicalDrive number in "/ssd/2/…", as `disk_temp` pairs them (two of a
+        // model, only one with a Windows value); without one, as many as Windows shows
+        let shown = |d: &&super::disks::PhysicalDisk| d.temp_c.is_some() && super::same_drive_name(&d.model, name);
+        let number = rs.first().and_then(|r| r.id.split('/').nth(2)).and_then(|s| s.parse::<u32>().ok());
+        let skip = match number {
+            Some(k) => m.disks.iter().filter(shown).any(|d| d.index == k),
+            None => n < m.disks.iter().filter(shown).count(),
+        };
+        if skip {
             continue;
         }
         if let Some(r) = rs.iter().find(|r| drive_temp(r)) {
@@ -598,6 +605,42 @@ mod tests {
         // without identifiers (an old helper) the name still groups them
         let rs: Vec<Reading> = rs.into_iter().map(|mut x| { x.id.clear(); x }).collect();
         assert_eq!(hardware(&rs, &|t| t == "Storage").len(), 1);
+    }
+
+    #[test]
+    fn a_twin_drive_is_skipped_by_its_number_not_by_the_count() {
+        let disk = |index: u32, temp_c: Option<f32>| crate::metrics::disks::PhysicalDisk {
+            index,
+            model: "Samsung SSD 980 1TB".into(),
+            key: format!("Samsung SSD 980 1TB #{index}"),
+            bus: "NVMe",
+            size: 0,
+            read_bps: 0.0,
+            write_bps: 0.0,
+            enabled: true,
+            temp_c,
+            temp_misses: 0,
+            ssd: Some(true),
+            letters: Vec::new(),
+        };
+        let reading = |n: u32, v: f32| {
+            let mut x = r("Storage", "Samsung SSD 980 1TB", "Temperature", "Temperature", v);
+            x.id = format!("/nvme/{n}/temperature/0");
+            x
+        };
+        // the USB one (PhysicalDrive1) has no Windows value, the internal one (2) has
+        let m = MetricsData { disks: vec![disk(1, None), disk(2, Some(38.0))], ext_sensors: vec![reading(1, 31.0), reading(2, 39.0)], ..Default::default() };
+        let rows: Vec<(String, f32)> = build(&m)
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .filter(|r| r.key.starts_with("builtin|") || r.key.starts_with("storage|"))
+            .filter_map(|r| match r.value {
+                Value::Temp(v) => Some((r.key, v)),
+                _ => None,
+            })
+            .collect();
+        let temps: Vec<f32> = rows.iter().map(|r| r.1).collect();
+        assert_eq!(temps, vec![38.0, 31.0], "{rows:?}");
     }
 
     #[test]
