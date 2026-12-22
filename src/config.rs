@@ -555,6 +555,16 @@ impl Config {
         Ok(c)
     }
 
+    /// Settings of this program, not just any TOML file (which parses too: missing keys get their
+    /// defaults). With a syntax error, by its lines: its error is then worth showing.
+    pub fn is_ours(s: &str) -> bool {
+        const KEYS: [&str; 2] = ["widgets", "config_version"];
+        match toml::from_str::<toml::Table>(s) {
+            Ok(t) => KEYS.iter().any(|k| t.contains_key(*k)),
+            Err(_) => s.lines().filter_map(|l| l.split_once('=')).any(|(k, _)| KEYS.contains(&k.trim())),
+        }
+    }
+
     /// The defaults with every key of `user` that is valid on its own.
     fn merge_valid(user: toml::Table) -> Config {
         let Ok(toml::Value::Table(mut base)) = toml::Value::try_from(Config::default()) else { return Config::default() };
@@ -802,6 +812,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_settings_of_this_program_are_restored() {
+        assert!(Config::is_ours("widgets = [\"cpu_bars\"]\n"));
+        assert!(Config::is_ours("config_version = 3\ntheme = \"dark\n"));
+        assert!(!Config::is_ours("[package]\nname = \"x\"\n"));
+        assert!(!Config::is_ours("name,size\na,1\n"));
+        assert!(!Config::is_ours("just widgets\n"));
+    }
 
     #[test]
     fn a_faulty_file_that_cannot_be_kept_is_not_saved_over() {

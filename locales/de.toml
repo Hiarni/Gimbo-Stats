@@ -492,6 +492,7 @@ log_desc = "Was Gimbo Stats getan hat und was schiefging; hilft bei der Fehlersu
 language_row = "Anzeigesprache"
 config_edit = "Von Hand bearbeiten"
 restore_not_ours = "Sie enthält keine Einstellungen von Gimbo Stats."
+config_locked = "Die Einstellungsdatei wird gerade von einem anderen Programm benutzt. Es wurde nichts geändert, bitte später noch einmal versuchen."
 
 [install]
 task_left = "Die Aufgabe „GimboStats“ in der Aufgabenplanung konnte nicht entfernt werden (die Abfrage nach Administratorrechten wurde abgelehnt). Sie startet bei jeder Anmeldung mit Administratorrechten, was später an diesem Ort liegt: Bitte löschen Sie sie in der Aufgabenplanung."

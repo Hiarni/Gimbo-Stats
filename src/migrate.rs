@@ -143,7 +143,7 @@ fn move_settings_in(old: &Path, new: &Path, elevated: bool) -> bool {
 /// The settings and the statistics alone, when they are what they are called (nothing else is
 /// read from the old folder and passed on). True when one was taken over.
 fn take_over_texts(old: &Path, new: &Path) -> bool {
-    let settings = |s: &str| toml::from_str::<toml::Table>(s).is_ok_and(|t| t.contains_key("widgets") || t.contains_key("config_version"));
+    let settings = crate::config::Config::is_ours;
     let statistics = |s: &str| s.lines().any(|l| l.trim() == "v,1");
     let files: [(&str, &dyn Fn(&str) -> bool); 2] = [("traffic.csv", &statistics), ("config.toml", &settings)];
     let mut any = false;

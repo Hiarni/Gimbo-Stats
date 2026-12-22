@@ -2444,8 +2444,9 @@ impl App {
     }
 
     /// Restored from a backup or reset: the file so far is kept first, as config-<time>.bak (one
-    /// per restore, so trying two backups in a row still leaves the first settings).
-    fn replace_config(&mut self, c: Config, why: &str) {
+    /// per restore, so trying two backups in a row still leaves the first settings). False:
+    /// nothing changed, the file could not be read since the start and still cannot.
+    fn replace_config(&mut self, c: Config, why: &str) -> bool {
         let path = Config::path();
         let kept = config::kept_copy(&path, "bak");
         let release = || {
@@ -2465,10 +2466,15 @@ impl App {
                     log!("config: no backup of the old file ({e}; {w})");
                 }
             }
-            Err(e) => log!("config: no backup of the old file ({e})"),
+            // never read, so not saved over: the new settings would be gone at the next start
+            Err(e) => {
+                log!("config not {why}: the file is in use ({e})");
+                return false;
+            }
         }
         log!("config {why}");
         self.apply_config(c, true);
+        true
     }
 
     fn shutdown(mut self) {
@@ -3056,7 +3062,7 @@ fn open_text(path: &str) {
 
 /// Open or save dialog for a settings file (*.toml); the path picked.
 fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
-    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
     let mut buf = [0u16; 1024];
     if save {
         let name: Vec<u16> = format!("{}.toml", t("settings.backup_name")).encode_utf16().collect();
@@ -3075,7 +3081,8 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
         lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()),
         nMaxFile: buf.len() as u32,
         lpstrDefExt: pcwstr(&ext),
-        Flags: if save { OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST } else { OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST },
+        // (the folder picked would stay in use: a USB stick could not be ejected)
+        Flags: OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST },
         ..Default::default()
     };
     let ok = unsafe { if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) } };
@@ -3110,16 +3117,14 @@ fn config_export(owner: HWND) {
 fn config_import(owner: HWND) {
     let Some(path) = config_dialog(owner, false) else { return };
     let parsed = config::read_text(&path).map_err(|e| e.to_string()).and_then(|s| {
-        // any TOML file parses (missing keys get their defaults): one of ours has the widget list
-        let ours = toml::from_str::<toml::Table>(&s).map(|t| t.contains_key("widgets") || t.contains_key("config_version")).unwrap_or(true);
-        if !ours {
+        if !Config::is_ours(&s) {
             return Err(t("settings.restore_not_ours"));
         }
         Config::parse(&s).map_err(|e| e.to_string())
     });
     match parsed {
         Ok(mut c) => {
-            with_app(|app| {
+            let done = with_app(|app| {
                 // what belongs to this installation stays: the administrator option (the logon
                 // task), the update bookkeeping (else an old backup shows "updated from" again)
                 // and the window places of this screen
@@ -3131,8 +3136,9 @@ fn config_import(owner: HWND) {
                 c.traffic_window = old.traffic_window.clone();
                 c.settings_window = old.settings_window.clone();
                 c.drives_window = old.drives_window.clone();
-                app.replace_config(c, &format!("restored from {}", path.display()));
+                app.replace_config(c, &format!("restored from {}", path.display()))
             });
+            told_when_locked(owner, done);
         }
         Err(e) => {
             log!("config restore refused: {e}");
@@ -3152,13 +3158,20 @@ fn drop_unfed(list: &mut Vec<String>, m: &MetricsData) {
     }
 }
 
+/// `replace_config` changed nothing: say so.
+fn told_when_locked(owner: HWND, done: Option<bool>) {
+    if done == Some(false) {
+        settings_message(owner, &t("settings.config_locked"), MB_OK | MB_ICONWARNING);
+    }
+}
+
 /// Settings > Updates and info > Factory settings, after asking. Language, the administrator
 /// option, window sizes and the update bookkeeping stay.
 fn config_reset(owner: HWND) {
     if settings_message(owner, &t("settings.reset_confirm"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES {
         return;
     }
-    with_app(|app| {
+    let done = with_app(|app| {
         let old = &app.cfg;
         let mut c = Config {
             language: old.language.clone(),
@@ -3172,8 +3185,9 @@ fn config_reset(owner: HWND) {
             ..Config::default()
         };
         drop_unfed(&mut c.widgets, &app.metrics);
-        app.replace_config(c, "reset to the factory settings");
+        app.replace_config(c, "reset to the factory settings")
     });
+    told_when_locked(owner, done);
 }
 
 /// "Run as administrator" turned on: UAC asks outside the borrow, so the app keeps handling

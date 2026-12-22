@@ -493,6 +493,7 @@ log_desc = "What Gimbo Stats did and what went wrong; helps to find problems."
 language_row = "Display language"
 config_edit = "Edit by hand"
 restore_not_ours = "It holds no Gimbo Stats settings."
+config_locked = "Another program is using the settings file. Nothing was changed; please try again later."
 
 [install]
 task_left = "The task \"GimboStats\" in Task Scheduler could not be removed (the administrator prompt was declined). It would start whatever is put at this place later with administrator rights at every sign-in: please delete it in Task Scheduler."
