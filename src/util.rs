@@ -153,25 +153,27 @@ pub fn config_dir() -> std::path::PathBuf {
 /// A separate settings home (`GIMBO_STATS_HOME`) runs as its own instance: this tag goes into the
 /// hidden window's title, the logon task's and the network trace's names. None normally.
 pub fn instance_tag() -> Option<String> {
-    use std::hash::{Hash, Hasher};
-    let home = std::env::var_os("GIMBO_STATS_HOME")?;
+    Some(tag_of(&std::env::var_os("GIMBO_STATS_HOME")?))
+}
+
+/// The standard library may change this hash with a new compiler, and a logon task would be lost
+/// under its old name: a test holds the values.
+fn tag_of(home: &impl std::hash::Hash) -> String {
+    use std::hash::Hasher;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     home.hash(&mut h);
-    Some(format!("{:016x}", h.finish()))
+    format!("{:016x}", h.finish())
 }
 
 /// The single-instance mutex's tag: by folder, not by how it is written (the tag above stays as
 /// it was, or an existing logon task would be lost); the usual folder named as a home is the
 /// usual instance.
 pub fn single_instance_tag() -> Option<String> {
-    use std::hash::{Hash, Hasher};
     let home = home_key(std::path::Path::new(&std::env::var_os("GIMBO_STATS_HOME")?));
     if std::env::var_os("APPDATA").is_some_and(|a| home_key(&std::path::Path::new(&a).join("GimboStats")) == home) {
         return None;
     }
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    home.hash(&mut h);
-    Some(format!("{:016x}", h.finish()))
+    Some(tag_of(&home))
 }
 
 /// One folder, one instance: `D:\Stats`, `d:\stats\` and `D:/Stats` are the same.
@@ -652,6 +654,11 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_name_of_an_own_home_stays_the_same() {
+        assert_eq!((tag_of(&std::ffi::OsString::from(r"D:\Stats")), tag_of(&r"d:\stats".to_string())), ("5692e6be9a8e41af".into(), "dcb49c98f0fbadde".into()));
+    }
 
     #[test]
     fn sizes_pick_the_unit_after_rounding() {
