@@ -17,6 +17,8 @@ const STEP_BYTES: u64 = 1024 * 1024;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grower {
     pub pid: u32,
+    /// start time of the process (a reused id is another run)
+    pub created: i64,
     pub name: String,
     /// bytes added over `secs`
     pub grown: u64,
@@ -65,7 +67,7 @@ impl Growth {
 
     /// The program that grew the most, steadily, over the window; None while nothing does.
     pub fn worst(&self) -> Option<Grower> {
-        self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, name: t.name.clone(), grown, now, secs })).max_by_key(|g| g.grown)
+        self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, created: t.created, name: t.name.clone(), grown, now, secs })).max_by_key(|g| g.grown)
     }
 }
 

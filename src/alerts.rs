@@ -182,7 +182,7 @@ struct State {
 fn subject(metric: Metric, m: &MetricsData) -> Option<String> {
     match metric {
         Metric::DiskFree => m.low_drive.as_ref().map(|d| d.name.clone()),
-        Metric::MemGrowth => m.mem_growth.as_ref().map(|g| format!("{} {}", g.pid, g.name)),
+        Metric::MemGrowth => m.mem_growth.as_ref().map(|g| format!("{} {} {}", g.pid, g.created, g.name)),
         _ => None,
     }
 }
@@ -450,7 +450,7 @@ mod tests {
         let mut a = Alerts::default();
         let mut m = MetricsData::default();
         assert_eq!(Metric::MemGrowth.value(&m), None);
-        let g = |gb: f32| Grower { pid: 7, name: "leaky.exe".into(), grown: (gb * GIB) as u64, now: 3 * GIB as u64, secs: 7200 };
+        let g = |gb: f32| Grower { pid: 7, created: 1, name: "leaky.exe".into(), grown: (gb * GIB) as u64, now: 3 * GIB as u64, secs: 7200 };
         m.mem_growth = Some(g(0.8));
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         m.mem_growth = Some(g(1.2));
@@ -473,6 +473,11 @@ mod tests {
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // another program grows past the limit while this one still is: a card for it
         m.mem_growth = Some(Grower { pid: 9, name: "chrome.exe".into(), ..g(1.5) });
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        // a new run of the leaking program that got the same process id: a card for it
+        m.mem_growth = None;
+        a.evaluate(&rules, &m, 1.0, false);
+        m.mem_growth = Some(Grower { created: 2, ..g(1.2) });
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
     }
 
