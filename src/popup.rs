@@ -2530,7 +2530,7 @@ fn draw_mem(ui: &mut Ui, m: &MetricsData) {
         Some(s) => format!("{total} · {s}"),
         None => total,
     };
-    let channels = m.mem_channels.map(|n| tf("popup.channels", &[("n", &n.to_string())])).unwrap_or_default();
+    let channels = m.mem_channels.map(|n| if n == 1 { t("popup.channels_one") } else { tf("popup.channels", &[("n", &n.to_string())]) }).unwrap_or_default();
     ui.title_r(&t("popup.memory"), &line, &channels);
     let hist: Vec<f32> = m.mem_history.iter().cloned().collect();
     ui.chart(&hist, 70.0, ui.t.accent);

@@ -385,7 +385,8 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
     let hf = FontSpec { px: ui.t.s(22.0 * ui.t.title_scale), weight: FW_SEMIBOLD };
     let (_, hh) = ui.c.draw_text(&t("drives.title"), x0, y, hf, ui.t.text);
     let size: u64 = m.disks.iter().map(|d| d.size).sum();
-    let sub = tf("drives.subtitle", &[("n", &m.disks.len().to_string()), ("size", &format_bytes(size))]);
+    let key = if m.disks.len() == 1 { "drives.subtitle_one" } else { "drives.subtitle" };
+    let sub = tf(key, &[("n", &m.disks.len().to_string()), ("size", &format_bytes(size))]);
     let sf = ui.f(11.5, FW_NORMAL);
     let (_, sh) = ui.c.draw_text(&sub, x0, y + hh, sf, ui.t.dim);
     y += hh + sh + ui.t.s(16.0);
