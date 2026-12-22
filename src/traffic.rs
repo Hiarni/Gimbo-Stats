@@ -167,8 +167,9 @@ impl Store {
         (self.adapters.len() - 1) as u16
     }
 
-    /// A sample of `secs` at `day` is dropped as before "since" (`add`); after an hour of them
-    /// the clock is right and "since" came from a clock that ran ahead: counting goes on.
+    /// A sample of `secs` at `day` before "since" is dropped: a clock set back for a moment (empty
+    /// BIOS battery, before the time sync; a time zone change moves the day by one at most). After
+    /// an hour of them the clock is right and "since" came from a clock that ran ahead.
     fn held_back(&mut self, day: Day, secs: f64) -> bool {
         if self.since.is_some_and(|s| day < s - 1) {
             // one long gap (a night asleep) is not an hour of a wrong clock
@@ -182,10 +183,9 @@ impl Store {
         false
     }
 
+    /// A sample of a day `held_back` let through.
     pub fn add(&mut self, day: Day, hour: u32, adapter: &str, rx: u64, tx: u64) {
-        // a day before counting began is a clock set back for a moment (empty BIOS battery, before
-        // the time sync); a time zone change moves the day by one at most
-        if (rx == 0 && tx == 0) || self.since.is_some_and(|s| day < s - 1) {
+        if rx == 0 && tx == 0 {
             return;
         }
         let id = self.adapter_id(adapter);
@@ -941,7 +941,7 @@ mod tests {
         assert!(!s.hours.is_empty());
         // a clock set back to 2000 for a moment: not counted, "since" stays
         let since = s.since;
-        s.add(day_of(2000, 1, 1), 0, "Realtek PCIe GbE", 5, 5);
+        assert!(s.held_back(day_of(2000, 1, 1), 1.0));
         assert_eq!((s.since, s.days.keys().next().copied()), (since, since));
         // seventy days later with yesterday counted: the old hours go, the days stay
         s.add(today - 1, 10, "Realtek PCIe GbE", 7, 0);
