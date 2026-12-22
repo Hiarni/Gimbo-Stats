@@ -5,7 +5,8 @@
 //
 // Register layout (UMC n at SMN 0x50000 + n * 0x100000), as documented by AMD's PPR and used by
 // tools such as ZenTimings:
-//   0x200  bit 10 Cmd2T (command rate 2T), bit 11 GearDownEn
+//   0x200  bit 10 Cmd2T (command rate 2T), bit 11 GearDownEn (DDR4 only: with DDR5 these bits
+//          hold part of the clock, and the app leaves both out)
 //   0x204  [5:0] tCL, [14:8] tRAS, [21:16] tRCDRD, [29:24] tRCDWR
 //   0x208  [7:0] tRC, [21:16] tRP
 //

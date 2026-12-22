@@ -233,10 +233,11 @@ pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
 }
 
 /// Integrated graphics by name alone ("Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics",
-/// "AMD Radeon(TM) RX Vega 11 Graphics"); a "Radeon RX 7800 XT" is a card of its own.
+/// "AMD Radeon(TM) RX Vega 11 Graphics"); a "Radeon RX 7800 XT", a "Radeon (TM) Pro WX 7100
+/// Graphics" and an "Iris(R) Xe MAX" are cards of their own.
 fn integrated_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.contains("intel") && !n.contains("arc")) || (n.contains("radeon") && n.contains("graphics") && (!n.contains(" rx") || n.contains(" rx vega")))
+    (n.contains("intel") && !n.contains("arc") && !n.contains("xe max")) || (n.contains("radeon") && n.contains("graphics") && !n.contains(" pro w") && (!n.contains(" rx") || n.contains(" rx vega")))
 }
 
 fn gpu_maker(name: &str) -> Option<&'static str> {
@@ -383,8 +384,10 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
         let (_, t) = if umc.len() == n { umc.get(i)? } else { umc.first()? };
         let g = |k: &str| t.get(k).map(|v| v.round() as u32);
         let s = format!("CL{} \u{00B7} {}-{}-{}", g("tCL")?, g("tRCD")?, g("tRP")?, g("tRAS")?);
-        let mut tag = g("CR").map(|cr| format!("{cr}T"));
-        if g("GDM") == Some(1) {
+        // the helper reads both where DDR4 has them; with DDR5 part of the clock is there
+        let ddr5 = modules.iter().any(|x| x.mem_type.contains("DDR5"));
+        let mut tag = g("CR").filter(|_| !ddr5).map(|cr| format!("{cr}T"));
+        if g("GDM") == Some(1) && !ddr5 {
             tag = Some(match tag {
                 Some(t) => format!("{t} GDM"),
                 None => "GDM".into(),
@@ -681,6 +684,9 @@ mod tests {
         assert!(!igpu("GpuAmd", "AMD Radeon RX 7800 XT Graphics"));
         assert!(!igpu("GpuIntel", "Intel(R) Arc(TM) A770 Graphics"));
         assert!(!igpu("GpuNvidia", "NVIDIA GeForce RTX 4070"));
+        assert!(!igpu("GpuAmd", "Radeon (TM) Pro WX 7100 Graphics"));
+        assert!(!igpu("GpuIntel", "Intel(R) Iris(R) Xe MAX Graphics"));
+        assert!(igpu("GpuIntel", "Intel(R) Iris(R) Xe Graphics"));
         // Core Ultra's Arc graphics, marked by the helper
         let mut arc = r("GpuIntel", "Intel(R) Arc(TM) Graphics", "Power", "GPU Package", 5.0);
         arc.id = "/gpu-intel-integrated/0/power/0".into();
@@ -945,6 +951,19 @@ mod tests {
         assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 0", "P0 CHANNEL B")]), vec![format!("{a} \u{00B7} 32 GB"), format!("{b} \u{00B7} 32 GB")]);
         // slots with names of their own keep them
         assert_eq!(heads(vec![module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), vec![format!("DIMM 0 \u{00B7} {a} \u{00B7} 32 GB"), format!("DIMM 1 \u{00B7} {a} \u{00B7} 32 GB")]);
+    }
+
+    #[test]
+    fn command_rate_is_left_out_with_ddr5() {
+        use crate::metrics::smbios::MemModule;
+        let label = |mem_type: &'static str| {
+            let t = |name: &str, v: f32| r("MemoryController", "UMC", "MemTiming", &format!("UMC0 {name}"), v);
+            let mut m = data(vec![t("tCL", 30.0), t("tRCD", 38.0), t("tRP", 38.0), t("tRAS", 96.0), t("CR", 1.0), t("GDM", 1.0)]);
+            m.mem_modules = vec![MemModule { slot: "A2".into(), bank: String::new(), mem_type, speed: 6000, configured_speed: 6000, manufacturer: String::new(), part: String::new(), size: 16 << 30 }];
+            memory_rows(&m).into_iter().find(|r| r.key.ends_with("|active")).unwrap().label
+        };
+        assert!(label("DDR4").ends_with("\t1T GDM"));
+        assert!(!label("DDR5").contains('\t'));
     }
 
     #[test]
