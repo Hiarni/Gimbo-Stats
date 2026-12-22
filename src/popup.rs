@@ -3260,7 +3260,14 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         if b.level >= 0.995 { t("popup.charged_full") } else { t("popup.on_ac_idle") }
     } else {
         battery::time_left(b.remaining_secs, det.remaining_mwh, rate)
-            .map(|s| tf("popup.time_left", &[("t", &format_duration(s)), ("clock", &crate::util::clock_text(now + (s + 30) / 60))]))
+            .map(|s| {
+                // a clock time a day or more ahead would read as today
+                if s >= 86_400 {
+                    tf("popup.time_left_long", &[("t", &format_duration(s))])
+                } else {
+                    tf("popup.time_left", &[("t", &format_duration(s)), ("clock", &crate::util::clock_text(now + (s + 30) / 60))])
+                }
+            })
             .unwrap_or_default()
     };
     ui.group_begin();
@@ -3320,7 +3327,9 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.group_r(&t("popup.health_group"), "popup.health_group", &gt, gc);
         ui.name_next("popup.health");
         ui.bar_row(&t("popup.health"), h, &pct(h), gc);
-        let (designed, full): (u32, u32) = (packs.iter().map(|p| p.designed_mwh).sum(), packs.iter().map(|p| p.full_mwh).sum());
+        // the packs the health above counts (both figures known)
+        let known = || packs.iter().filter(|p| p.designed_mwh > 0 && p.full_mwh > 0);
+        let (designed, full): (u32, u32) = (known().map(|p| p.designed_mwh).sum(), known().map(|p| p.full_mwh).sum());
         let wh = |mwh: u32| format!("{} Wh", crate::util::format_decimal(mwh as f64 / 1000.0, 1));
         ui.row_colored(&t("popup.capacity_now"), &wh(full), ui.t.minor);
         ui.row(&t("popup.capacity_new"), &wh(designed));
