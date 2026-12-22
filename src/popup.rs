@@ -2412,6 +2412,8 @@ fn usage_table(ui: &mut Ui, m: &MetricsData, rows: &[(String, &crate::metrics::s
         } else {
             t("popup.not_available")
         };
+        // one name for its three texts: hidden stays hidden when the reason changes
+        ui.name_next("popup.usage_why");
         ui.row_lv(&why, "", ui.t.dim, ui.t.dim);
         // the clock above still has its average and peak
         ui.stats_since(m);
@@ -2589,15 +2591,17 @@ fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
         }
     }
     // every fan of the card ("Fan 1", "Fan 2"), also when it stands still at idle
-    let fans: Vec<(&str, f32, Option<f32>)> = groups
+    let fans: Vec<(&str, &str, f32, Option<f32>)> = groups
         .iter()
         .flat_map(|g| g.rows.iter())
         .filter_map(|r| match r.value {
-            crate::metrics::sensorview::Value::Fan { rpm, control } if r.key.starts_with(prefix) => Some((r.label.as_str(), rpm, control)),
+            crate::metrics::sensorview::Value::Fan { rpm, control } if r.key.starts_with(prefix) => Some((r.key.as_str(), r.label.as_str(), rpm, control)),
             _ => None,
         })
         .collect();
-    for (label, rpm, control) in &fans {
+    for (key, label, rpm, control) in &fans {
+        // named by the sensor, not by "Lüfter 2" / "Fan 2": hidden and moved in every language
+        ui.name_next(key);
         match control {
             Some(c) => ui.row_colored(label, &format!("{rpm:.0} RPM \u{00B7} {c:.0}%"), ui.t.minor),
             None => ui.row_colored(label, &format!("{rpm:.0} RPM"), ui.t.minor),
