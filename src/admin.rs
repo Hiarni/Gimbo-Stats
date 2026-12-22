@@ -509,8 +509,7 @@ pub fn unsafe_portable() -> bool {
     !crate::install::installed_here() && unsafe_location().is_some()
 }
 
-/// The program folder when it is not one only administrators can change (any program could
-/// swap the elevated copy), else None.
+/// A file can be made in `dir` (tried, not read from the rights).
 fn writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".write-test-{}", std::process::id()));
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
@@ -523,6 +522,8 @@ fn writable(dir: &Path) -> bool {
     }
 }
 
+/// The program folder when it is not one only administrators can change (any program could
+/// swap the elevated copy), else None.
 pub fn unsafe_location() -> Option<PathBuf> {
     static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     UNSAFE

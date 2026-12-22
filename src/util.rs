@@ -9,7 +9,6 @@ use windows::core::PCWSTR;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Null-terminated UTF-16 buffer.
 /// GIMBO_STATS_DEBUG_DUMP=<dir>: windows saved as pictures there and test states (screenshots).
 /// Never with administrator rights: any program of the user can set the variable (HKCU), and
 /// the folder can be redirected onto any file.
@@ -17,6 +16,7 @@ pub fn debug_dump() -> Option<std::ffi::OsString> {
     std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| !crate::admin::is_elevated())
 }
 
+/// Null-terminated UTF-16 buffer.
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }

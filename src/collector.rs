@@ -446,7 +446,7 @@ static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// A window opened: the physical disks are looked for again at once (one plugged in since).
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The slow jobs: lowest drive and physical disks once a minute, the drive list every second while
+/// The slow jobs: free space of the fixed drives and physical disks once a minute, the drive list every second while
 /// a window shows it, drive temperatures on request. Traffic saving has its own thread, so a
 /// hanging drive cannot keep the counts from being saved.
 fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {

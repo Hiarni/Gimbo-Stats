@@ -57,7 +57,7 @@ pub struct Net {
     prev: Option<(HashMap<u64, IfaceSample>, Instant)>,
     pub rx_bps: f64,
     pub tx_bps: f64,
-    /// bytes since the app started, enabled interfaces only
+    /// bytes since the app started, every adapter (as the statistics)
     pub total_rx: u64,
     pub total_tx: u64,
     /// (luid, alias) of the enabled interface carrying the most traffic in the last sample
