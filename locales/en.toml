@@ -727,7 +727,7 @@ raw = "Raw value {raw} (hex {hex})"
 
 [update]
 done_title = "Gimbo Stats updated"
-done_body = "From {old} to {v}. What is new: Settings > General > Updates."
+done_body = "From {old} to {v}. What is new: Settings > Updates and info."
 available_title = "New version of Gimbo Stats"
 available_body = "Version {v} is available. Click to install it in the settings."
 failed_body = "Version {v} could not be installed automatically. Click to see the reason in the settings."

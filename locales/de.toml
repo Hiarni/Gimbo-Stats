@@ -726,7 +726,7 @@ raw = "Rohwert {raw} (hex {hex})"
 
 [update]
 done_title = "Gimbo Stats aktualisiert"
-done_body = "Von {old} auf {v}. Was neu ist, steht in den Einstellungen unter Allgemein > Updates."
+done_body = "Von {old} auf {v}. Was neu ist, steht in den Einstellungen unter Updates und Info."
 available_title = "Neue Version von Gimbo Stats"
 available_body = "Version {v} ist verfügbar. Klicken, um sie in den Einstellungen zu installieren."
 failed_body = "Version {v} ließ sich nicht automatisch installieren. Klicken, um den Grund in den Einstellungen zu sehen."
