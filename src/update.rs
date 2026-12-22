@@ -180,7 +180,8 @@ pub fn install() {
         });
         if result.is_ok() {
             set(State::Busy(Step::Install));
-            result = swap(&staging, &dir).map_err(|e| {
+            let me = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_owned()));
+            result = take_my_name(&staging, me.as_deref()).and_then(|()| swap(&staging, &dir)).map_err(|e| {
                 crate::log!("update: installing failed: {e}");
                 if e.kind() == std::io::ErrorKind::PermissionDenied { "access".to_string() } else { "other".to_string() }
             });
@@ -210,6 +211,16 @@ pub fn install() {
 
 /// Move every file of `from` to the same place under `to`, the replaced one renamed to
 /// `<name>.old` first. If one fails, all go back: half an update could leave an app that cannot start.
+/// A copy renamed by the user ("Stats.exe") gets the new version under its own name: else the
+/// swap puts GimboStats.exe beside it and the restart starts the old one again.
+fn take_my_name(staging: &Path, me: Option<&std::ffi::OsStr>) -> std::io::Result<()> {
+    let new = staging.join(EXE);
+    match me {
+        Some(me) if !me.eq_ignore_ascii_case(EXE) && new.is_file() => std::fs::rename(new, staging.join(me)),
+        _ => Ok(()),
+    }
+}
+
 fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     let marker = swap_marker(to);
     std::fs::write(&marker, b"")?;
@@ -343,6 +354,7 @@ pub fn start_new_version() -> bool {
 
 /// The unpacked download, next to the program (a name no other program's folder has).
 const STAGING: &str = "GimboStats-update";
+const EXE: &str = "GimboStats.exe";
 
 /// Removes the leftovers of an update: the download and "x.old" next to its "x" (other files
 /// beside a portable copy are never touched). True when the caller must start the new version.
@@ -351,13 +363,13 @@ pub fn cleanup() -> bool {
     let portable = !crate::install::installed_here();
     let me = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_owned()));
     let restart = finish_swap(&dir, me.as_deref(), portable);
-    cleanup_in(&dir, portable);
+    cleanup_in(&dir, portable, me.as_deref());
     restart
 }
 
 /// `portable`: in the program folder itself only the program files' "x.old" (beside a portable
 /// copy in Downloads a "Letter.docx.old" is the user's).
-fn cleanup_in(dir: &Path, portable: bool) {
+fn cleanup_in(dir: &Path, portable: bool, me: Option<&std::ffi::OsStr>) {
     // a swap still to finish needs its download
     if !swap_marker(dir).exists() {
         let _ = std::fs::remove_dir_all(dir.join(STAGING));
@@ -365,7 +377,7 @@ fn cleanup_in(dir: &Path, portable: bool) {
     // older versions unpacked to "update", portable copies too: only removed when it holds
     // our program
     let legacy = dir.join("update");
-    if legacy.join("GimboStats.exe").is_file() {
+    if legacy.join(EXE).is_file() {
         let _ = std::fs::remove_dir_all(&legacy);
     }
     for (n, d) in [dir.to_path_buf(), dir.join("sensors"), dir.join("licenses")].into_iter().enumerate() {
@@ -378,7 +390,7 @@ fn cleanup_in(dir: &Path, portable: bool) {
                 root = root.with_extension("");
             }
             // beside a portable copy "tool.exe.old" is someone else's backup
-            let ours = n > 0 || !portable || root.file_name().is_some_and(|f| f.eq_ignore_ascii_case("GimboStats.exe"));
+            let ours = n > 0 || !portable || root.file_name().is_some_and(|f| f.eq_ignore_ascii_case(EXE) || me.is_some_and(|m| f.eq_ignore_ascii_case(m)));
             if ours && root != p && e.file_type().is_ok_and(|t| t.is_file()) && root.is_file() {
                 let _ = std::fs::remove_file(&p);
             }
@@ -414,13 +426,13 @@ mod tests {
         for f in ["GimboStats.exe", "GimboStats.exe.old", "GimboStats.exe.old.old", "sensors/a.dll", "sensors/a.dll.old", "update/notes.txt", "Projekt/b.ini", "Projekt/b.ini.old", "GimboStats-update/GimboStats.exe", "Brief.docx", "Brief.docx.old", "tool.exe", "tool.exe.old"] {
             put(f);
         }
-        super::cleanup_in(&d, true);
+        super::cleanup_in(&d, true, None);
         assert!(!d.join("GimboStats.exe.old").exists() && !d.join("GimboStats.exe.old.old").exists() && !d.join("sensors/a.dll.old").exists());
         assert!(!d.join("GimboStats-update").exists());
         // the user's "update" folder, other folders and ".old" files beside a portable copy stay
         assert!(d.join("update/notes.txt").exists() && d.join("Projekt/b.ini.old").exists() && d.join("Brief.docx.old").exists() && d.join("tool.exe.old").exists());
         put("update/GimboStats.exe");
-        super::cleanup_in(&d, true);
+        super::cleanup_in(&d, true, None);
         assert!(!d.join("update").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -497,7 +509,7 @@ mod tests {
         assert!(!finish_swap(&d, Some(std::ffi::OsStr::new("GimboStats.exe")), false));
         assert_eq!(std::fs::read_to_string(d.join("sensors/h.exe")).unwrap(), "new");
         assert!(!swap_marker(&d).exists());
-        cleanup_in(&d, false);
+        cleanup_in(&d, false, None);
         assert!(!staging.exists() && !d.join("sensors/h.exe.old").exists());
 
         // cut off before the program itself: the old one runs and has to start the new one
@@ -513,8 +525,27 @@ mod tests {
         std::fs::write(d.join("sub"), "file").unwrap();
         std::fs::write(swap_marker(&d), "").unwrap();
         assert!(!finish_swap(&d, None, false));
-        cleanup_in(&d, false);
+        cleanup_in(&d, false, None);
         assert!(swap_marker(&d).exists() && staging.join("sub/x.dll").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_renamed_copy_is_updated_under_its_own_name() {
+        let d = std::env::temp_dir().join(format!("gs-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let staging = d.join(STAGING);
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(d.join("Stats.exe"), "old").unwrap();
+        std::fs::write(staging.join(EXE), "new").unwrap();
+        let me = Some(std::ffi::OsStr::new("Stats.exe"));
+        take_my_name(&staging, me).unwrap();
+        swap(&staging, &d).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("Stats.exe")).unwrap(), "new");
+        assert!(!d.join(EXE).exists());
+        // its backup goes, beside a portable copy too
+        cleanup_in(&d, true, me);
+        assert!(!d.join("Stats.exe.old").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }
