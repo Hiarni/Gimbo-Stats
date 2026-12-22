@@ -705,7 +705,7 @@ impl Metrics {
         if let Some(b) = d.battery {
             let det = battery::detail();
             d.battery_detail = det;
-            d.battery_track.update(b, det, std::time::Instant::now(), crate::util::local_minutes());
+            d.battery_track.update(b, det, std::time::Instant::now(), crate::util::now_stamp());
         }
 
         // cheap kernel query, every sample; only the named card (not the iGPU), else all (VM,

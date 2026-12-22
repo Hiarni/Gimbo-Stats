@@ -3301,7 +3301,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.table(&heads, &[TableRow { label: t("popup.discharge"), label_color: None, cells: vec![(now_w, now_c, true), (a, dim, false), (lo, dim, false), (hi, dim, false)], part: None }]);
         ui.stats_since(m);
         if let Some(u) = tr.unplug {
-            let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), crate::util::start_text()) } else { (t("popup.since_unplug"), crate::util::clock_text(u.clock)) };
+            let (head, right) = if u.from_start { (t("popup.on_battery_since_start"), crate::util::start_text()) } else { (t("popup.since_unplug"), crate::util::stamp_text(u.stamp)) };
             ui.group_r(&head, "popup.since_unplug", &right, ui.t.dim);
             let secs = u.since.elapsed().as_secs().min(u32::MAX as u64) as u32;
             ui.row_colored(&t("popup.runtime"), &format_duration(secs), ui.t.minor);
