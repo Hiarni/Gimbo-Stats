@@ -1486,11 +1486,17 @@ impl App {
                 self.notify(&t("update.done_title"), &body, ClickAction::None);
             }
         }
-        if self.cfg.update_check && self.ticks > 120 {
+        // two minutes after the start in real time (ticks also come from display changes, and
+        // every 500 ms): the network may still be coming up
+        static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let settled = STARTED.get_or_init(std::time::Instant::now).elapsed().as_secs() >= 120;
+        if self.cfg.update_check && settled {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-            // (a stamp in the future, from a clock that ran ahead once, counts as due)
+            // (a stamp in the future, from a clock that ran ahead once, counts as due); a check
+            // that failed (no network yet) is tried again an hour later, not a day
             let last = self.cfg.update_last_check;
-            if (now < last || now - last >= 24 * 3600) && !update::busy() {
+            let failed = matches!(update::state(), update::State::Failed(_));
+            if (now < last || now - last >= if failed { 3600 } else { 24 * 3600 }) && !update::busy() {
                 self.cfg.update_last_check = now;
                 self.cfg.save();
                 update::check(true);
