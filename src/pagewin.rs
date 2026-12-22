@@ -122,6 +122,11 @@ impl PageWin {
         self.fit.refit();
     }
 
+    /// Open and not minimized: something the user can look at.
+    pub fn shown(&self) -> bool {
+        self.visible && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
     pub fn hide(&mut self) {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);

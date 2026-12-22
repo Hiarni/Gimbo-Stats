@@ -528,6 +528,11 @@ impl Settings {
         self.visible = true;
     }
 
+    /// Open and not minimized: something the user can look at.
+    pub fn shown(&self) -> bool {
+        self.visible && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
     pub fn hide(&mut self) {
         self.end_edit();
         self.picker = None;

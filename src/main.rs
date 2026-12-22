@@ -1550,7 +1550,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.visible && !self.traffic.page.visible && !self.drives.page.visible && !self.fullscreen_hidden && !full_screen_app() && !lhm::installing();
+                let quiet = !self.popup.visible && !self.settings.shown() && !self.traffic.page.shown() && !self.drives.page.shown() && !self.fullscreen_hidden && !full_screen_app() && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
@@ -1605,7 +1605,7 @@ impl App {
         }
         // the collector reads the per-process lists and other details only while a popup (or the
         // drives window: volumes, temperatures) is open
-        let want = self.popup.visible || self.drives.page.visible;
+        let want = self.popup.visible || self.drives.page.shown();
         if want != self.details {
             self.details = want;
             self.send(Cmd::Details(want));
@@ -2157,7 +2157,7 @@ impl App {
     /// Tell the collector which windows are open: the sensor helper and the details read only
     /// what they show (the drives window: volumes, SMART).
     fn send_open(&mut self) {
-        let open = (if self.popup.visible { self.popup.kind } else { None }, self.drives.page.visible);
+        let open = (if self.popup.visible { self.popup.kind } else { None }, self.drives.page.shown());
         if open != self.helper_popup {
             self.helper_popup = open;
             self.send(Cmd::Popup(open.0, open.1));
