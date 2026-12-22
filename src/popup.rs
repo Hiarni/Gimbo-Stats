@@ -2939,8 +2939,9 @@ fn volume_cells(m: &MetricsData, n: usize, d: &crate::metrics::disks::PhysicalDi
     for l in &d.letters {
         let Some(v) = m.drives.iter().find(|v| v.name == *l) else { continue };
         let label = if v.label.is_empty() { v.name.clone() } else { format!("{} {}", v.name, v.label) };
-        let on: Vec<usize> = m.disks.iter().enumerate().filter(|(i, x)| x.letters.contains(l) && (*i == n || shown(x))).map(|(i, _)| i).collect();
-        if on.len() > 1 && on[0] != n {
+        // counted over all its drives, hidden ones too
+        let on: Vec<usize> = m.disks.iter().enumerate().filter(|(_, x)| x.letters.contains(l)).map(|(i, _)| i).collect();
+        if on.iter().find(|i| **i == n || shown(&m.disks[**i])).is_some_and(|i| *i != n) {
             let i = on.iter().position(|x| *x == n).unwrap_or(0) + 1;
             vols.push(VolCell { label, frac: None, value: tf("smart.part_of", &[("i", &i.to_string()), ("n", &on.len().to_string())]), faded: true });
             continue;
@@ -3545,6 +3546,23 @@ mod tests {
         assert_eq!(s(6_500_000), "6.5 Mbit/s");
         assert_eq!(s(100_000_000), "100 Mbit/s");
         assert_eq!(s(2_500_000_000), "2.5 Gbit/s");
+    }
+
+    #[test]
+    fn a_volume_over_several_drives_counts_the_hidden_ones() {
+        use crate::metrics::{disks::PhysicalDisk, drives::Drive, MetricsData};
+        crate::i18n::set_language("en");
+        let disk = |i: u32| PhysicalDisk { index: i, key: i.to_string(), letters: vec!["D:".into()], ..Default::default() };
+        let m = MetricsData {
+            disks: vec![disk(0), disk(1), disk(2)],
+            drives: vec![Drive { name: "D:".into(), label: String::new(), kind: "", fs: String::new(), readonly: false, free: 1, total: 2 }],
+            ..Default::default()
+        };
+        // the first drive hidden: the bar is on the second, and it is still over 3 drives
+        let cell = |n: usize| super::volume_cells(&m, n, &m.disks[n], &|x| x.key != "0").remove(0);
+        assert!(cell(1).frac.is_some() && cell(1).label.contains('3'), "{}", cell(1).label);
+        assert!(cell(2).frac.is_none());
+        assert_eq!(cell(2).value, crate::i18n::tf("smart.part_of", &[("i", "3"), ("n", "3")]));
     }
 
     fn keys(v: &[&str]) -> Vec<String> {
