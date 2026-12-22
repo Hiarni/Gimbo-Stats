@@ -78,7 +78,11 @@ pub fn installed() -> Option<String> {
 
 /// Look on nuget.org for a newer release.
 pub fn check() {
-    if busy() || installed().is_none() || !crate::sensorhost::dotnet48() {
+    if busy() || installed().is_none() {
+        return;
+    }
+    if !crate::sensorhost::dotnet48() {
+        set(State::Failed("dotnet".into()));
         return;
     }
     set(State::Checking);

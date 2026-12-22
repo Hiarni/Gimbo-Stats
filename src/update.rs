@@ -94,7 +94,14 @@ fn install_dir() -> Option<PathBuf> {
 /// Ask GitHub for the newest release; `auto`: from the daily check (the app decides what next).
 pub fn check(auto: bool) {
     // without .NET 4.8 the helper would only bring up Windows' offer to download it, daily
-    if busy() || crate::sensorhost::helper_path().is_none() || !crate::sensorhost::dotnet48() {
+    if busy() {
+        return;
+    }
+    if crate::sensorhost::helper_path().is_none() || !crate::sensorhost::dotnet48() {
+        // asked for in the settings: say why nothing happens (the daily check stays quiet)
+        if !auto {
+            set(State::Failed("dotnet".into()));
+        }
         return;
     }
     set(State::Checking);

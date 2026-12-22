@@ -2046,6 +2046,7 @@ fn app_update(ui: &mut Ui) {
             "hash" => "settings.update_err_hash",
             "sign" => "settings.update_err_sign",
             "access" => "settings.update_err_access",
+            "dotnet" => "settings.err_dotnet",
             _ => "settings.lhm_err_other",
         }),
     };
@@ -2527,6 +2528,7 @@ fn lhm_update(ui: &mut Ui) {
             "hash" => "settings.lhm_err_hash",
             "access" => "settings.lhm_err_access",
             "test" => "settings.lhm_err_test",
+            "dotnet" => "settings.err_dotnet",
             _ => "settings.lhm_err_other",
         }),
     };

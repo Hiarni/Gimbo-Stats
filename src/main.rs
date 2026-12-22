@@ -1495,7 +1495,7 @@ impl App {
             // (a stamp in the future, from a clock that ran ahead once, counts as due); a check
             // that failed (no network yet) is tried again an hour later, not a day
             let last = self.cfg.update_last_check;
-            let failed = matches!(update::state(), update::State::Failed(_));
+            let failed = matches!(update::state(), update::State::Failed(c) if c != "dotnet");
             if (now < last || now - last >= if failed { 3600 } else { 24 * 3600 }) && !update::busy() {
                 self.cfg.update_last_check = now;
                 self.cfg.save();
