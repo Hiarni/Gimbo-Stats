@@ -482,6 +482,8 @@ struct Shared {
 }
 
 type Stamp = (std::time::SystemTime, u64);
+/// No traffic.csv when the program started: one there at the first write was put there since.
+const MISSING: Stamp = (std::time::UNIX_EPOCH, u64::MAX);
 
 fn stamp(p: &std::path::Path) -> Option<Stamp> {
     std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
@@ -545,7 +547,7 @@ fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     let sh = g.get_or_insert_with(|| {
         let (store, unread) = if cfg!(test) { (Store::default(), false) } else { load() };
-        let stamp = if cfg!(test) || unread { None } else { stamp(&path()) };
+        let stamp = if cfg!(test) || unread { None } else { Some(stamp(&path()).unwrap_or(MISSING)) };
         Shared { store, dirty: false, saved: Instant::now(), due: false, unread, resets: Vec::new(), stamp }
     });
     f(sh)
@@ -820,6 +822,11 @@ mod tests {
         write_file(&p, "v,1\nours 3\n", ours).unwrap();
         assert_eq!(std::fs::read_to_string(p.with_extension("csv.bad")).unwrap(), "v,1\nfrom the other PC, longer\n");
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "v,1\nours 3\n");
+        // missing at the start, restored from a backup before the first write: kept too
+        let _ = std::fs::remove_file(p.with_extension("csv.bad"));
+        std::fs::write(&p, "v,1\nrestored\n").unwrap();
+        write_file(&p, "v,1\nours 4\n", Some(MISSING)).unwrap();
+        assert_eq!(std::fs::read_to_string(p.with_extension("csv.bad")).unwrap(), "v,1\nrestored\n");
         let _ = std::fs::remove_dir_all(&d);
     }
 
