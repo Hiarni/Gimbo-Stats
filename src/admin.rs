@@ -150,7 +150,7 @@ pub fn refresh_task() {
 
 /// Whether the logon task starts `exe` itself (false when unsure: no task, unreadable command).
 pub fn task_starts(exe: &Path) -> bool {
-    task_command().is_some_and(|c| c.eq_ignore_ascii_case(&exe.to_string_lossy()))
+    task_command().is_some_and(|c| c.eq_ignore_ascii_case(&oem_text(&oem_bytes(&exe.to_string_lossy()))))
 }
 
 /// Start the logon task now (it runs with administrator rights without asking); false when
@@ -310,6 +310,20 @@ fn oem_text(bytes: &[u8]) -> String {
     let mut wide = vec![0u16; n.max(0) as usize];
     let n = unsafe { MultiByteToWideChar(CP_OEMCP, flags, bytes, Some(&mut wide)) };
     String::from_utf16_lossy(&wide[..n.max(0) as usize])
+}
+
+/// `s` as schtasks writes it: letters outside the code page changed the same way.
+fn oem_bytes(s: &str) -> Vec<u8> {
+    use windows::Win32::Globalization::{WideCharToMultiByte, CP_OEMCP};
+    let wide: Vec<u16> = s.encode_utf16().collect();
+    if wide.is_empty() {
+        return Vec::new();
+    }
+    let n = unsafe { WideCharToMultiByte(CP_OEMCP, 0, &wide, None, windows::core::PCSTR::null(), None) };
+    let mut out = vec![0u8; n.max(0) as usize];
+    let n = unsafe { WideCharToMultiByte(CP_OEMCP, 0, &wide, Some(&mut out), windows::core::PCSTR::null(), None) };
+    out.truncate(n.max(0) as usize);
+    out
 }
 
 /// A path read back from schtasks for sure: a character outside the code page comes back as
@@ -614,6 +628,11 @@ mod oem_tests {
     #[test]
     fn task_paths_with_garbled_characters_are_not_judged() {
         assert_eq!(super::oem_text(b"<Command>C:\\Apps\\x.exe</Command>"), "<Command>C:\\Apps\\x.exe</Command>");
+        // (what schtasks writes for a path, read back twice, stays the same)
+        let seen = |s: &str| super::oem_text(&super::oem_bytes(s));
+        assert_eq!(seen(r"C:\Users\a\x.exe"), r"C:\Users\a\x.exe");
+        assert_eq!(seen(&seen("C:\\Users\\\u{0141}ukasz \u{65E5}\\x.exe")), seen("C:\\Users\\\u{0141}ukasz \u{65E5}\\x.exe"));
+        assert_eq!(seen(""), "");
         assert!(super::read_for_sure(r"C:\Users\Jürgen\x.exe"));
         assert!(!super::read_for_sure(r"C:\Users\J?rgen\x.exe"));
         assert!(!super::read_for_sure(""));
