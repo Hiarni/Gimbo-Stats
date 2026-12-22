@@ -2048,6 +2048,7 @@ fn app_update(ui: &mut Ui) {
             "access" => "settings.update_err_access",
             "dotnet" => "settings.err_dotnet",
             "helper" => "settings.helper_missing",
+            "restart" => "settings.update_err_restart",
             _ => "settings.lhm_err_other",
         }),
     };

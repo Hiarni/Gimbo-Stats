@@ -196,11 +196,13 @@ pub fn install() {
             }
             Err(code) => {
                 // a swap that could not be undone keeps the download: the next start finishes it
-                if !swap_marker(&dir).exists() {
+                // (and the settings say so, not "the previous version stays")
+                let pending = swap_marker(&dir).exists();
+                if !pending {
                     let _ = std::fs::remove_dir_all(&staging);
                 }
                 crate::sensorhost::PAUSED.store(false, Ordering::SeqCst);
-                set(State::Failed(code));
+                set(State::Failed(if pending { "restart".into() } else { code }));
             }
         }
     });
@@ -391,7 +393,8 @@ fn cleanup_in(dir: &Path, portable: bool) {
 /// and the settings say so, instead of "restarting" for good.
 pub fn restart_failed() {
     crate::sensorhost::PAUSED.store(false, Ordering::SeqCst);
-    set(State::Failed("other".into()));
+    // the new version is in place already: it runs from the next start
+    set(State::Failed("restart".into()));
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {
