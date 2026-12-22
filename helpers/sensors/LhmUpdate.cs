@@ -367,6 +367,8 @@ static class LhmUpdate
                 if (File.Exists(to)) File.SetAttributes(to, FileAttributes.Normal);
                 File.Copy(from, to, true);
                 File.SetAttributes(to, FileAttributes.Normal);
+                // on the disk before the backup goes: a power cut could leave a file of zeros
+                using (var s = new FileStream(to, FileMode.Open, FileAccess.Write, FileShare.Read)) s.Flush(true);
                 return;
             }
             catch (IOException) when (i < 10)
