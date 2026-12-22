@@ -325,6 +325,11 @@ impl Track {
         // unknown after waking (a read failed, or 0): then only the level is corrected
         let mwh_now = d.map(|d| d.remaining_mwh).filter(|m| *m > 0);
         if dt > 60.0 {
+            // charged while asleep (plugged in and pulled again before waking): a new time on
+            // battery from now, not the one of the evening before
+            if self.prev.is_some_and(|(level, _)| b.level > level + 0.01) {
+                self.unplug = None;
+            }
             if let Some(u) = self.unplug.as_mut() {
                 u.since += Duration::from_secs_f32(dt - 1.0);
                 // and what the sleep used is not use either
@@ -563,6 +568,13 @@ mod tests {
         let u = tr.unplug.unwrap();
         assert!((u.level - 0.40).abs() < 1e-6);
         assert_eq!(u.mwh, Some(18_000));
+        // charged asleep and pulled before waking: the time on battery starts now, at 100 %
+        let full = Battery { level: 1.0, ..on_bat };
+        let full_det = Some(BatteryDetail { rate_mw: -8_000, remaining_mwh: 40_000, max_mwh: 40_000 });
+        tr.update(full, full_det, t0 + Duration::from_secs(40_000), (1, 480));
+        let u = tr.unplug.unwrap();
+        assert_eq!((u.since, u.stamp, u.mwh), (t0 + Duration::from_secs(40_000), (1, 480), Some(40_000)));
+        assert!((u.level - 1.0).abs() < 1e-6 && !u.from_start);
     }
 
     #[test]
