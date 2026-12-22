@@ -263,11 +263,11 @@ pub fn create_task(exe: &Path) -> bool {
     let name = format!("GimboStats-task-{}-{n}.xml", std::process::id());
     let mut win = [0u16; 260];
     let len = unsafe { windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(Some(&mut win)) } as usize;
-    let file = if len > 0 && len < win.len() && is_elevated() {
-        PathBuf::from(String::from_utf16_lossy(&win[..len])).join("Temp").join(&name)
-    } else {
-        std::env::temp_dir().join(&name)
-    };
+    // (every caller runs elevated: without the rights or Windows' folder, no task)
+    if len == 0 || len >= win.len() || !is_elevated() {
+        return false;
+    }
+    let file = PathBuf::from(String::from_utf16_lossy(&win[..len])).join("Temp").join(&name);
     let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| {
         use std::io::Write;
         f.write_all(&bytes)
