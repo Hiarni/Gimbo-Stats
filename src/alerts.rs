@@ -291,12 +291,15 @@ impl Alerts {
     }
 
     /// Rules edited: only the changed ones start over, or every rule still past its limit would
-    /// bring its card back with each click on another rule's buttons.
+    /// bring its card back with each click on another rule's buttons. A new limit or duration
+    /// only restarts the count: stepping a limit through the value is one card, not one per click.
     pub fn reset_changed(&mut self, before: &[Rule], after: &[Rule]) {
         self.states.resize(after.len(), State::default());
         for (i, st) in self.states.iter_mut().enumerate() {
-            if before.get(i) != after.get(i) {
-                *st = State::default();
+            match (before.get(i), after.get(i)) {
+                (Some(b), Some(a)) if b == a => {}
+                (Some(b), Some(a)) if Rule { threshold: a.threshold, seconds: a.seconds, ..b.clone() } == *a => st.held = 0.0,
+                _ => *st = State::default(),
             }
         }
     }
@@ -705,13 +708,30 @@ mod tests {
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         let mut edited = rules.clone();
-        edited[1].threshold += 1.0;
+        edited[1].metric = Metric::CpuTemp;
         a.reset_changed(&rules, &edited);
-        // only the edited GPU rule starts over (and fires again, still past its new limit)
+        // only the edited rule starts over (and fires again, now watching the CPU)
         let again = a.evaluate(&edited, &m, 1.0, false);
         assert_eq!(again.len(), 1);
-        assert_eq!(again[0].rule.metric, Metric::GpuTemp);
         assert!(a.evaluate(&edited, &m, 1.0, false).is_empty());
+    }
+
+    #[test]
+    fn stepping_a_limit_down_past_the_value_is_one_card() {
+        let mut a = Alerts::default();
+        let mut r = rule();
+        r.seconds = 0;
+        r.threshold = 100.0;
+        let mut rules = vec![r];
+        let m = data(Some(95.0));
+        let mut cards = 0;
+        for limit in [100.0, 95.0, 90.0, 85.0, 80.0] {
+            let before = rules.clone();
+            rules[0].threshold = limit;
+            a.reset_changed(&before, &rules);
+            cards += a.evaluate(&rules, &m, 1.0, false).len();
+        }
+        assert_eq!(cards, 1);
     }
 
     #[test]
