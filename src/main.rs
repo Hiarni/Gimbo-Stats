@@ -2422,6 +2422,14 @@ impl App {
             // chosen by the user, the old file kept: saved even when that file could not be read
             Ok(_) => release(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => release(),
+            // held by a scanner for a moment: the settings in use are what it holds (it was read),
+            // kept in its place before it is saved over
+            Err(e) if !config::unread() => {
+                let written = self.cfg.to_document().map_err(|e| e.to_string()).and_then(|d| std::fs::write(&kept, d).map_err(|e| e.to_string()));
+                if let Err(w) = written {
+                    log!("config: no backup of the old file ({e}; {w})");
+                }
+            }
             Err(e) => log!("config: no backup of the old file ({e})"),
         }
         log!("config {why}");
