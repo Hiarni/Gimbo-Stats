@@ -500,7 +500,10 @@ impl Metrics {
         self.data.top_mem = self.procs.top_mem.clone();
         self.data.mem_processes = self.procs.mem_total;
         self.packs_due = std::time::Instant::now();
+        // the network window's addresses too: it is told apart only after this (Popup comes later)
+        let net_window = std::mem::replace(&mut self.net_window, true);
         self.update_details();
+        self.net_window = net_window;
     }
 
     /// Closing: the bytes since the last tick go into the statistics too.
