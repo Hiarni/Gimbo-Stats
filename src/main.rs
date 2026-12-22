@@ -2276,6 +2276,9 @@ impl App {
                 return;
             }
         };
+        // the guess from a file locked at the start ends with this read, also when it does not
+        // parse: a value typed by hand later is a change by hand
+        let guessed = config::take_guessed_admin();
         match Config::parse(&text) {
             Ok(mut c) => {
                 log!("config.toml changed on disk: taken over");
@@ -2285,7 +2288,6 @@ impl App {
                 // the administrator option moves the logon task: off as in the settings; on only
                 // there (it asks through UAC and warns about unsafe folders)
                 let wanted = c.run_as_admin;
-                let guessed = config::take_guessed_admin();
                 c.run_as_admin = self.cfg.run_as_admin;
                 self.apply_config(c, false);
                 if wanted != self.cfg.run_as_admin {
