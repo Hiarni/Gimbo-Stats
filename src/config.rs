@@ -150,6 +150,12 @@ pub struct Config {
     /// Keys this version does not know (a newer one wrote them): kept when it saves.
     #[serde(flatten)]
     pub rest: toml::Table,
+    /// Widgets and alert rules this version does not know (a newer one wrote them): written back
+    /// at the end of their lists when it saves.
+    #[serde(skip)]
+    pub unknown_widgets: Vec<String>,
+    #[serde(skip)]
+    pub unknown_alerts: Vec<toml::Value>,
 }
 
 /// Largest space between two taskbar widgets, and largest margin of the strip, in DIP.
@@ -252,6 +258,8 @@ impl Default for Config {
             update_last_check: 0,
             seen_version: String::new(),
             rest: toml::Table::new(),
+            unknown_widgets: Vec::new(),
+            unknown_alerts: Vec::new(),
         }
     }
 }
@@ -529,6 +537,11 @@ impl Config {
         if !matches!(user.get("run_as_admin"), Some(toml::Value::Boolean(_))) {
             c.run_as_admin = admin_unknown();
         }
+        // rules of a metric this version does not know: written back, never lost on a downgrade
+        if let Some(toml::Value::Array(rules)) = user.get("alerts") {
+            let unknown = |r: &toml::Value| r.get("metric").is_some_and(|m| m.clone().try_into::<crate::alerts::Metric>().is_err());
+            c.unknown_alerts = rules.iter().filter(|r| r.is_table() && unknown(r)).cloned().collect();
+        }
         c.sanitize();
         Ok(c)
     }
@@ -569,15 +582,26 @@ impl Config {
         // names this version does not know (a typo, a newer version's widget) would shift every
         // place after them: the taskbar counts only the widgets it built; each one once
         let mut seen: Vec<String> = Vec::new();
+        let unknown = &mut self.unknown_widgets;
         self.widgets.retain(|w| {
-            let ok = crate::widgets::make(w).is_some() && !seen.contains(w);
+            let known = crate::widgets::make(w).is_some();
+            let ok = known && !seen.contains(w);
             if ok {
                 seen.push(w.clone());
             } else {
                 crate::log!("unknown or repeated widget '{w}' in config, dropped");
+                // a newer version's widget comes back when this one saves
+                if !known && !unknown.contains(w) {
+                    unknown.push(w.clone());
+                }
             }
             ok
         });
+        // no widget left (all mistyped, or an empty list): no click would lead back to the settings
+        if self.widgets.is_empty() {
+            crate::log!("no widget in config, using the default ones");
+            self.widgets = Config::default().widgets;
+        }
         if self.config_version < CONFIG_VERSION {
             // version 0 files pinged 1.1.1.1 by default: only a host the user sets is pinged
             if self.ping_host == "1.1.1.1" {
@@ -692,7 +716,16 @@ impl Config {
 
     /// The config as stored on disk, with a short header.
     pub fn to_document(&self) -> Result<String, toml::ser::Error> {
-        let body = toml::to_string_pretty(self)?;
+        let mut c = self.clone();
+        c.widgets.extend(self.unknown_widgets.iter().filter(|w| !self.widgets.contains(w)).cloned());
+        let mut body = toml::to_string_pretty(&c)?;
+        // more [[alerts]] after the other tables add to the same list
+        if !self.unknown_alerts.is_empty() {
+            let mut t = toml::Table::new();
+            t.insert("alerts".into(), toml::Value::Array(self.unknown_alerts.clone()));
+            body.push('\n');
+            body.push_str(&toml::to_string_pretty(&t)?);
+        }
         let header = "# Gimbo Stats Konfiguration / configuration\n# widgets: cpu_bars, cpu_line, cpu_mini, cpu_ring, gpu, gpu_line, gpu_ring, mem, mem_line,\n#          mem_ring, mem_text, disk, disk_chart, net, net_chart, battery, temp\n\n";
         Ok(format!("{header}{body}"))
     }
@@ -923,6 +956,32 @@ mod tests {
         assert_eq!(cpu.threshold, 90.0);
         // a syntax error still fails
         assert!(Config::parse("theme = ").is_err());
+    }
+
+    #[test]
+    fn a_newer_versions_widgets_and_rules_survive_a_save() {
+        let c = Config::parse("widgets = [\"cpu_bars\", \"fan\", \"mem\"]\n[[alerts]]\nmetric = \"fan_rpm\"\nenabled = true\n[alerts.extra]\nx = 1\n[colors]\ncpu = \"utilization\"\n").unwrap();
+        assert_eq!(c.widgets, ["cpu_bars", "mem"]);
+        let doc = c.to_document().unwrap();
+        let user: toml::Table = toml::from_str(&doc).unwrap();
+        let widgets: Vec<&str> = user["widgets"].as_array().unwrap().iter().filter_map(|w| w.as_str()).collect();
+        assert_eq!(widgets, ["cpu_bars", "mem", "fan"]);
+        let rules = user["alerts"].as_array().unwrap();
+        let fan = rules.iter().find(|r| r.get("metric").and_then(|m| m.as_str()) == Some("fan_rpm")).unwrap();
+        assert_eq!(fan.get("extra").and_then(|e| e.get("x")).and_then(|x| x.as_integer()), Some(1));
+        assert!(rules.len() > 1);
+        // read and saved again: still once
+        let again = Config::parse(&doc).unwrap();
+        assert_eq!(again.unknown_widgets, ["fan"]);
+        assert_eq!(again.unknown_alerts.len(), 1);
+        assert_eq!(again.to_document().unwrap(), doc);
+    }
+
+    #[test]
+    fn no_widget_left_brings_the_defaults_back() {
+        assert_eq!(Config::parse("widgets = []\n").unwrap().widgets, Config::default().widgets);
+        let c = Config::parse("widgets = [\"CPU\"]\n").unwrap();
+        assert_eq!(c.widgets, Config::default().widgets);
     }
 
     #[test]
