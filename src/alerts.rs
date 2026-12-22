@@ -46,7 +46,7 @@ impl Metric {
             Metric::CameraInUse => m.camera_supported.then(|| m.camera_use.first().map_or(0.0, |u| u.secs as f32 / 60.0)),
             // nothing growing is also a history started over (after waking): not "back", so a
             // program already named is not named again each morning (one card per process)
-            Metric::MemGrowth => m.mem_growth.as_ref().map(|g| g.grown as f32 / GIB),
+            Metric::MemGrowth => m.mem_growth.first().map(|g| g.grown as f32 / GIB),
             Metric::DiskFree => m.low_drive.as_ref().map(|d| d.free as f32 / GIB),
         }
     }
@@ -277,7 +277,7 @@ impl Alerts {
             // a new limit: no margin to come back by for what is on its good side
             if std::mem::take(&mut st.edited) {
                 st.fired &= bad;
-                // (one without a value now, a program not the worst at the moment, stays named)
+                // (one without a value now, a program not growing at the moment, stays named)
                 st.named.retain(|n| all.iter().find(|s| s.id == *n).is_none_or(|s| past(s.value)));
             }
             if bad {
@@ -492,33 +492,39 @@ mod tests {
         let mut m = MetricsData::default();
         assert_eq!(Metric::MemGrowth.value(&m), None);
         let g = |gb: f32| Grower { pid: 7, created: 1, name: "leaky.exe".into(), grown: (gb * GIB) as u64, now: 3 * GIB as u64, secs: 7200 };
-        m.mem_growth = Some(g(0.8));
+        m.mem_growth = vec![g(0.8)];
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
-        m.mem_growth = Some(g(1.2));
+        m.mem_growth = vec![g(1.2)];
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
         // still growing: one card, not one per sample
-        m.mem_growth = Some(g(1.6));
+        m.mem_growth = vec![g(1.6)];
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // gave the memory back or the history started over after waking: no second card
-        m.mem_growth = None;
+        m.mem_growth.clear();
         a.evaluate(&rules, &m, 1.0, false);
-        m.mem_growth = Some(g(1.1));
+        m.mem_growth = vec![g(1.1)];
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // a slow leak after waking: its history starts small ("back"), then passes the limit
         // again; still the same program run, no second card
-        m.mem_growth = None;
+        m.mem_growth.clear();
         a.evaluate(&rules, &m, 1.0, false);
-        m.mem_growth = Some(g(0.3));
+        m.mem_growth = vec![g(0.3)];
         a.evaluate(&rules, &m, 1.0, false);
-        m.mem_growth = Some(g(1.1));
+        m.mem_growth = vec![g(1.1)];
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // another program grows past the limit while this one still is: a card for it
-        m.mem_growth = Some(Grower { pid: 9, name: "chrome.exe".into(), ..g(1.5) });
+        m.mem_growth = vec![Grower { pid: 9, name: "chrome.exe".into(), ..g(1.5) }];
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        // a third one, growing less than the one already named: a card for it, with its name
+        m.mem_growth = vec![Grower { pid: 9, name: "chrome.exe".into(), ..g(2.5) }, Grower { pid: 11, name: "third.exe".into(), ..g(1.2) }];
+        let f = a.evaluate(&rules, &m, 1.0, false);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].who.as_deref(), Some("third.exe"));
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // a new run of the leaking program that got the same process id: a card for it
-        m.mem_growth = None;
+        m.mem_growth.clear();
         a.evaluate(&rules, &m, 1.0, false);
-        m.mem_growth = Some(Grower { created: 2, ..g(1.2) });
+        m.mem_growth = vec![Grower { created: 2, ..g(1.2) }];
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
     }
 

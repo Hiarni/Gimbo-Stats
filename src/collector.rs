@@ -297,7 +297,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 // the clock ran through the sleep: a voice app would count the night as use
                 mic.clear();
                 helper.resumed();
-                metrics.data.mem_growth = None;
+                metrics.data.mem_growth.clear();
                 next = Instant::now() + interval(&settings);
                 crate::log!("collector: resumed");
             }
@@ -403,11 +403,11 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                             growth_at = Instant::now() + Duration::from_secs(crate::metrics::growth::STEP_SECS);
                             let procs = crate::metrics::processes::entries(&mut capture_buf);
                             growth.observe(&procs, started.elapsed().as_secs());
-                            metrics.data.mem_growth = growth.worst();
+                            metrics.data.mem_growth = growth.growers();
                         }
-                    } else if metrics.data.mem_growth.is_some() || growth_at > Instant::now() {
+                    } else if !metrics.data.mem_growth.is_empty() || growth_at > Instant::now() {
                         growth.clear();
-                        metrics.data.mem_growth = None;
+                        metrics.data.mem_growth.clear();
                         growth_at = Instant::now();
                     }
                     publish(&metrics);

@@ -110,7 +110,7 @@ pub struct MetricsData {
     pub mic_use: Vec<capture::CaptureUse>,
     pub camera_use: Vec<capture::CaptureUse>,
     /// steadiest memory growth over the last hours; sampled only while that alert rule is on
-    pub mem_growth: Option<growth::Grower>,
+    pub mem_growth: Vec<growth::Grower>,
     /// the local fixed drive with the least free space; read once a minute (disk-space alert)
     pub low_drive: Option<drives::Drive>,
     /// all of them, read with it

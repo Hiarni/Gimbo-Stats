@@ -65,9 +65,14 @@ impl Growth {
         self.tracks.clear();
     }
 
-    /// The program that grew the most, steadily, over the window; None while nothing does.
-    pub fn worst(&self) -> Option<Grower> {
-        self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, created: t.created, name: t.name.clone(), grown, now, secs })).max_by_key(|g| g.grown)
+    /// The programs that grew steadily over the window, the most first; of several processes of
+    /// one program (a browser) the one that grew the most.
+    pub fn growers(&self) -> Vec<Grower> {
+        let mut out: Vec<Grower> = self.tracks.iter().filter_map(|(pid, t)| steady_growth(&t.points).map(|(grown, now, secs)| Grower { pid: *pid, created: t.created, name: t.name.clone(), grown, now, secs })).collect();
+        out.sort_by_key(|g| std::cmp::Reverse(g.grown));
+        let mut names = std::collections::HashSet::new();
+        out.retain(|g| names.insert(g.name.clone()));
+        out
     }
 }
 
@@ -91,6 +96,12 @@ mod tests {
 
     const MB: u64 = 1024 * 1024;
 
+    impl Growth {
+        fn worst(&self) -> Option<Grower> {
+            self.growers().into_iter().next()
+        }
+    }
+
     fn entry(pid: u32, name: &str, commit: u64) -> Entry {
         Entry { pid, name: name.into(), commit, created: 0 }
     }
@@ -104,6 +115,16 @@ mod tests {
         }
         let w = g.worst().unwrap();
         assert_eq!((w.name.as_str(), w.grown, w.now, w.secs), ("leaky.exe", 1200 * MB, 1700 * MB, 3600));
+    }
+
+    #[test]
+    fn every_growing_program_is_reported_once() {
+        let mut g = Growth::default();
+        for i in 0..=6u64 {
+            g.observe(&[entry(10, "leaky.exe", i * 200 * MB), entry(20, "browser.exe", i * 300 * MB), entry(21, "browser.exe", i * 400 * MB)], i * STEP_SECS);
+        }
+        let got: Vec<(u32, String)> = g.growers().into_iter().map(|g| (g.pid, g.name)).collect();
+        assert_eq!(got, vec![(21, "browser.exe".into()), (10, "leaky.exe".into())]);
     }
 
     #[test]
