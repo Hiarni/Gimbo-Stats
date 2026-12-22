@@ -170,7 +170,16 @@ impl Watcher {
             let mut again = true;
             loop {
                 if query.is_none() {
-                    query = Query::new().map_err(|e| crate::log!("taskbar items: UI Automation unavailable: {e}")).ok();
+                    // logged like a failed read: the first time, then every 30th (every pass is
+                    // every 30 s and every window opened or closed)
+                    query = Query::new()
+                        .map_err(|e| {
+                            failures += 1;
+                            if failures == 1 || failures % 30 == 0 {
+                                crate::log!("taskbar items: UI Automation unavailable: {e}");
+                            }
+                        })
+                        .ok();
                 }
                 if let Some(q) = &query {
                     match q.items(HWND(tray as *mut _)) {

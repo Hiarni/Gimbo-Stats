@@ -1243,7 +1243,8 @@ pub fn run_menu(owner: HWND, items: &[Item]) -> Option<usize> {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, windows::core::PCWSTR::null());
                 continue;
             }
-            let label = wide(&it.label);
+            // "&" marks the access key in a menu: "LAN & WLAN" would show as "LAN  WLAN"
+            let label = wide(&it.label.replace('&', "&&"));
             let mut flags = MF_STRING;
             if it.checked {
                 flags |= MF_CHECKED;
