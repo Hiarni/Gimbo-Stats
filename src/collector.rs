@@ -201,7 +201,20 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
         use crate::widgets::Kind;
         matches!(popup, Some(Kind::Cpu | Kind::Mem | Kind::Disk | Kind::Net))
     };
-    helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, settings.disk_alert));
+    // (an interval of its own: never under 2 s, the library reads slowly)
+    let sync_helper = |helper: &mut crate::sensorhost::Supervisor, s: &Settings, popup, drives_open| {
+        helper.sync(s.lhm, s.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, s.disk_alert));
+    };
+    // what the open window lists; the network trace runs only while the network window shows its list
+    let windows = |metrics: &mut crate::metrics::Metrics, on: bool, popup: Option<crate::widgets::Kind>| {
+        use crate::widgets::Kind;
+        let net = on && popup == Some(Kind::Net);
+        crate::metrics::netproc::set_active(net);
+        metrics.net_window = net;
+        metrics.battery_window = on && popup == Some(Kind::Battery);
+        metrics.proc_window = on && shows_processes(popup);
+    };
+    sync_helper(&mut helper, &settings, popup, drives_open);
     let interval = |s: &Settings| Duration::from_millis(s.interval_ms.clamp(250, 60_000) as u64);
     let mut next = Instant::now() + interval(&settings);
     let mut slow_logged = 0u32;
@@ -231,7 +244,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 if s.interval_ms != settings.interval_ms {
                     next = Instant::now() + interval(&s);
                 }
-                helper.sync(s.lhm, s.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, s.disk_alert));
+                sync_helper(&mut helper, &s, popup, drives_open);
                 settings = s;
             }
             Ok(Cmd::Details(on)) => details = on,
@@ -242,21 +255,18 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                 }
                 popup = k;
                 drives_open = drives;
-                crate::metrics::netproc::set_active(details && popup == Some(crate::widgets::Kind::Net));
+                windows(&mut metrics, details, popup);
                 if popup.is_some() || drives_open {
                     // the lists need a second sample: soon, not a whole interval later
                     next = next.min(Instant::now() + Duration::from_millis(500));
                 }
-                helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, settings.disk_alert));
+                sync_helper(&mut helper, &settings, popup, drives_open);
             }
             Ok(Cmd::WatchProcesses(on)) => metrics.watch_processes(on, details),
             Ok(Cmd::BeginDetails) => {
                 details = true;
                 // (which window it is came just before)
-                crate::metrics::netproc::set_active(popup == Some(crate::widgets::Kind::Net));
-                metrics.net_window = popup == Some(crate::widgets::Kind::Net);
-                metrics.battery_window = popup == Some(crate::widgets::Kind::Battery);
-                metrics.proc_window = shows_processes(popup);
+                windows(&mut metrics, true, popup);
                 next = next.min(Instant::now() + Duration::from_millis(500));
                 metrics.begin_details();
                 publish(&metrics);
@@ -322,12 +332,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                         }
                     }
                     DRIVES_WANTED.store(details && drives_shown(popup, drives_open), std::sync::atomic::Ordering::Relaxed);
-                    // the network trace runs only while the network window shows its list
-                    let net_window = details && popup == Some(crate::widgets::Kind::Net);
-                    crate::metrics::netproc::set_active(net_window);
-                    metrics.net_window = net_window;
-                    metrics.battery_window = details && popup == Some(crate::widgets::Kind::Battery);
-                    metrics.proc_window = details && shows_processes(popup);
+                    windows(&mut metrics, details, popup);
                     metrics.update(details);
                     if std::mem::take(&mut metrics.gpu_changed) {
                         // a graphics driver updated or restarted: the library keeps the old
@@ -342,7 +347,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                             metrics.set_disk_temps(old.iter().map(|&(i, _)| (i, None, None)).collect());
                         }
                     }
-                    helper.sync(settings.lhm, settings.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, settings.disk_alert));
+                    sync_helper(&mut helper, &settings, popup, drives_open);
                     match helper.host() {
                         Some(h) => {
                             let (r, info) = h.readings();
