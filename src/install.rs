@@ -200,7 +200,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     let unfinished = backup.is_dir() && !backup.join("done").exists();
     let newer_there = |from: &Path, to: &Path| {
         let dll = keep_newer && !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
-        let stays = dll && matches!((crate::lhm::product_version(to), crate::lhm::product_version(from)), (Some(a), Some(b)) if crate::lhm::newer(&a, &b));
+        let stays = dll && matches!((crate::lhm::file_version(to), crate::lhm::file_version(from)), (Some(a), Some(b)) if a > b);
         kept.set(kept.get() || stays);
         stays
     };

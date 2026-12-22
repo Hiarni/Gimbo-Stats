@@ -261,9 +261,41 @@ pub(crate) fn product_version(path: &std::path::Path) -> Option<String> {
     }
 }
 
+/// The file version (VS_FIXEDFILEINFO) as one number that compares like the version, as the
+/// helper compares DLLs; the product version text of older .NET DLLs is not comparable
+/// ("4.6.28619.01 @BuiltBy: dlab14-…").
+pub(crate) fn file_version(path: &std::path::Path) -> Option<u64> {
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
+    let file = wide(&path.to_string_lossy());
+    unsafe {
+        let size = GetFileVersionInfoSizeW(pcwstr(&file), None);
+        if size == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; size as usize];
+        GetFileVersionInfoW(pcwstr(&file), 0, size, buf.as_mut_ptr() as *mut _).ok()?;
+        let root = wide("\\");
+        let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        if !VerQueryValueW(buf.as_ptr() as *const _, pcwstr(&root), &mut p, &mut len).as_bool() || p.is_null() || (len as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>() {
+            return None;
+        }
+        let f = &*(p as *const VS_FIXEDFILEINFO);
+        Some((f.dwFileVersionMS as u64) << 32 | f.dwFileVersionLS as u64)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::newer;
+
+    #[test]
+    fn file_version_reads_the_fixed_info() {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let v = super::file_version(&std::path::Path::new(&sys).join(r"System32\kernel32.dll")).unwrap();
+        assert!(v >> 48 >= 10, "{v:x}");
+        assert_eq!(super::file_version(std::path::Path::new(r"C:\no\such.dll")), None);
+    }
 
     #[test]
     fn versions_compare_numerically() {
