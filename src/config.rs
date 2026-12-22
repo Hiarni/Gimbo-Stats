@@ -489,8 +489,9 @@ impl Config {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
             // unreadable or broken: the user's choice is unknown, and no logon task with
             // administrator rights comes from a guess (the default turns it on); one already
-            // there is kept (the installer would delete it)
-            _ => Config { run_as_admin: admin_task_there(), ..Config::default() },
+            // there is kept (the installer would delete it). Not by this process's rights: an
+            // installer run as administrator would make one from them
+            _ => Config { run_as_admin: crate::admin::task_exists(&crate::admin::task_name()), ..Config::default() },
         }
     }
 
