@@ -1842,7 +1842,9 @@ impl Ui<'_> {
         let tight = n * (1 + normal_gap) > w - pad * 2;
         // hundreds of threads: one-pixel bars without gaps (two 128-thread CPUs)
         let core_gaps = (1..cores.len()).filter(|i| !smt.get(*i).cloned().unwrap_or(false)).count() as i32;
-        let gap_core = if !tight { normal_gap } else if n + core_gaps <= w - pad * 2 { 1 } else { 0 };
+        let breaks = if self.t.split_pe { breaks_at.iter().filter(|b| **b).count() as i32 } else { 0 };
+        let extra = self.t.s(4.0);
+        let gap_core = if !tight { normal_gap } else if n + core_gaps + breaks * (2 * extra + 2) <= w - pad * 2 { 1 } else { 0 };
         let gap_thread = if tight { 0 } else { self.t.s(1.0) };
         let gap_at = |i: usize| -> i32 {
             if i == 0 {
@@ -1854,8 +1856,6 @@ impl Ui<'_> {
             }
         };
         let gaps: i32 = (0..cores.len()).map(gap_at).sum();
-        let breaks = if self.t.split_pe { breaks_at.iter().filter(|b| **b).count() as i32 } else { 0 };
-        let extra = self.t.s(4.0);
         let per_break = 2 * extra + 1 + gap_core;
         let bw = ((w - pad * 2 - gaps - breaks * per_break) / n).max(1);
         let total = bw * n + gaps + breaks * per_break;
