@@ -151,8 +151,8 @@ struct App {
     layout_sig: String,
     /// floating mode: the strip is hidden while a full-screen game or presentation runs
     fullscreen_hidden: bool,
-    /// the window it is hidden for
-    fullscreen_by: HWND,
+    /// the window it is hidden for; None: not looked for yet
+    fullscreen_by: Option<HWND>,
     /// it is in front as well (not only left open beside the work on another monitor)
     fullscreen_front: bool,
     wm_taskbar_created: u32,
@@ -236,8 +236,8 @@ struct Strip {
     hover: Option<usize>,
     hover_tracked: bool,
     fullscreen_hidden: bool,
-    /// the window it is hidden for
-    fullscreen_by: HWND,
+    /// the window it is hidden for; None: not looked for yet
+    fullscreen_by: Option<HWND>,
     /// it is in front as well (not only left open beside the work on another monitor)
     fullscreen_front: bool,
     auto_floating: bool,
@@ -260,7 +260,7 @@ impl Strip {
             hover: None,
             hover_tracked: false,
             fullscreen_hidden: false,
-            fullscreen_by: HWND::default(),
+            fullscreen_by: None,
             fullscreen_front: false,
             auto_floating: false,
             attach_failures: 0,
@@ -296,6 +296,18 @@ enum Front {
     Elsewhere,
 }
 
+/// `covers`: it is full screen there; `nothing`: no window to speak of (none, the desktop, or an
+/// invisible one, the owner of an open menu, whose place says nothing); `other_monitor`.
+fn front_of(covers: bool, nothing: bool, other_monitor: bool) -> Front {
+    if covers {
+        Front::Covers
+    } else if nothing || other_monitor {
+        Front::Elsewhere
+    } else {
+        Front::Beside
+    }
+}
+
 /// The strip is hidden: something full screen is in front, or still fills the taskbar's monitor
 /// (`last_seen`: the window that hid the strip, with nothing over it) while the user works on
 /// another one.
@@ -306,8 +318,9 @@ fn full_screen_there(front: Front, last_seen: bool) -> bool {
 /// A full-screen Direct3D game or a presentation is in front: the shell says so, or the
 /// foreground window (not ours, not the desktop) covers the whole monitor of the taskbar
 /// (`tray`), taskbar included. Full screen on another monitor leaves the strip alone. `last`:
-/// the window that hid the strip, kept here. Returns (hide the strip, it is in front as well).
-fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> (bool, bool) {
+/// the window that hid the strip, kept here (None: a new strip, which looks once for a video
+/// already running). Returns (hide the strip, it is in front as well).
+fn fullscreen_active(own: HWND, tray: HWND, last: &mut Option<HWND>) -> (bool, bool) {
     unsafe {
         if let Ok(s) = SHQueryUserNotificationState() {
             // a presentation is shown everywhere; a game is checked by its window below (the
@@ -317,14 +330,13 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> (bool, bool) {
             }
         }
         let screen = (!tray.0.is_null()).then(|| MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST));
+        let last = last.get_or_insert_with(|| screen.map_or(HWND::default(), |s| full_screen_window(own, s)));
         let fg = GetForegroundWindow();
-        let front = if covers_monitor(fg, own, screen) {
-            Front::Covers
-        } else if fg.0.is_null() || matches!(window_class(fg).as_str(), "Progman" | "WorkerW") || screen.is_some_and(|s| MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != s) {
-            Front::Elsewhere
-        } else {
-            Front::Beside
-        };
+        let front = front_of(
+            covers_monitor(fg, own, screen),
+            fg.0.is_null() || !IsWindowVisible(fg).as_bool() || matches!(window_class(fg).as_str(), "Progman" | "WorkerW"),
+            screen.is_some_and(|s| MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != s),
+        );
         let covers = covers_monitor(*last, own, screen);
         let there = full_screen_there(front, covers && nothing_over(*last));
         // Start, search or Alt+Tab in front for a moment (topmost windows of the shell, some of
@@ -336,6 +348,22 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> (bool, bool) {
         }
         (there, front == Front::Covers)
     }
+}
+
+/// Styles of windows that lie over others without being one the user works in.
+const OVERLAY: u32 = WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0;
+
+/// The uppermost window that fills `screen`, in front or not; null when there is none.
+unsafe fn full_screen_window(own: HWND, screen: windows::Win32::Graphics::Gdi::HMONITOR) -> HWND {
+    let mut w = GetTopWindow(None).unwrap_or_default();
+    // (the order may change meanwhile: never more than this many steps)
+    for _ in 0..2000 {
+        if w.0.is_null() || (GetWindowLongW(w, GWL_EXSTYLE) as u32 & OVERLAY == 0 && covers_monitor(w, own, Some(screen))) {
+            return w;
+        }
+        w = GetWindow(w, GW_HWNDNEXT).unwrap_or_default();
+    }
+    HWND::default()
 }
 
 /// No other window lies over `h` on its monitor: neither one opened there since, nor the desktop
@@ -359,7 +387,7 @@ unsafe fn nothing_over(h: HWND) -> bool {
         }
         let desktop = matches!(window_class(w).as_str(), "Progman" | "WorkerW");
         let ex = GetWindowLongW(w, GWL_EXSTYLE) as u32;
-        if !desktop && ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 {
+        if !desktop && ex & OVERLAY != 0 {
             continue;
         }
         let mut rc = RECT::default();
@@ -711,7 +739,7 @@ fn main() {
             helper_popup: (None, false),
             layout_sig: String::new(),
             fullscreen_hidden: false,
-            fullscreen_by: HWND::default(),
+            fullscreen_by: None,
             fullscreen_front: false,
             wm_taskbar_created,
             wm_shellhook,
@@ -1133,13 +1161,20 @@ impl App {
         self.fullscreen_front = front;
         if fs != self.fullscreen_hidden {
             self.fullscreen_hidden = fs;
+            if !fs {
+                // not drawn while hidden: the values of now, not those from before the game
+                self.render_strip();
+            }
             unsafe {
                 // (back only where the taskbar is: an auto-hidden one may still be slid away)
                 let away = self.taskbar.as_ref().is_some_and(|t| t.slid_away());
                 let _ = ShowWindow(self.bar, if fs || away { SW_HIDE } else { SW_SHOWNA });
             }
             if fs {
-                self.popup.hide("fullscreen");
+                // (a panel opened from the strip of another monitor stays)
+                if tray == self.popup_tray {
+                    self.popup.hide("fullscreen");
+                }
                 log!("full-screen application in front: strip hidden");
             } else {
                 log!("full-screen application gone: strip back");
@@ -1160,6 +1195,7 @@ impl App {
         self.bar = HWND::default();
         // the new window starts visible; the full-screen check hides it again if need be
         self.fullscreen_hidden = false;
+        self.fullscreen_by = None;
         self.floating = true;
         self.taskbar = taskbar::reopen(self.taskbar.as_ref(), true);
         self.watch_floating(true);
@@ -4054,8 +4090,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_menu_of_our_own_does_not_end_a_full_screen_video() {
+        // the menu's owner is an invisible window at 0,0: on the video's monitor by its place only
+        assert!(full_screen_there(front_of(false, true, false), true));
+        assert!(full_screen_there(front_of(false, false, true), true));
+        assert!(full_screen_there(front_of(true, false, false), false));
+        // a real window on the video's monitor
+        assert!(!full_screen_there(front_of(false, false, false), true));
+    }
+
+    #[test]
     fn the_strip_stays_hidden_while_another_monitor_is_used() {
-        use super::{full_screen_there, Front};
         assert!(full_screen_there(Front::Covers, false));
         // a click on the second monitor: the video still fills the first one
         assert!(full_screen_there(Front::Elsewhere, true));
