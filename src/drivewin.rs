@@ -136,7 +136,7 @@ pub fn attr_name(a: &SmartAttr) -> (String, String) {
 }
 
 /// The value of a SMART attribute as people read it: hours, °C, %, or the count.
-pub fn attr_value(a: &SmartAttr) -> String {
+pub fn attr_value(a: &SmartAttr, nvme: bool) -> String {
     let low = a.raw & 0xFFFF_FFFF;
     match a.kind.as_str() {
         "PowerOnHours" => tf("smart.hours", &[("v", &format_int(low))]),
@@ -145,8 +145,9 @@ pub fn attr_value(a: &SmartAttr) -> String {
         "PercentageUsed" | "AvailableSpare" | "AvailableSpareThreshold" => format!("{} %", a.raw),
         "RemainingLife" | "MediaWearoutIndicator" | "AvailableReservedSpace" if a.current > 0 => format!("{} %", a.current),
         "CriticalWarning" if a.raw == 0 => t("smart.none"),
-        // NVMe counts data in units of 1000 sectors of 512 bytes
-        "HostDataRead" | "HostDataWritten" => format_bytes(a.raw.saturating_mul(512_000)),
+        // NVMe counts data in units of 1000 sectors of 512 bytes; a SATA drive in the maker's own
+        // (sectors, GB, 32 MB), so its raw count is shown
+        "HostDataRead" | "HostDataWritten" if nvme => format_bytes(a.raw.saturating_mul(512_000)),
         "WarningCompositeTemperatureTime" | "CriticalCompositeTemperatureTime" | "ControllerBusyTime" => tf("units.minutes", &[("m", &format_int(a.raw))]),
         _ => format_int(if a.raw > u32::MAX as u64 && SMART_ZERO.contains(&a.kind.as_str()) { low } else { a.raw }),
     }
@@ -190,12 +191,18 @@ pub fn disk_kind(d: &PhysicalDisk) -> String {
     parts.join(" \u{00B7} ")
 }
 
+/// The model of drive `selected` while it is the one shown before (`model`; None: just chosen).
+fn still_there(disks: &[PhysicalDisk], selected: Option<u32>, model: Option<&str>) -> Option<String> {
+    disks.iter().find(|d| Some(d.index) == selected).filter(|d| model.is_none_or(|m| m == d.model)).map(|d| d.model.clone())
+}
+
 pub struct DriveWin {
     pub page: PageWin,
     /// the drive shown on the right (PhysicalDrive number); None: the first one
     selected: Option<u32>,
-    /// `key` of the drive `selected` showed: another drive later given its number is not it
-    selected_key: Option<String>,
+    /// the model `selected` showed: another drive later given its number is not it (not its
+    /// `key`, which changes when a second drive of the model comes or goes)
+    selected_model: Option<String>,
     /// drive cards on the left
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
@@ -239,15 +246,18 @@ impl Page for DriveWin {
 impl DriveWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
         let page = PageWin::new(hinstance, class, &t("drives.title"), (W_DIP, H_DIP), (MIN_W_DIP, MIN_H_DIP))?;
-        Some(Self { page, selected: None, selected_key: None, hits: Vec::new(), tips: Vec::new() })
+        Some(Self { page, selected: None, selected_model: None, hits: Vec::new(), tips: Vec::new() })
     }
 
     /// Bring the window up on drive `select` (None: keep the one shown).
     pub fn show(&mut self, light: bool, base: &Theme, cfg: &Config, m: &MetricsData, select: Option<u32>) {
-        if select.is_some() && select != self.selected {
+        if select.is_some() {
+            if select != self.selected {
+                self.page.scroll = 0;
+            }
+            // chosen now: also when another drive has this number since the window was closed
             self.selected = select;
-            self.selected_key = None;
-            self.page.scroll = 0;
+            self.selected_model = None;
         }
         if self.page.open(&t("drives.title"), light, cfg.traffic_font_scale, &cfg.drives_window) {
             self.render(base, cfg, m, false);
@@ -276,7 +286,7 @@ impl DriveWin {
         if let Some((_, i)) = self.hits.iter().find(|(r, _)| rect_has(r, x, y)) {
             if self.selected != Some(*i) {
                 self.selected = Some(*i);
-                self.selected_key = None;
+                self.selected_model = None;
                 self.page.scroll = 0;
             }
             self.page.invalidate();
@@ -295,9 +305,9 @@ impl DriveWin {
         let Some(mut f) = self.page.begin(base, cfg.traffic_font_scale) else { return };
         // a drive that was unplugged: the first one is shown, also when another drive later gets
         // its number
-        match m.disks.iter().find(|d| Some(d.index) == self.selected) {
-            Some(d) if self.selected_key.as_ref().is_none_or(|k| *k == d.key) => self.selected_key = Some(d.key.clone()),
-            _ => (self.selected, self.selected_key) = (None, None),
+        self.selected_model = still_there(&m.disks, self.selected, self.selected_model.as_deref());
+        if self.selected_model.is_none() {
+            self.selected = None;
         }
         let (w, h, pad) = (f.w, f.h, f.pad);
         let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
@@ -630,9 +640,9 @@ fn table(ui: &mut Ui, s: &SmartDrive, x0: i32, w: i32, y: i32) -> i32 {
             let name = attr_name(a).0;
             if norm {
                 let n = |v: u8| if v == 0 && a.current == 0 { "\u{2013}".to_string() } else { v.to_string() };
-                vec![id, name, n(a.current), n(a.worst), n(a.threshold), attr_value(a)]
+                vec![id, name, n(a.current), n(a.worst), n(a.threshold), attr_value(a, s.nvme)]
             } else {
-                vec![id, name, attr_value(a)]
+                vec![id, name, attr_value(a, s.nvme)]
             }
         })
         .collect();
@@ -707,12 +717,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_drive_chosen_stays_when_a_twin_comes_or_goes() {
+        let disks = |v: &[(u32, &str)]| {
+            let mut d: Vec<PhysicalDisk> = v.iter().map(|(i, m)| PhysicalDisk { index: *i, model: (*m).into(), ..Default::default() }).collect();
+            crate::metrics::disks::set_keys(&mut d);
+            d
+        };
+        let shown = still_there(&disks(&[(1, "X"), (2, "X")]), Some(2), None);
+        assert_eq!(still_there(&disks(&[(2, "X")]), Some(2), shown.as_deref()), shown);
+        // gone, or its number given to another model: the first drive
+        assert_eq!(still_there(&disks(&[(1, "X")]), Some(2), shown.as_deref()), None);
+        assert_eq!(still_there(&disks(&[(2, "Y")]), Some(2), shown.as_deref()), None);
+        // chosen anew by its card: whatever has the number now
+        assert_eq!(still_there(&disks(&[(2, "Y")]), Some(2), None).as_deref(), Some("Y"));
+    }
+
+    #[test]
     fn smart_values_read_like_people_say_them() {
+        let attr_value = |a: &SmartAttr| super::attr_value(a, true);
         let a = |kind: &str, cur: u8, thr: u8, raw: u64| SmartAttr { id: 1, kind: kind.into(), name: String::new(), current: cur, worst: cur, threshold: thr, raw };
         assert_eq!(attr_value(&a("CompositeTemperature", 0, 0, 314)), "41 \u{00B0}C");
         assert_eq!(attr_value(&a("AirflowTemperature", 64, 0, 0x2A_0024)), "36 \u{00B0}C");
         assert_eq!(attr_value(&a("PercentageUsed", 0, 0, 3)), "3 %");
-        assert_eq!(attr_value(&a("HostDataWritten", 0, 0, 0)), format_bytes(0));
+        assert_eq!(attr_value(&a("HostDataWritten", 0, 0, 2000)), format_bytes(1_024_000_000));
+        // a SATA drive's own unit (sectors, GB): the raw count, not 1000 times too much
+        assert_eq!(super::attr_value(&a("HostDataWritten", 99, 0, 19_531_250_000), false), format_int(19_531_250_000));
         assert_eq!(attr_level(&a("ReallocatedSectorsCount", 100, 10, 0)), 0);
         assert_eq!(attr_level(&a("ReallocatedSectorsCount", 100, 10, 8)), 1);
         assert_eq!(attr_level(&a("ReallocatedSectorsCount", 9, 10, 300)), 2);
