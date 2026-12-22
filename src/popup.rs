@@ -144,7 +144,6 @@ pub struct Popup {
     pub hidden_at: Option<Instant>,
     anchor: RECT,
     tray: RECT,
-    light: bool,
     /// the best background this Windows offers (Layered when DWM refused)
     native: crate::backdrop::Mode,
     /// the background in use: `native`, or the accent policy for "more transparent"
@@ -301,7 +300,6 @@ impl Popup {
             hidden_at: None,
             anchor: RECT::default(),
             tray: RECT::default(),
-            light: false,
         })
     }
 
@@ -661,7 +659,6 @@ impl Popup {
         if !self.visible {
             return;
         }
-        self.light = light;
         let pad = t.s(PAD_DIP);
         // the layered window gets no DWM shadow: a soft one is painted around the card instead
         let layered = self.native == crate::backdrop::Mode::Layered;
