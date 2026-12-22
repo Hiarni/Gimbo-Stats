@@ -439,6 +439,12 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
     let current = std::env::current_exe().ok();
     let Some(exe) = exe.map(Path::to_path_buf).or(current.clone()) else { return false };
     let this = current.as_deref() == Some(exe.as_path());
+    // a copy that never runs elevated does not take the logon task (nor remove the installed
+    // copy's: without the admin option the task part below would)
+    if admin && this && unsafe_portable() {
+        crate::log!("autostart: not changed from a copy in a folder any program can change");
+        return false;
+    }
     let elevated = is_elevated();
     // the task part, directly when allowed, otherwise through a UAC prompt
     let task = |want: bool| -> bool {
@@ -485,6 +491,12 @@ pub fn autostart_enabled() -> bool {
 
 /// The program folder when this account can change it (any program could swap the elevated
 /// copy), else None. Elevated every folder is writable, so only the protected ones count as safe.
+/// A copy that is not installed, in a folder any program can change (a ZIP opened in Explorer
+/// runs from %TEMP%): it never runs with administrator rights.
+pub fn unsafe_portable() -> bool {
+    !crate::install::installed_here() && unsafe_location().is_some()
+}
+
 pub fn unsafe_location() -> Option<PathBuf> {
     static UNSAFE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     UNSAFE

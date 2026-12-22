@@ -448,10 +448,7 @@ fn main() {
     // (not on the defaults of a file that could not be read: the option may well be off)
     // (never for a copy that is not installed, in a folder any program can change: a ZIP opened
     // in Explorer runs from %TEMP%, and the settings file is shared with the installed copy)
-    let unsafe_copy = !install::installed_here() && admin::unsafe_location().is_some();
-    if first_run && unsafe_copy {
-        cfg.run_as_admin = false;
-    }
+    let unsafe_copy = admin::unsafe_portable();
     if cfg.run_as_admin && unsafe_copy && !admin::is_elevated() {
         log!("not restarting with administrator rights: this copy lies in a folder any program can change");
     }
@@ -1854,6 +1851,12 @@ impl App {
                     return;
                 }
                 let (admin_on, owner) = (self.cfg.run_as_admin, self.settings.hwnd.0 as isize);
+                if admin_on && admin::unsafe_portable() {
+                    BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+                    let dir = admin::unsafe_location().unwrap_or_default();
+                    settings_message(self.settings.hwnd, &i18n::tf("settings.run_as_admin_portable", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
+                    return;
+                }
                 let started = std::thread::Builder::new().name("autostart".into()).spawn(move || {
                     unsafe {
                         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
@@ -3113,6 +3116,11 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                 Some(settings::Effect::ConfigReset) => config_reset(hwnd),
                 // turning on administrator rights for a copy in a folder this account can change:
                 // warn first (a message box has its own message loop: outside the borrow too)
+                // a copy that is not installed never runs elevated: only the note
+                Some(settings::Effect::RunAsAdmin(true)) if admin::unsafe_portable() => {
+                    let dir = admin::unsafe_location().unwrap_or_default();
+                    settings_message(hwnd, &i18n::tf("settings.run_as_admin_portable", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
+                }
                 Some(settings::Effect::RunAsAdmin(true)) if admin::unsafe_location().is_some() => {
                     let dir = admin::unsafe_location().unwrap_or_default();
                     let text = wide(&i18n::tf("settings.run_as_admin_warn", &[("dir", &dir.display().to_string())]));
