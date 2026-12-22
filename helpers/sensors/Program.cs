@@ -565,7 +565,11 @@ sealed class DriveWorker
     {
         var own = MarkerOf(drive, kind);
         if (File.Exists(own) && SameDrive(File.ReadAllText(own), name)) return own;
-        foreach (var f in Directory.GetFiles(Log.Dir(), $"GimboStats.Sensors.drive*.{kind}"))
+        // elevated, the markers left before in the user's folder are only read: one planted
+        // there at most makes a drive be read through Windows
+        var dirs = new List<string> { Log.Dir() };
+        if (Log.Elevated) dirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GimboStats"));
+        foreach (var f in dirs.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, $"GimboStats.Sensors.drive*.{kind}")))
         {
             string text;
             try { text = File.ReadAllText(f); } catch { continue; }
