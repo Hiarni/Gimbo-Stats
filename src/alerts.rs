@@ -240,6 +240,11 @@ impl Alerts {
             };
             if bad {
                 let who = subject(rule.metric, m);
+                // a drive named before that has room again is new when it fills up next time
+                if rule.metric == Metric::DiskFree {
+                    let room = (rule.threshold + hysteresis(rule)) * GIB;
+                    st.named.retain(|n| !m.fixed_drives.iter().any(|d| d.name == *n && d.free as f32 >= room));
+                }
                 if st.fired && who.as_ref().is_some_and(|w| !st.named.contains(w)) {
                     st.fired = false;
                     st.held = 0.0;
@@ -413,6 +418,12 @@ mod tests {
             m.low_drive = Some(Drive { name: "D:".into(), ..drive(3.5) });
             assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
         }
+        // C: cleaned up for weeks while D: stays low, then full again: a card for C:
+        m.fixed_drives = vec![drive(100.0), Drive { name: "D:".into(), ..drive(3.5) }];
+        assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
+        m.fixed_drives[0] = drive(3.0);
+        m.low_drive = Some(drive(3.0));
+        assert_eq!(a.evaluate(&rules, &m, 60.0, false).len(), 1);
         assert_eq!(Metric::DiskFree.format(10.0), "10 GB");
         assert_eq!(Metric::DiskFree.settings_uri(), Some("ms-settings:storagesense"));
     }

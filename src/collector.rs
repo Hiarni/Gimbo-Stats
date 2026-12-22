@@ -313,7 +313,10 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                                     helper.restart();
                                 }
                             }
-                            Chore::LowDrive(d) => metrics.data.low_drive = d,
+                            Chore::FixedDrives(list) => {
+                                metrics.data.low_drive = list.iter().min_by_key(|d| d.free).cloned();
+                                metrics.data.fixed_drives = list;
+                            }
                             Chore::Drives(list, letters) => metrics.set_drives(list, &letters),
                             Chore::Temps(t) => metrics.set_disk_temps(t),
                         }
@@ -430,7 +433,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
 /// and the taskbar must not stand still meanwhile.
 enum Chore {
     Disks(Vec<crate::metrics::disks::PhysicalDisk>),
-    LowDrive(Option<crate::metrics::drives::Drive>),
+    FixedDrives(Vec<crate::metrics::drives::Drive>),
     Drives(Vec<crate::metrics::drives::Drive>, Vec<(String, u32)>),
     Temps(Vec<(u32, Option<f32>, Option<bool>)>),
 }
@@ -457,7 +460,7 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
         for n in 0u64.. {
             let mut out = Vec::new();
             if n % 60 == 0 {
-                out.push(Chore::LowDrive(crate::metrics::drives::lowest_fixed()));
+                out.push(Chore::FixedDrives(crate::metrics::drives::fixed()));
             }
             // the disks were found at the start
             if RESCAN.swap(false, Relaxed) || (n > 0 && n % 60 == 0) {

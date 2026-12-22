@@ -123,12 +123,12 @@ pub fn letters_by_disk() -> Vec<(String, u32)> {
     out
 }
 
-/// The local fixed drive with the least free space, for the disk-space alert. Removable and
-/// optical drives are not touched; volumes under 1 GB (small vendor partitions) and cloud drives
-/// (see `virtual_drive`) are skipped.
-pub fn lowest_fixed() -> Option<Drive> {
+/// The local fixed drives with their free space, for the disk-space alert. Removable and optical
+/// drives are not touched; volumes under 1 GB (small vendor partitions) and cloud drives (see
+/// `virtual_drive`) are skipped.
+pub fn fixed() -> Vec<Drive> {
     let mask = unsafe { GetLogicalDrives() };
-    let mut best: Option<Drive> = None;
+    let mut out = Vec::new();
     for i in 0..26 {
         if mask & (1 << i) == 0 {
             continue;
@@ -144,12 +144,10 @@ pub fn lowest_fixed() -> Option<Drive> {
             if GetDiskFreeSpaceExW(pcwstr(&root), None, Some(&mut total), Some(&mut free)).is_err() || total < 1 << 30 {
                 continue;
             }
-            if best.as_ref().is_none_or(|b| free < b.free) {
-                best = Some(Drive { name: format!("{letter}:"), label: String::new(), kind: "", fs: String::new(), readonly: false, free, total });
-            }
+            out.push(Drive { name: format!("{letter}:"), label: String::new(), kind: "", fs: String::new(), readonly: false, free, total });
         }
     }
-    best
+    out
 }
 
 pub fn list() -> Vec<Drive> {

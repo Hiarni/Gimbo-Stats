@@ -111,6 +111,8 @@ pub struct MetricsData {
     pub mem_growth: Option<growth::Grower>,
     /// the local fixed drive with the least free space; read once a minute (disk-space alert)
     pub low_drive: Option<drives::Drive>,
+    /// all of them, read with it
+    pub fixed_drives: Vec<drives::Drive>,
     /// CPU package temperature, if a sensor source has one
     pub cpu_temp: Option<f32>,
     /// current clock per displayed core, MHz; empty when unknown
