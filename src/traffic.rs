@@ -735,10 +735,7 @@ fn write_file(p: &std::path::Path, text: &str, known: Option<Stamp>) -> std::io:
             crate::log!("traffic: traffic.csv was changed by another program, kept as traffic.csv.bad");
             let _ = std::fs::copy(p, p.with_extension("csv.bad"));
         }
-        if now.is_some() {
-            let _ = std::fs::rename(p, p.with_extension("csv.bak"));
-        }
-        std::fs::rename(&tmp, p)
+        put_in_place(&tmp, p)
     })
     .inspect_err(|_| {
         // only a write cut short between the two renames may leave it (`load_from` takes it when
@@ -748,6 +745,18 @@ fn write_file(p: &std::path::Path, text: &str, known: Option<Stamp>) -> std::io:
         }
     })?;
     Ok(stamp(p))
+}
+
+/// `tmp` takes the place of `p`, which stays as traffic.csv.bak. If it cannot, `p` comes back:
+/// with traffic.csv missing, a next `tmp` cut short by a power failure would be read as the file.
+fn put_in_place(tmp: &std::path::Path, p: &std::path::Path) -> std::io::Result<()> {
+    let bak = p.with_extension("csv.bak");
+    let moved = p.exists() && std::fs::rename(p, &bak).is_ok();
+    std::fs::rename(tmp, p).inspect_err(|_| {
+        if moved {
+            let _ = std::fs::rename(&bak, p);
+        }
+    })
 }
 
 /// What the network popup shows.
@@ -857,6 +866,23 @@ mod tests {
         std::fs::write(&p, "v,1\nrestored\n").unwrap();
         write_file(&p, "v,1\nours 4\n", Some(MISSING)).unwrap();
         assert_eq!(std::fs::read_to_string(p.with_extension("csv.bad")).unwrap(), "v,1\nrestored\n");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_file_comes_back_when_the_new_one_cannot_take_its_place() {
+        let d = std::env::temp_dir().join(format!("gs-traffic-back-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (p, tmp) = (d.join("traffic.csv"), d.join("traffic.csv.tmp"));
+        std::fs::write(&p, "v,1\nold\n").unwrap();
+        // (no .tmp: the second rename fails)
+        assert!(put_in_place(&tmp, &p).is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "v,1\nold\n");
+        std::fs::write(&tmp, "v,1\nnew\n").unwrap();
+        put_in_place(&tmp, &p).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "v,1\nnew\n");
+        assert_eq!(std::fs::read_to_string(p.with_extension("csv.bak")).unwrap(), "v,1\nold\n");
         let _ = std::fs::remove_dir_all(&d);
     }
 
