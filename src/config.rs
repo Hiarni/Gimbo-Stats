@@ -456,7 +456,9 @@ impl Config {
                     // no restart with admin rights comes from the defaults meanwhile
                     UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
                     *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((e.to_string(), copied));
-                    Config::default()
+                    // saved later as the new file: no logon task with administrator rights comes
+                    // from a guess (the default turns it on), as in `load_readonly`
+                    Config { run_as_admin: false, ..Config::default() }
                 }
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
