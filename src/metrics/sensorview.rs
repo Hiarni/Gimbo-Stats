@@ -232,10 +232,11 @@ pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
     (one.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(one[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name)))).then(|| one[0])
 }
 
-/// Integrated graphics by name alone ("Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics").
+/// Integrated graphics by name alone ("Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics",
+/// "AMD Radeon(TM) RX Vega 11 Graphics"); a "Radeon RX 7800 XT" is a card of its own.
 fn integrated_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.contains("intel") && !n.contains("arc")) || (n.contains("radeon") && n.contains("graphics") && !n.contains(" rx"))
+    (n.contains("intel") && !n.contains("arc")) || (n.contains("radeon") && n.contains("graphics") && (!n.contains(" rx") || n.contains(" rx vega")))
 }
 
 fn gpu_maker(name: &str) -> Option<&'static str> {
@@ -273,7 +274,7 @@ fn gpu_power(rs: &[&Reading]) -> Option<f32> {
 /// Integrated graphics draw from the CPU package: counting them would add their power twice.
 /// Core Ultra's "Intel Arc Graphics" is one too (the helper marks it in its identifier).
 pub fn integrated_gpu(r: &Reading, name: &str) -> bool {
-    r.id.starts_with("/gpu-intel-integrated") || (r.hw_type == "GpuIntel" && !name.contains("Arc")) || (r.hw_type == "GpuAmd" && name.contains("Graphics"))
+    r.id.starts_with("/gpu-intel-integrated") || integrated_name(name)
 }
 
 /// Best first; shared with `MetricsData::apply_helper` so strip and panel show the same sensor.
@@ -669,6 +670,23 @@ mod tests {
 
     fn r(hw_type: &str, hw: &str, kind: &str, name: &str, value: f32) -> Reading {
         Reading { hw_type: hw_type.into(), hw: hw.into(), kind: kind.into(), name: name.into(), value, id: String::new() }
+    }
+
+    #[test]
+    fn integrated_graphics_by_one_rule() {
+        let igpu = |t: &str, n: &str| integrated_gpu(&r(t, n, "Power", "GPU Package", 5.0), n);
+        assert!(igpu("GpuAmd", "AMD Radeon(TM) Graphics"));
+        assert!(igpu("GpuAmd", "AMD Radeon(TM) RX Vega 11 Graphics"));
+        assert!(igpu("GpuIntel", "Intel(R) UHD Graphics 770"));
+        assert!(!igpu("GpuAmd", "AMD Radeon RX 7800 XT Graphics"));
+        assert!(!igpu("GpuIntel", "Intel(R) Arc(TM) A770 Graphics"));
+        assert!(!igpu("GpuNvidia", "NVIDIA GeForce RTX 4070"));
+        // Core Ultra's Arc graphics, marked by the helper
+        let mut arc = r("GpuIntel", "Intel(R) Arc(TM) Graphics", "Power", "GPU Package", 5.0);
+        arc.id = "/gpu-intel-integrated/0/power/0".into();
+        assert!(integrated_gpu(&arc, "Intel(R) Arc(TM) Graphics"));
+        // the Vega iGPU is not taken for the main card next to a GeForce
+        assert!(integrated_name("AMD Radeon(TM) RX Vega 11 Graphics"));
     }
 
     #[test]
