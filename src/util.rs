@@ -21,6 +21,11 @@ pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Text for an XML attribute or element (task definitions, notifications).
+pub fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
 pub fn pcwstr(buf: &[u16]) -> PCWSTR {
     PCWSTR::from_raw(buf.as_ptr())
 }

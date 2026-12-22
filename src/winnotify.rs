@@ -58,15 +58,11 @@ pub fn unregister() {
     }
 }
 
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
 /// The notification's XML: a title and one text line per body line.
 fn xml(id: u32, title: &str, body: &str) -> String {
-    let mut x = format!("<toast launch=\"{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text>", escape(title));
+    let mut x = format!("<toast launch=\"{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text>", crate::util::xml_escape(title));
     for line in body.lines().filter(|l| !l.trim().is_empty()).take(2) {
-        x.push_str(&format!("<text>{}</text>", escape(line)));
+        x.push_str(&format!("<text>{}</text>", crate::util::xml_escape(line)));
     }
     x.push_str("</binding></visual></toast>");
     x

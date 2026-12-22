@@ -160,10 +160,6 @@ pub fn run_task() -> bool {
     run_schtasks(&["/Run", "/TN", &task_name()])
 }
 
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
 /// The command line arguments every copy started for this one gets: the settings home, when it
 /// is not the default one (an elevated process does not inherit the environment).
 pub fn home_args() -> Vec<String> {
@@ -225,10 +221,10 @@ pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
   </Actions>
 </Task>
 "#,
-        xml_escape(&exe.display().to_string()),
-        xml_escape(&args),
-        xml_escape(&dir),
-        sid = xml_escape(sid),
+        crate::util::xml_escape(&exe.display().to_string()),
+        crate::util::xml_escape(&args),
+        crate::util::xml_escape(&dir),
+        sid = crate::util::xml_escape(sid),
     )
 }
 
