@@ -1583,7 +1583,9 @@ impl App {
             self.reload_changed_file();
         } else if config::unread() && Config::path().parent().is_some_and(|d| d.is_dir()) && !Config::path().exists() {
             // the folder was not there at start and has come without a settings file: a first start
+            // (the administrator option saved is the guess; a later change by hand is one)
             config::read_ok();
+            let _ = config::take_guessed_admin();
             self.cfg.save();
         } else if (!self.settings.dragging() && !self.settings.editing() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
             // typed or dragged in the settings; a save that failed (a held file) tried again now and then
