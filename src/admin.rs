@@ -80,6 +80,19 @@ pub fn system_exe(name: &str) -> PathBuf {
     system.join(name)
 }
 
+/// Elevated: %SystemRoot% and %windir% from Windows itself. The user can set both
+/// (HKCU\Environment), and COM builds the paths of system DLLs from them (WMI, audio, UI
+/// Automation), in this process and in the helper it starts.
+pub fn pin_windows_dir() {
+    if !is_elevated() {
+        return;
+    }
+    if let Some(windows) = system_exe("").components().as_path().parent() {
+        std::env::set_var("SystemRoot", windows);
+        std::env::set_var("windir", windows);
+    }
+}
+
 fn schtasks() -> PathBuf {
     system_exe("schtasks.exe")
 }

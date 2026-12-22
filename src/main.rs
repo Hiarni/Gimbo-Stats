@@ -417,6 +417,7 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
 }
 
 fn main() {
+    admin::pin_windows_dir();
     util::start_stamp();
     let args = take_start_args(std::env::args().skip(1).collect());
     if cli::run(&args) {
