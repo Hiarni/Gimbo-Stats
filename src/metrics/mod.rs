@@ -124,6 +124,8 @@ pub struct MetricsData {
     pub helper_enabled: bool,
     /// the helper stopped by itself and is about to be started again
     pub helper_restarting: bool,
+    /// the helper keeps failing to start or to run (`Supervisor::failing`)
+    pub helper_failing: bool,
     /// average and peak of every row of the sensors panel since the start
     pub sensor_stats: sensorview::SensorStats,
     /// SMART data per drive from the helper (kept while the disk window is closed)

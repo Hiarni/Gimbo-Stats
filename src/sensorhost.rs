@@ -400,6 +400,12 @@ impl Supervisor {
     pub fn restarting(&self) -> bool {
         self.stopped && self.host.is_none()
     }
+
+    /// Three starts in a row failed or stopped before running long (no .NET 4.8, the file
+    /// removed, a crash at every start): its values are not on the way, they are missing.
+    pub fn failing(&self) -> bool {
+        self.failures >= 3
+    }
 }
 
 impl Drop for SensorHost {

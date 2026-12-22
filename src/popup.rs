@@ -3491,13 +3491,20 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
 /// The sensor helper is on but has sent nothing yet (starting, restarting, just woken up): its
 /// values are on the way, not missing.
 fn sensors_pending(m: &MetricsData) -> bool {
-    m.helper_enabled && (m.helper_restarting || !m.helper.running || m.helper.waiting)
+    m.helper_enabled && !helper_failing(m) && (m.helper_restarting || !m.helper.running || m.helper.waiting)
+}
+
+/// The helper keeps failing and is not running now (one that runs after all is waited for).
+fn helper_failing(m: &MetricsData) -> bool {
+    m.helper_failing && !m.helper.running
 }
 
 /// What the sensor helper is doing, for the sensors window and the settings; `on`: the option.
 pub fn helper_status(m: &MetricsData, on: bool) -> String {
     if !on {
         t("popup.helper_off")
+    } else if helper_failing(m) {
+        t("popup.helper_failing")
     } else if m.helper_restarting {
         t("popup.helper_restarting")
     } else if !m.helper.running {

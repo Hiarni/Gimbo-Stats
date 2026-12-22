@@ -352,6 +352,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     }
                     metrics.data.helper_enabled = settings.lhm;
                     metrics.data.helper_restarting = helper.restarting();
+                    metrics.data.helper_failing = helper.failing();
                     if settings.capture {
                         if Instant::now() >= capture_at {
                             capture_at = Instant::now() + Duration::from_secs(5);
