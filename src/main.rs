@@ -2256,12 +2256,24 @@ impl App {
             }
         };
         match Config::parse(&text) {
-            Ok(c) => {
+            Ok(mut c) => {
                 log!("config.toml changed on disk: taken over");
                 config::read_ok();
                 // fixed by hand meanwhile: the old notice is no longer true
                 self.broken_notice = None;
+                // the administrator option moves the logon task: off as in the settings; on only
+                // there (it asks through UAC and warns about unsafe folders)
+                let wanted = c.run_as_admin;
+                c.run_as_admin = self.cfg.run_as_admin;
                 self.apply_config(c, false);
+                if wanted != self.cfg.run_as_admin {
+                    if wanted {
+                        log!("config.toml: run_as_admin turned on by hand, kept off (the settings turn it on)");
+                        self.cfg.save();
+                    } else {
+                        self.set_run_as_admin(false);
+                    }
+                }
             }
             Err(e) => {
                 let detail = parse_error_detail(&e.to_string());
