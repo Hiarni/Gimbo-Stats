@@ -300,10 +300,8 @@ impl Store {
                 *self = Store { adapters, ..Store::default() };
             }
             Some((from, to)) => {
-                // a data-cap warning of a period that starts in the range can come again
-                if self.warned.0 >= from && self.warned.0 <= to {
-                    self.warned = (0, 0);
-                }
+                // the data-cap warning stays: still past the mark it is not repeated, below it
+                // the next crossing warns again (check_traffic_cap)
                 self.days.retain(|d, _| *d < from || *d > to);
                 self.hours.retain(|k, _| (k.div_euclid(24) as Day) < from || (k.div_euclid(24) as Day) > to);
                 self.since = self.days.keys().next().copied();
@@ -852,13 +850,11 @@ mod tests {
     }
 
     #[test]
-    fn resetting_the_warned_period_allows_the_warning_again() {
+    fn resetting_days_keeps_the_data_cap_warning_given() {
         let mut s = sample();
         let d = day_of(2026, 11, 30);
-        s.reset(Some((d + 1, d + 5)));
-        assert_eq!(s.warned, (d, 80));
         s.reset(Some((d, d)));
-        assert_eq!(s.warned, (0, 0));
+        assert_eq!(s.warned, (d, 80));
     }
 
     #[test]
