@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW};
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::core::PCWSTR;
@@ -61,6 +61,20 @@ pub fn reg_sz(root: windows::Win32::System::Registry::HKEY, subkey: &str, value:
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// Write the text `value` named `name` under HKCU\\`subkey` (made if missing).
+pub fn set_reg_sz(subkey: &str, name: &str, value: &str) -> bool {
+    let (k, n, v) = (wide(subkey), wide(name), wide(value));
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32) == ERROR_SUCCESS }
+}
+
+/// Remove HKCU\\`subkey` with everything below it.
+pub fn delete_reg_tree(subkey: &str) {
+    let k = wide(subkey);
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
+    }
 }
 
 /// Process creation flag: a console program runs without a window.
@@ -469,19 +483,15 @@ pub fn run_entry_target() -> Option<String> {
 /// Start `exe` (None: this copy) with the user's Windows sign-in (HKCU Run), or stop doing so.
 /// `admin::set_autostart` decides between this and the logon task of the administrator option.
 pub fn set_run_entry(exe: Option<&std::path::Path>, enable: bool) -> bool {
-    let k = wide(RUN_KEY);
-    let v = wide(RUN_VALUE);
-    unsafe {
-        if enable {
-            let current = std::env::current_exe();
-            let Some(exe) = exe.or(current.as_deref().ok()) else { return false };
-            let data = wide(&format!("\"{}\"", exe.display()));
-            RegSetKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v), REG_SZ.0, Some(data.as_ptr() as *const _), (data.len() * 2) as u32) == ERROR_SUCCESS
-        } else {
-            // already gone counts as done
-            let r = RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v));
-            r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND
-        }
+    if enable {
+        let current = std::env::current_exe();
+        let Some(exe) = exe.or(current.as_deref().ok()) else { return false };
+        set_reg_sz(RUN_KEY, RUN_VALUE, &format!("\"{}\"", exe.display()))
+    } else {
+        let (k, v) = (wide(RUN_KEY), wide(RUN_VALUE));
+        // already gone counts as done
+        let r = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&v)) };
+        r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND
     }
 }
 

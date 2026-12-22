@@ -4,13 +4,11 @@
 //! (`install.rs`); without the shortcut Windows shows no banner, so a copy that is not installed
 //! keeps the own card. A click posts the notification's launch-argument id to the hidden window.
 
-use crate::util::{pcwstr, wide};
 use windows::core::{IInspectable, Interface, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 pub const AUMID: &str = "Hiarni.GimboStats";
@@ -42,20 +40,12 @@ fn register() {
 }
 
 fn set_sz(name: &str, value: &str) {
-    let k = wide(AUMID_KEY);
-    let n = wide(name);
-    let v = wide(value);
-    unsafe {
-        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32);
-    }
+    crate::util::set_reg_sz(AUMID_KEY, name, value);
 }
 
 /// Removes the app id (uninstall).
 pub fn unregister() {
-    let k = wide(AUMID_KEY);
-    unsafe {
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
-    }
+    crate::util::delete_reg_tree(AUMID_KEY);
 }
 
 /// The notification's XML: a title and one text line per body line.

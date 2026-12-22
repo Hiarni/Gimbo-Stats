@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::util::{pcwstr, wide};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, HKEY_CURRENT_USER};
+use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 const OLD_DIR: &str = "WindowsStats";
@@ -233,10 +233,7 @@ fn adopt_old_install() {
     if let Some(l) = old_lnk {
         let _ = std::fs::remove_file(l);
     }
-    let k = wide(OLD_UNINSTALL_KEY);
-    unsafe {
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
-    }
+    crate::util::delete_reg_tree(OLD_UNINSTALL_KEY);
     crate::log!("moving over: Start menu shortcut and Apps entry now Gimbo Stats in {}", here.display());
 }
 
@@ -255,10 +252,7 @@ fn remove_old_install(new_dir: &Path) {
     if let Some(programs) = std::env::var_os("APPDATA").map(PathBuf::from) {
         let _ = std::fs::remove_file(programs.join(r"Microsoft\Windows\Start Menu\Programs\Windows Stats.lnk"));
     }
-    let k = wide(OLD_UNINSTALL_KEY);
-    unsafe {
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
-    }
+    crate::util::delete_reg_tree(OLD_UNINSTALL_KEY);
 }
 
 #[cfg(test)]

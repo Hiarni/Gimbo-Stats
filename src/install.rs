@@ -8,7 +8,7 @@ use crate::util::{pcwstr, wide};
 use std::path::{Path, PathBuf};
 use windows::core::Interface;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, REG_SZ};
+use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD};
 use windows::Win32::UI::Shell::{IShellLinkW, SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_YESNO};
 
@@ -76,12 +76,7 @@ fn copy_dir_but(from: &Path, to: &Path, keep: &dyn Fn(&Path, &Path) -> bool) -> 
 }
 
 fn set_sz(name: &str, value: &str) {
-    let k = wide(UNINSTALL_KEY);
-    let n = wide(name);
-    let v = wide(value);
-    unsafe {
-        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32);
-    }
+    crate::util::set_reg_sz(UNINSTALL_KEY, name, value);
 }
 
 fn set_dword(name: &str, value: u32) {
@@ -394,10 +389,7 @@ pub fn uninstall(quiet: bool) {
     // the folder before the Apps entry that names it goes
     let dir = installed_dir();
     let _ = std::fs::remove_file(shortcut_path());
-    let k = wide(UNINSTALL_KEY);
-    unsafe {
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, pcwstr(&k));
-    }
+    crate::util::delete_reg_tree(UNINSTALL_KEY);
     // the app id of the Windows notifications
     crate::winnotify::unregister();
     // logged before: the log lives in the settings folder and would bring it back
