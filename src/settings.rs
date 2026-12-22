@@ -2195,9 +2195,10 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         cfg_fx(move |c| c.popup_opacity = v.clone())
     }).collect());
     top_rows_row(ui, cfg.top_processes);
-    // parts of the detail windows hidden with "Customise"
+    // parts of the detail windows hidden with "Customise"; no count: the list keeps the standard
+    // keys and those of parts no longer there (a drive taken out), which no window shows
     let n = cfg.hidden_items.len();
-    let desc = if n == 0 { t("settings.popup_parts_none") } else { tf("settings.popup_parts_some", &[("n", &n.to_string())]) };
+    let desc = if n == 0 { t("settings.popup_parts_none") } else { t("settings.popup_parts_some") };
     let r = ui.row(&t("settings.popup_parts_title"), &desc);
     if n > 0 {
         ui.button(Some(r), &t("settings.show_all"), cfg_fx(|c| c.hidden_items.clear()));
