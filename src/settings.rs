@@ -2276,6 +2276,13 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.note(&t("settings.widgets_desc"));
     ui.group(&t("settings.shown"));
     let n = cfg.widgets.len();
+    // drawn in the bar at all: a widget without values (no GPU, no temperatures) takes no room
+    let visible = |name: &str| match crate::widgets::CATALOG.iter().find(|(_, n, _)| *n == name).map(|w| w.0) {
+        Some(Kind::Gpu) => m.gpu_available,
+        Some(Kind::Battery) => m.battery_available,
+        Some(Kind::Sensors) => !m.strip_temps().is_empty(),
+        _ => true,
+    };
     let vertical = VERTICAL.load(std::sync::atomic::Ordering::Relaxed);
     for (i, name) in cfg.widgets.iter().enumerate() {
         let Some((kind, _, title)) = crate::widgets::CATALOG.iter().find(|(_, n, _)| n == name) else { continue };
@@ -2285,9 +2292,10 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         // remove, down, up from the right; on a taskbar at the side of the screen a chart can
         // also take the free height (stretch)
         let mut x = ui.x + ui.w - ui.t.s(16.0) - bw;
-        // (the last one stays: without a widget nothing is left to click to get back here)
+        // (the last one shown stays: without a widget nothing is left to click to get back here)
+        let others = cfg.widgets.iter().any(|w| w != name && visible(w));
         let mut buttons = vec![
-            ("\u{2715}", n > 1, false, {
+            ("\u{2715}", others, false, {
                 let nm = name.clone();
                 cfg_fx(move |c| c.widgets.retain(|w| *w != nm))
             }),
