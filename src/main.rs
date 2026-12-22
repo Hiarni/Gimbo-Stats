@@ -1616,7 +1616,8 @@ impl App {
 
     /// Layout, draw and present the strip only (glide frames and hover changes).
     fn render_strip(&mut self) {
-        let main = self.taskbar.is_some() && !self.fullscreen_hidden;
+        // a taskbar that keeps refusing the strip leaves it without a window: nothing to draw
+        let main = self.taskbar.is_some() && !self.fullscreen_hidden && unsafe { IsWindow(self.bar).as_bool() };
         let others = self.strip_index.is_none() && !self.others.is_empty();
         if !main && !others {
             return;
