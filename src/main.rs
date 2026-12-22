@@ -2413,10 +2413,15 @@ impl App {
     fn replace_config(&mut self, c: Config, why: &str) {
         let path = Config::path();
         let kept = config::kept_copy(&path, "bak");
+        let release = || {
+            // the administrator option is now the user's choice, no longer a guess
+            config::read_ok();
+            let _ = config::take_guessed_admin();
+        };
         match std::fs::copy(&path, &kept) {
             // chosen by the user, the old file kept: saved even when that file could not be read
-            Ok(_) => config::read_ok(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => config::read_ok(),
+            Ok(_) => release(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => release(),
             Err(e) => log!("config: no backup of the old file ({e})"),
         }
         log!("config {why}");
