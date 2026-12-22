@@ -164,7 +164,8 @@ fn hysteresis(rule: &Rule) -> f32 {
     } else if rule.metric.is_temperature() {
         3.0
     } else {
-        5.0
+        // a 5 % load limit would only come back at 0 %, which never happens
+        5.0_f32.min(rule.threshold / 2.0)
     }
 }
 
@@ -714,6 +715,17 @@ mod tests {
         let again = a.evaluate(&edited, &m, 1.0, false);
         assert_eq!(again.len(), 1);
         assert!(a.evaluate(&edited, &m, 1.0, false).is_empty());
+    }
+
+    #[test]
+    fn a_low_load_limit_can_fire_again() {
+        let mut a = Alerts::default();
+        let r = Rule { enabled: true, metric: Metric::CpuLoad, above: true, threshold: 5.0, seconds: 0 };
+        let rules = vec![r];
+        let at = |v: f32| MetricsData { cpu_total: v / 100.0, cpu_cores: vec![v / 100.0], ..Default::default() };
+        assert_eq!(a.evaluate(&rules, &at(50.0), 1.0, false).len(), 1);
+        assert!(a.evaluate(&rules, &at(1.0), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &at(50.0), 1.0, false).len(), 1);
     }
 
     #[test]
