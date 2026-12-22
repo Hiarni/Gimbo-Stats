@@ -805,8 +805,9 @@ impl TempWidget {
         let (cpu, gpu) = (m.cpu_temp, m.gpu_temp);
         self.seen.set(self.seen.get() | u8::from(cpu.is_some()) | (u8::from(gpu.is_some()) << 1));
         let seen = self.seen.get();
-        // nothing from the CPU or GPU, but another value standing in: that one
-        if cpu.is_none() && gpu.is_none() {
+        // never a CPU or GPU value, but another one standing in: that one (once they were
+        // there, their columns stay)
+        if seen == 0 {
             if let Some(h) = m.headline_temp() {
                 return vec![(h.0, Some(h.1))];
             }
