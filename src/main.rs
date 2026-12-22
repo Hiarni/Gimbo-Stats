@@ -1567,8 +1567,9 @@ impl App {
             }
         }
         if self.auto_update.is_some() && !update::busy() {
-            // (no network: tried again with the next check, nothing to do for the user)
-            if !matches!(update::state(), update::State::Failed(code) if code != "net") || self.auto_update.as_ref() == Some(&self.cfg.update_told) {
+            // (no network: tried again with the next check, nothing to do for the user; "restart":
+            // it is installed, and the next start says so)
+            if !matches!(update::state(), update::State::Failed(code) if code != "net" && code != "restart") || self.auto_update.as_ref() == Some(&self.cfg.update_told) {
                 self.auto_update = None;
             } else if !self.toast.visible && !self.notes_held() {
                 let v = self.auto_update.take().unwrap_or_default();
@@ -3081,11 +3082,16 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
         lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()),
         nMaxFile: buf.len() as u32,
         lpstrDefExt: pcwstr(&ext),
-        // (the folder picked would stay in use: a USB stick could not be ejected)
         Flags: OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST },
         ..Default::default()
     };
+    // the folder picked would stay in use: a USB stick could not be ejected (opening ignores
+    // OFN_NOCHANGEDIR)
+    let here = std::env::current_dir();
     let ok = unsafe { if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) } };
+    if let Ok(d) = here {
+        let _ = std::env::set_current_dir(d);
+    }
     if !ok.as_bool() {
         return None;
     }
