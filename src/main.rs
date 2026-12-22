@@ -508,6 +508,8 @@ fn main() {
     // file with a typo would be renamed to .bad and replaced by the defaults, which the running
     // instance then takes over)
     let mut cfg = if cli::running_pid().is_some() { Config::load_readonly() } else { Config::load() };
+    // (the setup may have written the file: no version has run with it yet)
+    let first_run = first_run || (!config::unread() && cfg.seen_version.is_empty());
     i18n::set_language(&cfg.language);
     canvas::set_font_family(&cfg.font_family);
     let floating = cfg.mode == "floating";

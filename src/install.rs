@@ -48,9 +48,22 @@ fn shortcut_path() -> PathBuf {
 
 /// `p` or a folder above it is a junction or link (a missing part counts as plain).
 pub(crate) fn redirected(p: &Path) -> bool {
+    p.ancestors().any(is_link)
+}
+
+fn is_link(p: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const REPARSE_POINT: u32 = 0x400;
-    p.ancestors().any(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_attributes() & REPARSE_POINT != 0))
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & REPARSE_POINT != 0)
+}
+
+/// The first junction or link among `dir`, the folders above it up to `base` (a profile moved to
+/// another drive as a whole is fine) and what is in it.
+fn link_within(base: &Path, dir: &Path) -> Option<PathBuf> {
+    fn inside(d: &Path) -> Option<PathBuf> {
+        std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).find_map(|p| if is_link(&p) { Some(p) } else if p.is_dir() { inside(&p) } else { None })
+    }
+    dir.ancestors().take_while(|a| *a != base).find(|a| is_link(a)).map(Path::to_path_buf).or_else(|| inside(dir))
 }
 
 fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_STYLE) -> windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_RESULT {
@@ -196,6 +209,14 @@ fn copy_retry(from: &Path, to: &Path) -> std::io::Result<u64> {
 fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut size: u64 = 0;
+    // the folder belongs to the user: a junction there would let an elevated setup write over the
+    // files of another program
+    if crate::admin::is_elevated() {
+        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
+        if let Some(l) = link_within(&base, dir) {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, tf("install.redirected", &[("dir", &l.display().to_string())])));
+        }
+    }
     std::fs::create_dir_all(dir)?;
     for f in ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.md", "README.en.md"] {
         if src.join(f).exists() {
@@ -308,10 +329,14 @@ pub fn install(quiet: bool) -> bool {
     if !protected_other && (yes || crate::admin::autostart_enabled()) {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
         let ok = crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
-        // the UAC prompt declined: it starts with Windows all the same and asks for the rights
-        // then (a start with them moves the entry into the logon task)
+        // the UAC prompt declined: it starts with Windows all the same, without the rights, and
+        // the option goes off as in the settings, or Windows would ask at every sign-in
         if yes && !ok && (!crate::admin::task_present() || crate::admin::task_starts_other(&installed)) {
             crate::util::set_run_entry(Some(&installed), true);
+            let mut c = crate::config::Config::load();
+            c.run_as_admin = false;
+            c.save();
+            crate::log!("install: no administrator rights given, the option is off");
         }
     }
     // started in its own folder: it must not keep the unpacked download folder in use (through
@@ -476,6 +501,15 @@ mod redirect_tests {
         let ok = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(base.join("via")).arg(base.join("real")).output().is_ok_and(|o| o.status.success());
         if ok {
             assert!(super::redirected(&base.join("via").join("x.lnk")));
+            // an installation: below the base only, and what lies in it
+            assert_eq!(super::link_within(&base, &base.join("via").join("app")), Some(base.join("via")));
+            assert_eq!(super::link_within(&base.join("via"), &base.join("via").join("app")), None);
+            assert_eq!(super::link_within(&base.join("real"), &base.join("real")), None);
+            std::fs::create_dir_all(base.join("app")).unwrap();
+            let sensors = base.join("app").join("sensors");
+            assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&sensors).arg(base.join("real")).output().is_ok_and(|o| o.status.success()));
+            assert_eq!(super::link_within(&base, &base.join("app")), Some(sensors.clone()));
+            let _ = std::fs::remove_dir(&sensors);
         }
         let _ = std::fs::remove_dir(base.join("via"));
         let _ = std::fs::remove_dir_all(&base);
