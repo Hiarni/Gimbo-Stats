@@ -642,6 +642,17 @@ fn main() {
         let move_run_entry = cfg.run_as_admin && admin::is_elevated();
         let _ = std::thread::Builder::new().name("autostart".into()).spawn(move || {
             admin::refresh_task();
+            // a logon task an older version pointed at this copy, in a folder any program can
+            // change: back to the Run entry, without administrator rights
+            if admin::is_elevated() && admin::unsafe_portable() && admin::task_present() {
+                if let Ok(exe) = std::env::current_exe() {
+                    if admin::task_starts(&exe) && admin::delete_task(&admin::task_name()) {
+                        util::set_run_entry(Some(&exe), true);
+                        admin::refresh_task();
+                        log!("autostart: the logon task started this copy; now the Run entry");
+                    }
+                }
+            }
             if move_run_entry && admin::task_present() {
                 admin::repair_task();
                 // this copy is protected and the task still starts another one, which any
@@ -1851,12 +1862,6 @@ impl App {
                     return;
                 }
                 let (admin_on, owner) = (self.cfg.run_as_admin, self.settings.hwnd.0 as isize);
-                if admin_on && admin::unsafe_portable() {
-                    BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
-                    let dir = admin::unsafe_location().unwrap_or_default();
-                    settings_message(self.settings.hwnd, &i18n::tf("settings.run_as_admin_portable", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
-                    return;
-                }
                 let started = std::thread::Builder::new().name("autostart".into()).spawn(move || {
                     unsafe {
                         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);

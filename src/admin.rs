@@ -221,6 +221,10 @@ pub fn task_xml(exe: &Path, sid: &str, args: &[String]) -> String {
 
 /// Create (or replace) the logon task for `exe`. Needs administrator rights.
 pub fn create_task(exe: &Path) -> bool {
+    if unsafe_portable() && std::env::current_exe().ok().as_deref() == Some(exe) {
+        crate::log!("autostart task: not pointed at a copy in a folder any program can change");
+        return false;
+    }
     // a task that starts a copy only administrators can change is never pointed at one any
     // program can swap (an installer or a portable copy turning the option on)
     if task_starts_protected_other(exe) && !exe.parent().is_some_and(is_protected) {
@@ -439,11 +443,12 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
     let current = std::env::current_exe().ok();
     let Some(exe) = exe.map(Path::to_path_buf).or(current.clone()) else { return false };
     let this = current.as_deref() == Some(exe.as_path());
-    // a copy that never runs elevated does not take the logon task (nor remove the installed
-    // copy's: without the admin option the task part below would)
+    // a copy that never runs elevated starts through the Run entry; the logon task (the
+    // installed copy's) is neither pointed at it nor removed
     if admin && this && unsafe_portable() {
-        crate::log!("autostart: not changed from a copy in a folder any program can change");
-        return false;
+        let ok = crate::util::set_run_entry(Some(&exe), on);
+        refresh_task();
+        return ok;
     }
     let elevated = is_elevated();
     // the task part, directly when allowed, otherwise through a UAC prompt
