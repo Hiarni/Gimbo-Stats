@@ -44,7 +44,9 @@ impl Metric {
             Metric::BatteryCharged => m.battery.filter(|b| b.charging || b.on_ac).map(|b| b.level * 100.0),
             Metric::MicInUse => Some(m.mic_use.first().map_or(0.0, |u| u.secs as f32 / 60.0)),
             Metric::CameraInUse => m.camera_supported.then(|| m.camera_use.first().map_or(0.0, |u| u.secs as f32 / 60.0)),
-            Metric::MemGrowth => Some(m.mem_growth.as_ref().map_or(0.0, |g| g.grown as f32 / GIB)),
+            // nothing growing is also a history started over (after waking): not "back", so a
+            // program already named is not named again each morning (one card per process)
+            Metric::MemGrowth => m.mem_growth.as_ref().map(|g| g.grown as f32 / GIB),
             Metric::DiskFree => m.low_drive.as_ref().map(|d| d.free as f32 / GIB),
         }
     }
@@ -434,7 +436,7 @@ mod tests {
         let rules = vec![Rule { enabled: true, metric: Metric::MemGrowth, above: true, threshold: 1.0, seconds: 0 }];
         let mut a = Alerts::default();
         let mut m = MetricsData::default();
-        assert_eq!(Metric::MemGrowth.value(&m), Some(0.0));
+        assert_eq!(Metric::MemGrowth.value(&m), None);
         let g = |gb: f32| Grower { pid: 7, name: "leaky.exe".into(), grown: (gb * GIB) as u64, now: 3 * GIB as u64, secs: 7200 };
         m.mem_growth = Some(g(0.8));
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
@@ -443,11 +445,11 @@ mod tests {
         // still growing: one card, not one per sample
         m.mem_growth = Some(g(1.6));
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
-        // gave the memory back, leaked again later: a new card
+        // gave the memory back or the history started over after waking: no second card
         m.mem_growth = None;
         a.evaluate(&rules, &m, 1.0, false);
         m.mem_growth = Some(g(1.1));
-        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // another program grows past the limit while this one still is: a card for it
         m.mem_growth = Some(Grower { pid: 9, name: "chrome.exe".into(), ..g(1.5) });
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);

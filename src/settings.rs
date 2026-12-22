@@ -2434,6 +2434,8 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         let measured = match rule.metric {
             Metric::DiskTemp if !rule.enabled => !m.disks.is_empty(),
             Metric::BatteryCharged => m.battery.is_some(),
+            // no value while nothing grows: always measurable
+            Metric::MemGrowth => true,
             _ => rule.metric.value(m).is_some(),
         };
         let cond = if rule.metric.is_capture() {
