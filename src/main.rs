@@ -395,7 +395,8 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 
 /// `--home <dir>` (the settings home for a copy started elevated, which does not inherit the
 /// environment) and `--wait-pid <pid>` (wait for the copy that restarted this one): taken out of
-/// the arguments before anything else.
+/// the arguments before anything else. `--first-run`: the copy that restarted this one with
+/// administrator rights found no settings file (it wrote the defaults before handing over).
 fn take_start_args(mut args: Vec<String>) -> Vec<String> {
     let mut i = 0;
     while i < args.len() {
@@ -403,6 +404,10 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
             "--home" if i + 1 < args.len() => {
                 std::env::set_var("GIMBO_STATS_HOME", &args[i + 1]);
                 args.drain(i..i + 2);
+            }
+            "--first-run" => {
+                FIRST_RUN.store(true, std::sync::atomic::Ordering::Relaxed);
+                args.remove(i);
             }
             "--wait-pid" if i + 1 < args.len() => {
                 if let Ok(pid) = args[i + 1].parse() {
@@ -415,6 +420,8 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
     }
     args
 }
+
+static FIRST_RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn main() {
     admin::pin_windows_dir();
@@ -435,7 +442,7 @@ fn main() {
     std::panic::set_hook(Box::new(|info| {
         log!("PANIC: {info}");
     }));
-    let first_run = !Config::path().exists();
+    let first_run = !Config::path().exists() || FIRST_RUN.load(std::sync::atomic::Ordering::Relaxed);
     // a second start only hands over to the running instance: it must not touch the file (a
     // file with a typo would be renamed to .bad and replaced by the defaults, which the running
     // instance then takes over)
@@ -455,7 +462,8 @@ fn main() {
     }
     if cfg.run_as_admin && !unsafe_copy && !config::unread() && !admin::is_elevated() && cli::running_pid().is_none() {
         let settings = OPEN_SETTINGS_AT_START.load(std::sync::atomic::Ordering::Relaxed);
-        match admin::restart_elevated(if settings { &["--settings"] } else { &[] }, HWND::default()) {
+        let extra: Vec<&str> = [(settings, "--settings"), (first_run, "--first-run")].into_iter().filter(|(on, _)| *on).map(|(_, a)| a).collect();
+        match admin::restart_elevated(&extra, HWND::default()) {
             Ok(()) => {
                 log!("restarted with administrator rights");
                 return;
