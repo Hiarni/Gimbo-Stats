@@ -2109,9 +2109,15 @@ fn link_speed(bps: u64) -> String {
             format!("{} Gbit/s", crate::util::format_decimal(g, 1))
         }
     } else if bps >= 1_000_000 {
-        format!("{} Mbit/s", bps / 1_000_000)
+        // rounded, not cut: 866.7 is "867", Wi-Fi's 6.5 keeps its half
+        let m = bps as f64 / 1e6;
+        if m < 100.0 && (m - m.round()).abs() >= 0.05 {
+            format!("{} Mbit/s", crate::util::format_decimal(m, 1))
+        } else {
+            format!("{} Mbit/s", m.round())
+        }
     } else {
-        format!("{} kbit/s", bps / 1000)
+        format!("{} kbit/s", (bps as f64 / 1e3).round())
     }
 }
 
@@ -3531,6 +3537,15 @@ fn table_row_key(kind: &str, d: &crate::metrics::disks::PhysicalDisk) -> String 
 #[cfg(test)]
 mod tests {
     use super::{arranged, move_item, Band, Layout};
+
+    #[test]
+    fn link_speeds_are_rounded() {
+        let s = |bps| super::link_speed(bps).replace(',', ".");
+        assert_eq!(s(866_700_000), "867 Mbit/s");
+        assert_eq!(s(6_500_000), "6.5 Mbit/s");
+        assert_eq!(s(100_000_000), "100 Mbit/s");
+        assert_eq!(s(2_500_000_000), "2.5 Gbit/s");
+    }
 
     fn keys(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
