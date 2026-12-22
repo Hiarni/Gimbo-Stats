@@ -394,7 +394,11 @@ impl TrafficWin {
             .map(|(m, rx, tx)| {
                 let (y, mo, _) = traffic::date_of(m);
                 let label = if self.tab == Tab::Year && self.custom.is_none() { traffic::month_name(mo, true) } else { format!("{} {}", traffic::month_name(mo, true), y % 100) };
-                Bucket { label, tip: format!("{} {y}", traffic::month_name(mo, false)), rx, tx, from: m }
+                // a month cut by the period: its days, not the month's name (it holds only part of
+                // it); the running month is whole so far
+                let last = traffic::add_months(m, 1) - 1;
+                let tip = if m < from || (last > to && to < today) { range_text(m.max(from), last.min(to)) } else { format!("{} {y}", traffic::month_name(mo, false)) };
+                Bucket { label, tip, rx, tx, from: m }
             })
             .collect()
     }
