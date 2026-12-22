@@ -307,7 +307,12 @@ pub fn install(quiet: bool) -> bool {
     crate::admin::refresh_task();
     if !protected_other && (yes || crate::admin::autostart_enabled()) {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
-        crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
+        let ok = crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
+        // the UAC prompt declined: it starts with Windows all the same, without the rights (an
+        // elevated start moves the entry into the logon task)
+        if yes && !ok {
+            crate::util::set_run_entry(Some(&installed), true);
+        }
     }
     // started in its own folder: it must not keep the unpacked download folder in use (through
     // the logon task when it starts this copy: already elevated, no second prompt)
