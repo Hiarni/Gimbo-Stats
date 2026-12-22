@@ -155,11 +155,12 @@ impl MetricsData {
         };
         self.cpu_temp = temp(&|r| r.hw_type == "Cpu", &sensorview::CPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
         if self.gpu_temp.is_none() {
-            // the card the GPU windows name; without its name among the readings any card but
-            // the integrated graphics (a sleeping dGPU must not show the APU's temperature)
-            let named = readings.iter().any(|r| r.hw_type.starts_with("Gpu") && r.hw == self.gpu_name);
-            let gpu = |r: &crate::sensorhost::Reading| r.hw_type.starts_with("Gpu") && if named { r.hw == self.gpu_name } else { !sensorview::integrated_gpu(r, &r.hw) };
-            self.gpu_temp = temp(&gpu, &["GPU Core", "GPU Edge"]).filter(|v| sensorview::temp_ok(*v));
+            // the card the GPU windows show, by the same rule
+            let cards: Vec<&str> = readings.iter().filter(|r| r.hw_type.starts_with("Gpu")).map(|r| r.hw.as_str()).collect();
+            if let Some(main) = sensorview::main_gpu(&cards, self) {
+                let main = main.to_string();
+                self.gpu_temp = temp(&|r| r.hw_type.starts_with("Gpu") && r.hw == main, &["GPU Core", "GPU Edge"]).filter(|v| sensorview::temp_ok(*v));
+            }
         }
         self.ext_sensors = readings;
         self.helper = info;

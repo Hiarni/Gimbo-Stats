@@ -213,16 +213,16 @@ fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<
     out.into_iter().map(|(_, n, v)| (n, v)).collect()
 }
 
-/// "gpu|name", a second one of the same model "gpu|name #2", so each keeps its own figures.
-/// Which of the helper's cards is the main GPU, whose figures Windows gives (VRAM): the one of
-/// its name, else the only card when it can be that one (Windows sees one card, or that card is
-/// of the same maker: the helper names a card differently at times); None: only the driver's own
-/// readings are its (an Intel GPU shown, the helper reporting only the NVIDIA card next to it).
+/// Which of the helper's cards is the main GPU, the one shown (strip, alerts, GPU window, VRAM):
+/// the one of its name, else the only card left that is not another of Windows' adapters, when it
+/// can be this one (Windows sees one card, or that card is of the same maker: the helper names a
+/// card differently at times); None: only the driver's own readings are its (an Intel GPU shown,
+/// the helper reporting only the NVIDIA card next to it, or only the iGPU next to an Arc card).
 pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
     if let Some(n) = cards.iter().find(|n| **n == m.gpu_name) {
         return Some(n);
     }
-    let mut one = cards.to_vec();
+    let mut one: Vec<&str> = cards.iter().copied().filter(|n| !m.gpu_adapters.iter().any(|a| a.name == *n)).collect();
     one.sort_unstable();
     one.dedup();
     (one.len() == 1 && (m.gpu_adapters.len() <= 1 || gpu_maker(one[0]).is_some_and(|v| Some(v) == gpu_maker(&m.gpu_name)))).then(|| one[0])
@@ -233,6 +233,7 @@ fn gpu_maker(name: &str) -> Option<&'static str> {
     [("nvidia", "nvidia"), ("geforce", "nvidia"), ("quadro", "nvidia"), ("amd", "amd"), ("radeon", "amd"), ("intel", "intel"), ("arc", "intel")].into_iter().find(|(k, _)| n.contains(k)).map(|(_, v)| v)
 }
 
+/// "gpu|name", a second one of the same model "gpu|name #2", so each keeps its own figures.
 fn nth_key(prefix: &str, list: &[(&str, Vec<&Reading>)], i: usize) -> String {
     let name = list[i].0;
     match list[..i].iter().filter(|(n, _)| *n == name).count() {
@@ -513,7 +514,7 @@ pub fn build(m: &MetricsData) -> Vec<Group> {
         }
         // a single GPU whose sensors the helper reads without a core temperature (some laptop
         // and Intel GPUs): the display driver's own one
-        if gpus.len() == 1 && !g.rows.iter().any(|r| r.key.ends_with("|popup.temperature")) {
+        if main && !g.rows.iter().any(|r| r.key.ends_with("|popup.temperature")) {
             if let Some(v) = m.gpu_temp.filter(|v| temp_ok(*v)) {
                 g.rows.insert(0, Row::new(format!("gpu|{name}|popup.temperature"), t("popup.temperature"), Value::Temp(v), Track::AvgPeak));
             }
@@ -625,6 +626,12 @@ mod tests {
         m.gpu_adapters = vec![ad("AMD Radeon RX 7800 XT"), ad("NVIDIA GeForce RTX 3060")];
         // the helper reports only the NVIDIA card next to the AMD one shown: not the main one
         assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060"], &m), None);
+        // an Arc card shown, the helper reporting only the iGPU of the same maker: not it either;
+        // with the Arc card under another name next to the iGPU: the Arc card
+        let mut arc = MetricsData { gpu_name: "Intel(R) Arc(TM) A770 Graphics".into(), ..Default::default() };
+        arc.gpu_adapters = vec![ad("Intel(R) Arc(TM) A770 Graphics"), ad("Intel(R) UHD Graphics 770")];
+        assert_eq!(main_gpu(&["Intel(R) UHD Graphics 770"], &arc), None);
+        assert_eq!(main_gpu(&["Intel(R) UHD Graphics 770", "Intel Arc A770"], &arc), Some("Intel Arc A770"));
         // its own name, or the only card of the same maker named differently
         assert_eq!(main_gpu(&["NVIDIA GeForce RTX 3060", "AMD Radeon RX 7800 XT"], &m), Some("AMD Radeon RX 7800 XT"));
         assert_eq!(main_gpu(&["AMD Radeon RX 7800 XT Graphics"], &m), Some("AMD Radeon RX 7800 XT Graphics"));
