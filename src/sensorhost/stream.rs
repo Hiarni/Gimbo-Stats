@@ -54,6 +54,14 @@ pub struct SmartDrive {
     pub attrs: Vec<SmartAttr>,
 }
 
+impl SmartDrive {
+    /// Power-on hours and cycles to show: not from a drive that did not answer, and not when
+    /// both are 0 (a USB bridge without counters sends 0, a used drive never has both at 0).
+    pub fn has_counts(&self) -> bool {
+        self.status < 4 && (self.hours > 0 || self.cycles > 0)
+    }
+}
+
 /// Parse a SMART line ("D" drive, "A" attribute of the drive before) into `out`.
 pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
     let f: Vec<&str> = line.split('\t').collect();

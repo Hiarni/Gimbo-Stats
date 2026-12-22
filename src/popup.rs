@@ -2896,8 +2896,7 @@ fn smart_rows(ui: &mut Ui, m: &MetricsData, d: &crate::metrics::disks::PhysicalD
     for (y, h) in ui.spans(start) {
         ui.tips.push(Tip { x: ui.x0, y, w: ui.w, h, font, text: tip.clone() });
     }
-    // a drive that did not answer has no hours to show (as in the drives table)
-    if s.status < 4 {
+    if s.has_counts() {
         let usage = format!("{} \u{00B7} {}", tf("smart.hours", &[("v", &crate::util::format_int(s.hours))]), tf("smart.cycles", &[("v", &crate::util::format_int(s.cycles))]));
         ui.row_colored(&t("smart.usage"), &usage, minor);
     }
@@ -3124,7 +3123,7 @@ fn disk_table(ui: &mut Ui, m: &MetricsData) {
                 let (ww, _) = ui.c.draw_text(&word, x_smart, y0, f, on(col));
                 ui.c.draw_text(&life, x_smart + ww, y0, f, on(ui.t.minor));
                 let tip = ui.font(9.5, FW_NORMAL);
-                let silent = s.status >= 4;
+                let silent = !s.has_counts();
                 let tip_text = crate::drivewin::status_tip(s);
                 ui.tips.push(Tip { x: x_smart, y: y0, w: w_smart, h: lh, font: tip, text: tip_text });
                 let mut sy = y0 + lh;

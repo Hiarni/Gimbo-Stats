@@ -498,8 +498,7 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
         };
         items.push((t("popup.temperature"), format!("{tc:.0} \u{00B0}C"), col, sub, None));
     }
-    // (a drive that did not answer has no counts: not 0)
-    if s.status < 4 {
+    if s.has_counts() {
         items.push((t("drives.hours"), format_int(s.hours), ui.t.minor, if s.hours / 24 == 1 { t("drives.day_one") } else { tf("drives.days", &[("v", &format_int(s.hours / 24))]) }, None));
         items.push((t("drives.cycles"), format_int(s.cycles), ui.t.minor, String::new(), None));
     }

@@ -147,3 +147,12 @@ fn a_batch_after_waking_up_ends_the_wait() {
     read_stream(AfterWake { shared: shared.clone(), next: 0 }, shared.clone(), |_| {});
     assert!(shared.lock().unwrap().ended);
 }
+
+#[test]
+fn smart_counts_only_when_there_are_some() {
+    let d = |status, hours, cycles| stream::SmartDrive { status, hours, cycles, ..Default::default() };
+    assert!(d(1, 1200, 300).has_counts());
+    assert!(!d(0, 0, 0).has_counts());
+    assert!(!d(4, 1200, 300).has_counts());
+    assert!(d(0, 0, 5).has_counts());
+}
