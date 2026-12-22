@@ -2202,15 +2202,18 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let gpu = if m.gpu_name.is_empty() { t("popup.gpu") } else { m.gpu_name.clone() };
     ui.text_field(r, Field::GpuName, &cfg.gpu_name, &gpu);
 
-    ui.group(&t("module.cpu"));
-    let hybrid = m.cpu_hybrid();
-    let r = ui.row(&t(if hybrid { "menu.show_pe_splitter" } else { "menu.show_splitter" }), "");
-    let on = cfg.split_pe_cores;
-    ui.toggle(r, on, cfg_fx(move |c| c.split_pe_cores = !on));
-    if hybrid {
-        let r = ui.row(&t("menu.group_pe_cores"), "");
-        let on = cfg.group_pe_cores;
-        ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
+    // only where the cores fall into groups (P/E cores, several sockets): else they do nothing
+    if m.cpu_breaks().contains(&true) {
+        ui.group(&t("module.cpu"));
+        let hybrid = m.cpu_hybrid();
+        let r = ui.row(&t(if hybrid { "menu.show_pe_splitter" } else { "menu.show_splitter" }), "");
+        let on = cfg.split_pe_cores;
+        ui.toggle(r, on, cfg_fx(move |c| c.split_pe_cores = !on));
+        if hybrid {
+            let r = ui.row(&t("menu.group_pe_cores"), "");
+            let on = cfg.group_pe_cores;
+            ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
+        }
     }
 
     // the disk window: how many drives it lists before folding, and which ones
