@@ -512,7 +512,7 @@ fn read_store(p: &std::path::Path) -> std::io::Result<Option<(Store, bool)>> {
 }
 
 /// The store at start: traffic.csv, or the copy of the write before (traffic.csv.bak) when the
-/// file is missing or damaged; (store, unread).
+/// file is damaged; (store, unread).
 fn load() -> (Store, bool) {
     load_from(&path())
 }
@@ -526,15 +526,22 @@ fn load_from(p: &std::path::Path) -> (Store, bool) {
             crate::log!("traffic: the folder of traffic.csv is not reachable yet, counting on and adding to it later");
             (Store::default(), true)
         }
-        Ok(found) => {
+        // missing: deleted to start anew, or the program stopped between the two renames of a
+        // write; then traffic.csv.tmp is the newest (flushed before), traffic.csv.bak older
+        Ok(None) => {
+            if let Ok(Some((tmp, true))) = read_store(&p.with_extension("csv.tmp")) {
+                crate::log!("traffic: traffic.csv is missing, taken from traffic.csv.tmp (a write cut short)");
+                return (tmp, false);
+            }
+            (Store::default(), false)
+        }
+        Ok(Some((damaged, false))) => {
             if let Ok(Some((bak, true))) = read_store(&p.with_extension("csv.bak")) {
-                crate::log!("traffic: traffic.csv {}, taken from traffic.csv.bak", if found.is_some() { "is damaged" } else { "is missing" });
-                if found.is_some() {
-                    let _ = std::fs::copy(&p, p.with_extension("csv.bad"));
-                }
+                crate::log!("traffic: traffic.csv is damaged, taken from traffic.csv.bak");
+                let _ = std::fs::copy(&p, p.with_extension("csv.bad"));
                 return (bak, false);
             }
-            (found.map(|f| f.0).unwrap_or_default(), false)
+            (damaged, false)
         }
         Err(e) => {
             crate::log!("traffic: traffic.csv cannot be read yet ({e}), counting on and adding to it later");
@@ -810,6 +817,12 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let (st, unread) = load_from(&p);
         assert_eq!((st.total(), unread), ((0, 0), false));
+        // deleted by the user: a new start, the backup of the last write does not bring it back
+        std::fs::write(p.with_extension("csv.bak"), good.to_text()).unwrap();
+        assert_eq!(load_from(&p).0.total(), (0, 0));
+        // stopped between the renames of a write: the newer copy waiting as traffic.csv.tmp
+        std::fs::write(p.with_extension("csv.tmp"), good.to_text()).unwrap();
+        assert_eq!(load_from(&p).0.total(), good.total());
         // the folder is not there (a drive not connected yet): read later, never written over
         let _ = std::fs::remove_dir_all(&d);
         let (st, unread) = load_from(&p);
