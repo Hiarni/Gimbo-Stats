@@ -64,6 +64,17 @@ jobs:
           }
           $self = & (Join-Path $dir 'sensors\GimboStats.Sensors.exe') --app-selftest | Out-String
           if ($LASTEXITCODE -ne 0 -or $self.Trim() -ne 'OK') { throw "signature self-test: $self" }
+          # the sensor library with all its dependencies: a header and one full batch
+          $readings = Join-Path $env:RUNNER_TEMP 'sensors.txt'
+          $helper = Start-Process (Join-Path $dir 'sensors\GimboStats.Sensors.exe') -ArgumentList '--interval', '500', '--parent', $PID -RedirectStandardOutput $readings -NoNewWindow -PassThru
+          $text = ''
+          for ($i = 0; $i -lt 90 -and -not $helper.HasExited; $i++) {
+            Start-Sleep 1
+            $text = Get-Content $readings -Raw -ErrorAction SilentlyContinue
+            if ($text -match '(?m)^H\t' -and $text -match '(?m)^E\r?$') { break }
+          }
+          if (-not $helper.HasExited) { Stop-Process -Id $helper.Id -Force }
+          if ($text -notmatch '(?m)^H\t' -or $text -notmatch '(?m)^E\r?$') { throw "sensor helper gave no readings: $text" }
           $exe = Join-Path $dir 'GimboStats.exe'
           $product = (Get-Item $exe).VersionInfo.ProductVersion
           if ($product -notlike "$env:VERSION*") { throw "exe reports $product, Cargo.toml $env:VERSION" }
