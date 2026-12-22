@@ -7,7 +7,7 @@
 use windows::core::{IInspectable, Interface, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
-use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
+use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
@@ -81,7 +81,13 @@ pub fn show(hidden: HWND, id: u32, title: &str, body: &str) -> Option<ToastNotif
             }
             Ok(())
         }))?;
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?.Show(&toast)?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?;
+        // switched off in Windows (all, or for this app): Show() still succeeds and nothing appears
+        let setting = notifier.Setting()?;
+        if setting != NotificationSetting::Enabled {
+            return Err(windows::core::Error::new(windows::Win32::Foundation::E_FAIL, format!("notifications are off in Windows ({})", setting.0)));
+        }
+        notifier.Show(&toast)?;
         Ok(toast)
     })();
     match result {
