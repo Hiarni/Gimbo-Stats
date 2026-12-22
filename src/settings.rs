@@ -2418,7 +2418,13 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.toggle(r, on, cfg_fx(move |c| c.windows_notifications = !on));
     ui.group(&t("settings.rules"));
     for (i, rule) in cfg.alerts.iter().enumerate() {
-        let measured = rule.metric.value(m).is_some();
+        // "not measured" only where the machine cannot give the value: drive temperatures are
+        // read only while the rule is on, and "charged" counts only while plugged in
+        let measured = match rule.metric {
+            Metric::DiskTemp if !rule.enabled => !m.disks.is_empty(),
+            Metric::BatteryCharged => m.battery.is_some(),
+            _ => rule.metric.value(m).is_some(),
+        };
         let cond = if rule.metric.is_capture() {
             tf("settings.alert_capture", &[("limit", &rule.metric.format(rule.threshold))])
         } else if rule.metric == Metric::MemGrowth {
