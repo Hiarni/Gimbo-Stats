@@ -620,47 +620,18 @@ fn save_inner(force: bool) {
     static WRITE: Mutex<()> = Mutex::new(());
     let _writing = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let p = path();
-    // a file locked at the start is tried again every minute: until then the statistics and the
-    // data cap know only the count since the start
-    let due = |sh: &Shared| sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= if sh.unread { 60 } else { SAVE_EVERY_SECS });
-    // the file could not be read at start: read it now (outside the lock) and add the count so
-    // far to it; still locked, nothing is written
-    let unread = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| sh.unread && due(sh))).unwrap_or(false);
+    // the file could not be read at start: read it now (outside the lock)
+    let unread = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| sh.unread && due(sh, force))).unwrap_or(false);
     // read as at start: a damaged file falls back to traffic.csv.bak (and is kept as .bad)
-    let earlier = if unread {
-        match load_from(&p) {
-            (_, true) => {
-                // still locked: the next try a minute from now, not at every pass (15 s)
-                if let Some(sh) = SHARED.lock().ok().as_mut().and_then(|g| g.as_mut()) {
-                    sh.saved = Instant::now();
-                }
-                return;
-            }
-            (st, false) => Some(st),
-        }
-    } else {
-        None
-    };
+    let earlier = unread.then(|| load_from(&p));
     let text = {
         let Ok(mut g) = SHARED.lock() else { return };
         let Some(sh) = g.as_mut() else { return };
-        if let Some(mut st) = earlier.filter(|_| sh.unread) {
-            for r in sh.resets.drain(..) {
-                st.reset(r);
-            }
-            st.merge(&sh.store);
-            sh.store = st;
-            sh.unread = false;
-            crate::log!("traffic: traffic.csv read, the count since the start added to it");
+        if let Some(read) = earlier {
+            take_in(sh, read);
         }
-        if sh.unread || !due(sh) {
-            return;
-        }
-        sh.store.prune(now_local().0);
-        sh.dirty = false;
-        sh.due = false;
-        sh.saved = Instant::now();
-        (sh.store.to_text(), sh.stamp)
+        let Some(text) = next_write(sh, force) else { return };
+        (text, sh.stamp)
     };
     match write_file(&p, &text.0, text.1) {
         Ok(now) => {
@@ -680,6 +651,45 @@ fn save_inner(force: bool) {
             }
         }
     }
+}
+
+/// Something to write now: a file locked at the start is tried again every minute (until then the
+/// statistics and the data cap know only the count since the start).
+fn due(sh: &Shared, force: bool) -> bool {
+    sh.dirty && (force || sh.due || sh.saved.elapsed().as_secs() >= if sh.unread { 60 } else { SAVE_EVERY_SECS })
+}
+
+/// The file read again after it was locked at the start (`load_from`): the resets made meanwhile
+/// go to its history, then the count so far is added. Still locked: the next try a minute from
+/// now, not at every pass (15 s).
+fn take_in(sh: &mut Shared, (mut st, locked): (Store, bool)) {
+    if !sh.unread {
+        return;
+    }
+    if locked {
+        sh.saved = Instant::now();
+        return;
+    }
+    for r in sh.resets.drain(..) {
+        st.reset(r);
+    }
+    st.merge(&sh.store);
+    sh.store = st;
+    sh.unread = false;
+    crate::log!("traffic: traffic.csv read, the count since the start added to it");
+}
+
+/// The text to write as traffic.csv, if due; never while the file was not read (it would be
+/// replaced by the count since the start).
+fn next_write(sh: &mut Shared, force: bool) -> Option<String> {
+    if sh.unread || !due(sh, force) {
+        return None;
+    }
+    sh.store.prune(now_local().0);
+    sh.dirty = false;
+    sh.due = false;
+    sh.saved = Instant::now();
+    Some(sh.store.to_text())
 }
 
 /// Write `text` as traffic.csv; `known`: the file as last read or written here. A file someone
@@ -847,6 +857,36 @@ mod tests {
         s.reset(None);
         assert_eq!(s.total(), (0, 0));
         assert!(s.days.is_empty() && s.since.is_none());
+    }
+
+    #[test]
+    fn a_file_locked_at_the_start_is_never_written_over_and_read_again_a_minute_later() {
+        let d = day_of(2026, 11, 30);
+        let mut since_start = Store::default();
+        since_start.add(d + 2, 9, "USB Ethernet", 40, 4);
+        let mut sh = Shared {
+            store: since_start,
+            dirty: true,
+            saved: Instant::now() - std::time::Duration::from_secs(61),
+            due: false,
+            unread: true,
+            resets: vec![Some((d, d))],
+            stamp: None,
+        };
+        // a minute on: due, but still locked, so nothing is written and the next try is a minute away
+        assert!(due(&sh, false));
+        take_in(&mut sh, (Store::default(), true));
+        assert!(sh.unread && !due(&sh, false));
+        assert_eq!(next_write(&mut sh, false), None);
+        // at exit neither: the count since the start would replace the file's history
+        assert_eq!(next_write(&mut sh, true), None);
+        // readable: the reset made meanwhile goes to the file's history, then the count is added
+        take_in(&mut sh, (sample(), false));
+        assert!(!sh.unread && sh.resets.is_empty());
+        assert!(!sh.store.days.contains_key(&d));
+        assert_eq!(sh.store.sum(d + 2, d + 2, &|_| true), (47, 4));
+        let text = next_write(&mut sh, true).unwrap();
+        assert!(!sh.dirty && text.contains("USB Ethernet"));
     }
 
     #[test]
