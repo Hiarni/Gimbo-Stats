@@ -298,6 +298,8 @@ pub struct Metrics {
     pub gpu_changed: bool,
     /// the network window is open: addresses and Wi-Fi details are asked for (only it shows them)
     pub net_window: bool,
+    /// the battery window is open: its packs are read (only it shows them)
+    pub battery_window: bool,
     /// an adapter came that was not there a sample before: a bigger card may be back (eco mode,
     /// eGPU), also with a LUID seen before
     gpu_new: bool,
@@ -384,6 +386,7 @@ impl Metrics {
             gpu_luids: Vec::new(),
             gpu_changed: false,
             net_window: false,
+            battery_window: false,
             gpu_new: false,
             gpu_last: Vec::new(),
             packs_due: std::time::Instant::now(),
@@ -500,10 +503,7 @@ impl Metrics {
         self.data.top_mem = self.procs.top_mem.clone();
         self.data.mem_processes = self.procs.mem_total;
         self.packs_due = std::time::Instant::now();
-        // the network window's addresses too: it is told apart only after this (Popup comes later)
-        let net_window = std::mem::replace(&mut self.net_window, true);
         self.update_details();
-        self.net_window = net_window;
     }
 
     /// Closing: the bytes since the last tick go into the statistics too.
@@ -544,7 +544,7 @@ impl Metrics {
         // (the battery's detail comes with every sample; its packs change slowly: every 30 s)
         if d.battery.is_none() {
             d.battery_packs.clear();
-        } else if std::time::Instant::now() >= self.packs_due {
+        } else if self.battery_window && std::time::Instant::now() >= self.packs_due {
             self.packs_due = std::time::Instant::now() + std::time::Duration::from_secs(30);
             d.battery_packs = battery::packs();
         }

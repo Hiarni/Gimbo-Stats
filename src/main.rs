@@ -146,7 +146,7 @@ struct App {
     /// what the collector was last told about the popup (detail collection on / off)
     details: bool,
     /// the popup the sensor helper was last told about
-    helper_popup: Option<widgets::Kind>,
+    helper_popup: (Option<widgets::Kind>, bool),
     /// last logged layout (widget kinds and widths), to log only changes
     layout_sig: String,
     /// floating mode: the strip is hidden while a full-screen game or presentation runs
@@ -594,7 +594,7 @@ fn main() {
             popup,
             ping: metrics::ping::Ping::new(&cfg.ping_host),
             details: false,
-            helper_popup: None,
+            helper_popup: (None, false),
             layout_sig: String::new(),
             fullscreen_hidden: false,
             wm_taskbar_created,
@@ -1547,12 +1547,7 @@ impl App {
             self.details = want;
             self.send(Cmd::Details(want));
         }
-        // the sensor helper reads only what the open window shows (the drives window: SMART)
-        let open = if self.popup.visible { self.popup.kind } else if self.drives.page.visible { Some(Kind::Disk) } else { None };
-        if open != self.helper_popup {
-            self.helper_popup = open;
-            self.send(Cmd::Popup(open));
-        }
+        self.send_open();
         // latency probe only while the network popup is open, and only with a configured host
         let net_open = self.popup.visible && self.popup.kind == Some(Kind::Net);
         self.ping.set(net_open, &self.cfg.ping_host);
@@ -2055,8 +2050,20 @@ impl App {
             // the collector starts the per-process lists now; the popup shows "collecting"
             // for the moment until that sample arrives
             self.details = true;
+            // which window first: the collector fetches only what it shows
+            self.send_open();
             self.send(Cmd::BeginDetails);
             self.render_popup(true);
+        }
+    }
+
+    /// Tell the collector which windows are open: the sensor helper and the details read only
+    /// what they show (the drives window: volumes, SMART).
+    fn send_open(&mut self) {
+        let open = (if self.popup.visible { self.popup.kind } else { None }, self.drives.page.visible);
+        if open != self.helper_popup {
+            self.helper_popup = open;
+            self.send(Cmd::Popup(open.0, open.1));
         }
     }
 

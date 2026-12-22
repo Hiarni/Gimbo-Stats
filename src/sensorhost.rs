@@ -35,18 +35,23 @@ pub struct SensorHost {
 /// interval while the GPU or sensors window is open, else every 5th (the driver query is the most
 /// expensive); mainboard, memory modules, battery and drives only with the sensors window, drives
 /// also with the disk window; a drive-temperature alert reads the drives about once a minute.
-pub fn needs(popup: Option<crate::widgets::Kind>, disk_alert: bool) -> String {
+pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, disk_alert: bool) -> String {
     use crate::widgets::Kind;
     let mut n = String::from("c");
     n.push(if matches!(popup, Some(Kind::Gpu | Kind::Sensors)) { 'g' } else { 'h' });
     match popup {
         Some(Kind::Sensors) => n.push_str("bmas"),
         Some(Kind::Disk) => n.push_str("sd"),
-        _ => {
-            if disk_alert {
-                n.push('t');
-            }
+        _ => {}
+    }
+    // the drives window beside another popup still shows its drives
+    for c in ['s', 'd'] {
+        if drives_window && !n.contains(c) {
+            n.push(c);
         }
+    }
+    if disk_alert && !n.contains('s') {
+        n.push('t');
     }
     n
 }
@@ -466,12 +471,16 @@ mod tests {
     #[test]
     fn the_helper_reads_what_is_on_screen() {
         use crate::widgets::Kind;
-        assert_eq!(needs(None, false), "ch");
-        assert_eq!(needs(Some(Kind::Gpu), false), "cg");
-        assert_eq!(needs(Some(Kind::Sensors), false), "cgbmas");
-        assert_eq!(needs(Some(Kind::Disk), false), "chsd");
-        assert_eq!(needs(Some(Kind::Net), true), "cht");
-        assert_eq!(needs(Some(Kind::Disk), true), "chsd");
+        assert_eq!(needs(None, false, false), "ch");
+        assert_eq!(needs(Some(Kind::Gpu), false, false), "cg");
+        assert_eq!(needs(Some(Kind::Sensors), false, false), "cgbmas");
+        assert_eq!(needs(Some(Kind::Disk), false, false), "chsd");
+        assert_eq!(needs(Some(Kind::Net), false, true), "cht");
+        assert_eq!(needs(Some(Kind::Disk), false, true), "chsd");
+        // the drives window open beside the CPU popup: its temperatures and SMART stay
+        assert_eq!(needs(Some(Kind::Cpu), true, false), "chsd");
+        assert_eq!(needs(Some(Kind::Sensors), true, true), "cgbmasd");
+        assert_eq!(needs(None, true, false), "chsd");
     }
 
     #[test]
