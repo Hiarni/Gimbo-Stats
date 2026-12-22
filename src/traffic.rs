@@ -631,7 +631,13 @@ fn save_inner(force: bool) {
     // read as at start: a damaged file falls back to traffic.csv.bak (and is kept as .bad)
     let earlier = if unread {
         match load_from(&p) {
-            (_, true) => return,
+            (_, true) => {
+                // still locked: the next try a minute from now, not at every pass (15 s)
+                if let Some(sh) = SHARED.lock().ok().as_mut().and_then(|g| g.as_mut()) {
+                    sh.saved = Instant::now();
+                }
+                return;
+            }
             (st, false) => Some(st),
         }
     } else {
