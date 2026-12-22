@@ -1428,9 +1428,12 @@ impl App {
         } else if f.rule.metric == alerts::Metric::BatteryCharged {
             // "The battery is charged to 80 % … unplug now"
             body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
-            body.push('\n');
-            body.push_str(&t("alerts.click_battery"));
-            click = ClickAction::Panel(Kind::Battery);
+            // the battery details only open from its widget
+            if self.layout.iter().any(|(_, k, ..)| *k == Kind::Battery) {
+                body.push('\n');
+                body.push_str(&t("alerts.click_battery"));
+                click = ClickAction::Panel(Kind::Battery);
+            }
         } else if f.rule.metric == alerts::Metric::MemGrowth {
             // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
             if let Some(g) = self.metrics.mem_growth.clone() {
@@ -2006,14 +2009,19 @@ impl App {
         self.layout.iter().find(|(_, _, a, b, c0, c1)| m >= *a && m < *b && c >= *c0 && c < *c1).cloned()
     }
 
-    /// Open the detail panel of `kind` as if its widget was clicked; Task Manager when no widget
-    /// of that kind is on the strip (an alert card names a program the user wants to look at).
+    /// Open the detail panel of `kind` as if its widget was clicked. Without that widget on the
+    /// strip: Task Manager for CPU and memory (an alert card names a program the user wants to
+    /// look at), the statistics for the network (data cap), else nothing.
     fn open_panel(&mut self, kind: Kind) {
         if self.popup.visible && self.popup.kind == Some(kind) {
             return;
         }
         let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| *k == kind).copied() else {
-            open_taskmgr();
+            match kind {
+                Kind::Cpu | Kind::Mem => open_taskmgr(),
+                Kind::Net => self.open_traffic(),
+                _ => {}
+            }
             return;
         };
         let (m, c) = ((p0 + p1) / 2, (q0 + q1) / 2);
