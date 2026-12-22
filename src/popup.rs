@@ -168,6 +168,9 @@ pub struct Popup {
     bands: Vec<Band>,
     /// a part dragged while customising: its key and the mouse row (content coords + scroll)
     drag: Option<(String, i32)>,
+    /// where that press was (window coords) and whether the mouse has moved off it since: a press
+    /// that stays is a click (copying, "Abrufen", "Details")
+    drag_press: ((i32, i32), bool),
     /// right edge of the content column (the check boxes are to the right of it)
     col_right: i32,
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
@@ -257,6 +260,7 @@ impl Popup {
             layout: Layout::default(),
             bands: Vec::new(),
             drag: None,
+            drag_press: ((0, 0), false),
             col_right: 0,
             extra_dip: 0.0,
             disk_rows: 6,
@@ -533,6 +537,7 @@ impl Popup {
         let movable = |b: &&Band| ay >= b.y0 && ay < b.y1 && self.layout.places.get(&b.key).is_some_and(|p| p.0.len() > 1);
         let Some(b) = self.bands.iter().filter(movable).min_by_key(|b| b.y1 - b.y0) else { return false };
         self.drag = Some((b.key.clone(), ay));
+        self.drag_press = ((x, y), false);
         true
     }
 
@@ -542,6 +547,11 @@ impl Popup {
 
     /// Button up after moving a part: where it goes.
     pub fn release_item(&mut self) -> Option<Action> {
+        let ((px, py), moved) = self.drag_press;
+        if self.drag.is_some() && !moved {
+            self.drag = None;
+            return self.click(px, py);
+        }
         let target = self.drop_target();
         self.drag = None;
         let (sib, from, to, _) = target?;
@@ -568,6 +578,8 @@ impl Popup {
     pub fn mouse_move(&mut self, x: i32, y: i32) -> bool {
         if let Some((_, dy)) = &mut self.drag {
             *dy = y - self.pad + self.scroll;
+            let ((px, py), moved) = &mut self.drag_press;
+            *moved |= (x - *px).abs() > 3 || (y - *py).abs() > 3;
             return true;
         }
         if let Some(s) = self.bar.drag_to(y) {
