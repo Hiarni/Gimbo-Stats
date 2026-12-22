@@ -764,9 +764,13 @@ impl App {
                     return false;
                 }
             }
+            // a new taskbar (Explorer restarted) runs on a new thread: hook that one; hooks kept
+            // for a floating strip of another taskbar are taken off, `sync_others` sets them
+            // again on the new thread
             if self.floating {
-                // a new taskbar (Explorer restarted) runs on a new thread: hook that one
                 self.watch_floating(true);
+            } else if !self.hooks.is_empty() {
+                self.watch_floating(false);
             }
         }
         // floating only because Explorer refused the strip: try embedding again now and then
