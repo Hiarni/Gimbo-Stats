@@ -3124,8 +3124,9 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
                 Some(settings::Effect::ConfigReset) => config_reset(hwnd),
                 // turning on administrator rights for a copy in a folder this account can change:
                 // warn first (a message box has its own message loop: outside the borrow too)
-                // a copy that is not installed never runs elevated: only the note
-                Some(settings::Effect::RunAsAdmin(true)) if admin::unsafe_portable() => {
+                // a copy that is not installed never runs elevated: only the note (also for "off":
+                // the option and the logon task are the installed copy's)
+                Some(settings::Effect::RunAsAdmin(_)) if admin::unsafe_portable() => {
                     let dir = admin::unsafe_location().unwrap_or_default();
                     settings_message(hwnd, &i18n::tf("settings.run_as_admin_portable", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
                 }
