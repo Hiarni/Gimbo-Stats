@@ -8,7 +8,7 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
 
 /// Handles a command-line mode; false when the app should start normally.
 pub fn run(args: &[String]) -> bool {
@@ -121,7 +121,16 @@ pub fn post_running(msg: u32) -> bool {
     let title = wide(&crate::util::hidden_title());
     unsafe {
         match FindWindowW(pcwstr(&cls), pcwstr(&title)) {
-            Ok(h) if !h.0.is_null() => PostMessageW(h, msg, WPARAM(0), LPARAM(0)).is_ok(),
+            Ok(h) if !h.0.is_null() => {
+                // this process holds the foreground right (started from a terminal or a
+                // shortcut): handed on, or a window the instance opens stays behind
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                if pid != 0 {
+                    let _ = AllowSetForegroundWindow(pid);
+                }
+                PostMessageW(h, msg, WPARAM(0), LPARAM(0)).is_ok()
+            }
             _ => false,
         }
     }
