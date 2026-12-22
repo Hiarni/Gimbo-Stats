@@ -1414,8 +1414,11 @@ impl App {
         let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
         self.alerts_at = now;
         // the card waits during a full-screen game or presentation (a topmost window may cost the
-        // game its fast presentation path) and while a card is shown (it would be replaced)
-        let quiet = self.fullscreen_hidden || self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && notifications_quiet());
+        // game its fast presentation path) and while a card is shown (it would be replaced).
+        // Windows' own banners don't wait for Do not disturb: Windows files them silently
+        let windows_banner = self.cfg.windows_notifications && install::has_shortcut();
+        let held = if windows_banner { full_screen_app() } else { notifications_quiet() };
+        let quiet = self.fullscreen_hidden || self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && held);
         let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
         // one rule fires per sample (the others follow with the next ones): every card is seen
         if let Some(f) = fired.first() {
