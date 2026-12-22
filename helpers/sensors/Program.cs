@@ -137,7 +137,7 @@ static class Program
         Stream stream = Console.OpenStandardOutput();
         var output = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = false, NewLine = "\n" };
 
-        bool elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        bool elevated = Log.Elevated;
         bool pawnio = PawnIoInstalled();
         bool ring0 = elevated && pawnio;
 
@@ -962,7 +962,12 @@ static class Log
 {
     static readonly object Gate = new object();
 
-    internal static readonly bool Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    internal static readonly bool Elevated = IsElevated();
+
+    static bool IsElevated()
+    {
+        using (var me = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator);
+    }
 
     /// The folder of Gimbo Stats' own files (also the crash markers: a cleaned-up temp folder
     /// would lose them, and a drive that crashes the helper would be tried again). Elevated: the
