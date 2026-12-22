@@ -764,8 +764,8 @@ impl App {
                         }
                         self.bar = HWND::default();
                     }
-                    // (a second taskbar's strip floats on its own when that taskbar took no
-                    // child window, also next to an embedded main strip)
+                    // (a second taskbar's strip floats on its own after that taskbar refused it
+                    // twice, also next to an embedded main strip; never in mode "embedded")
                     self.drop_others();
                     return false;
                 }
@@ -958,6 +958,8 @@ impl App {
             if taskbar::can_host_children(tray) {
                 self.auto_floating = false;
                 self.attach_failures = 0;
+                // nothing may stay hidden from the floating time: only floating strips are checked
+                self.fullscreen_hidden = false;
                 if let Some(tb) = self.taskbar.as_mut() {
                     tb.floating = false;
                 }
@@ -996,6 +998,7 @@ impl App {
             if self.attach_failures >= 2 && self.cfg.mode != "embedded" {
                 // this taskbar refuses child windows: the strip floats over it instead
                 self.auto_floating = true;
+                self.fullscreen_hidden = false;
                 if let Some(tb) = self.taskbar.as_mut() {
                     tb.floating = true;
                 }
