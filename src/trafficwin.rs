@@ -104,8 +104,8 @@ pub struct TrafficWin {
     offset: i32,
     /// a range picked in the Zeitraum menu or by dragging over the chart
     custom: Option<(Day, Day)>,
-    /// one adapter (index into the store's adapters) or all
-    adapter: Option<u16>,
+    /// one adapter (its name) or all
+    adapter: Option<String>,
     /// 0 both directions, 1 received only, 2 sent only
     dir: u8,
     view: View,
@@ -332,8 +332,14 @@ impl TrafficWin {
         None
     }
 
-    fn keep(&self) -> impl Fn(u16) -> bool + '_ {
-        move |a| self.adapter.is_none_or(|f| f == a)
+    /// The adapter filter as the store's ids: by name, as the ids change when the file is read
+    /// late (it was locked at the start) and its order wins.
+    fn keep<'a>(&'a self, st: &'a traffic::Store) -> impl Fn(u16) -> bool + 'a {
+        let only = self.adapter.as_ref().map(|n| st.adapters.iter().position(|a| a == n));
+        move |a| match only {
+            None => true,
+            Some(id) => id == Some(a as usize),
+        }
     }
 
     /// The period shown: (from, to, heading).
@@ -365,7 +371,7 @@ impl TrafficWin {
     }
 
     fn buckets(&self, st: &traffic::Store, from: Day, to: Day, today: Day) -> Vec<Bucket> {
-        let keep = self.keep();
+        let keep = self.keep(st);
         if from == to && st.has_hours(from, today) {
             return st
                 .per_hour(from, &keep)
@@ -439,7 +445,7 @@ impl TrafficWin {
                 let mut v = vec![item(1, t("traffic.all_adapters"), self.adapter.is_none()), sep()];
                 let names = traffic::with(|st| st.adapters.clone());
                 for (i, n) in names.iter().enumerate() {
-                    v.push(item(10 + i, n.clone(), self.adapter == Some(i as u16)));
+                    v.push(item(10 + i, n.clone(), self.adapter.as_ref() == Some(n)));
                 }
                 v
             }
@@ -478,7 +484,7 @@ impl TrafficWin {
         let today = traffic::now_local().0;
         let out = match menu {
             Menu::Adapter => {
-                self.adapter = if id >= 10 { Some((id - 10) as u16) } else { None };
+                self.adapter = if id >= 10 { traffic::with(|st| st.adapters.get(id - 10).cloned()) } else { None };
                 Outcome::None
             }
             Menu::Direction => {
@@ -520,7 +526,7 @@ impl TrafficWin {
                 let since = traffic::with(|st| st.since).unwrap_or(today);
                 let (from, to, head) = self.period(today, since);
                 // a range goes for every adapter: said when the view shows only one
-                let only: Option<String> = self.adapter.and_then(|a| traffic::with(|st| st.adapters.get(a as usize).cloned()));
+                let only: Option<String> = self.adapter.clone();
                 let all = |q: String| match &only {
                     Some(name) => format!("{q}\n\n{}", tf("traffic.reset_all_adapters", &[("adapter", name.as_str())])),
                     None => q,
@@ -549,7 +555,7 @@ impl TrafficWin {
         traffic::with(|st| {
             let since = st.since.unwrap_or(today);
             let (from, to, _) = self.period(today, since);
-            let keep = self.keep();
+            let keep = self.keep(st);
             let text = st.csv(from, to.min(today), &keep, sep, header);
             (text, format!("traffic_{}_{}.csv", traffic::iso(from), traffic::iso(to.min(today))))
         })
@@ -663,13 +669,13 @@ impl Ui<'_> {
 fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: &mut Option<ChartGeom>) {
     let today = traffic::now_local().0;
     let since = st.since.unwrap_or(today);
-    let keep = win.keep();
+    let keep = win.keep(st);
     let (x0, w) = (ui.x, ui.w);
 
     // heading, what is counted, the period tabs on the right
     let hf = FontSpec { px: ui.t.s(22.0 * ui.t.title_scale), weight: FW_SEMIBOLD };
     let (_, hh) = ui.c.draw_text(&t("traffic.title"), x0, ui.y, hf, ui.t.text);
-    let adapter_name = win.adapter.and_then(|a| st.adapters.get(a as usize).cloned()).unwrap_or_else(|| t("traffic.all_adapters"));
+    let adapter_name = win.adapter.clone().unwrap_or_else(|| t("traffic.all_adapters"));
     let sub = if st.since.is_some() { format!("{adapter_name} \u{00B7} {}", tf("traffic.counted_since", &[("date", &traffic::date_text(since))])) } else { t("traffic.nothing_yet") };
     let sf = ui.f(11.5, FW_NORMAL);
     let (_, sh) = ui.c.draw_text(&sub, x0, ui.y + hh, sf, ui.t.dim);
@@ -958,7 +964,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             let th = ui.c.measure_text("X", f).1;
             let ty = ry + (rh - th) / 2;
             let name_w = ui.t.s(150.0);
-            let col = if win.adapter.is_none_or(|f| f == *a) { ui.t.text } else { ui.t.dim };
+            let col = if win.adapter.as_ref().is_none_or(|f| *f == name) { ui.t.text } else { ui.t.dim };
             ui.c.draw_text_clipped(&name, x + p, ty, name_w, f, col);
             let bar_x = x + p + name_w + ui.t.s(10.0);
             let bar_w = (cw - p * 2 - name_w - ui.t.s(10.0) - ui.t.s(80.0)).max(ui.t.s(20.0));
