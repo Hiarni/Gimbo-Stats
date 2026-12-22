@@ -21,6 +21,7 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -527,6 +528,16 @@ static class LhmUpdate
         if (url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase)) req.Accept = "application/vnd.github+json";
         else if (url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) req.Accept = "application/octet-stream";
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        if (Log.Elevated && url.StartsWith("https://api.nuget.org/", StringComparison.OrdinalIgnoreCase))
+        {
+            // the library runs elevated, checked only against the hash this same connection
+            // brings: no proxy and no root certificate the user's account set (HKCU), as any
+            // program of the user could have put one there (the app update has its own signature)
+            req.Proxy = null;
+            req.ServerCertificateValidationCallback = (sender, cert, chain, errors) =>
+                errors == System.Net.Security.SslPolicyErrors.None && chain.ChainElements.Count > 0
+                && MachineRoot(chain.ChainElements[chain.ChainElements.Count - 1].Certificate);
+        }
         req.Timeout = 30000;
         req.ReadWriteTimeout = 60000;
         try
@@ -551,6 +562,21 @@ static class LhmUpdate
         {
             throw new Fail("net", "not found (404): " + url);
         }
+    }
+
+    /// A root the machine trusts (its own store or Windows' automatic root list), not one only
+    /// the user's store has.
+    static bool MachineRoot(X509Certificate2 root)
+    {
+        foreach (var name in new[] { "Root", "AuthRoot" })
+        {
+            using (var store = new X509Store(name, StoreLocation.LocalMachine))
+            {
+                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                if (store.Certificates.Find(X509FindType.FindByThumbprint, root.Thumbprint, false).Count > 0) return true;
+            }
+        }
+        return false;
     }
 
     internal static Dictionary<string, object> Json(byte[] data)

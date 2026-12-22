@@ -914,7 +914,7 @@ static class Log
 {
     static readonly object Gate = new object();
 
-    static readonly bool Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    internal static readonly bool Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
     /// The folder of Gimbo Stats' own files (also the crash markers: a cleaned-up temp folder
     /// would lose them, and a drive that crashes the helper would be tried again). Elevated: the
