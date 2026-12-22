@@ -2285,10 +2285,15 @@ impl App {
                 // the administrator option moves the logon task: off as in the settings; on only
                 // there (it asks through UAC and warns about unsafe folders)
                 let wanted = c.run_as_admin;
+                let guessed = config::take_guessed_admin();
                 c.run_as_admin = self.cfg.run_as_admin;
                 self.apply_config(c, false);
                 if wanted != self.cfg.run_as_admin {
-                    if wanted {
+                    if wanted && guessed {
+                        // locked at the start: the file's value was set in the settings, the one
+                        // in use only a guess (no task is made for it here)
+                        self.cfg.run_as_admin = true;
+                    } else if wanted {
                         log!("config.toml: run_as_admin turned on by hand, kept off (the settings turn it on)");
                         self.cfg.save();
                     } else {

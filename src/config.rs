@@ -308,6 +308,15 @@ fn remember_stamp() {
 /// until it was read once, so the defaults in use meanwhile never overwrite the user's file.
 static UNREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// config.toml was locked at the start: "Run as administrator" is a guess until it is read.
+static GUESSED_ADMIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True once after a start with a locked config.toml: its "Run as administrator" is the user's
+/// choice, not a change by hand.
+pub fn take_guessed_admin() -> bool {
+    GUESSED_ADMIN.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The file could not be read just now: the next `changed_on_disk` reports it again, and nothing
 /// is saved over it until then. True when it had failed before already (logged only once).
 pub fn read_failed() -> bool {
@@ -481,6 +490,7 @@ impl Config {
                 // locked: read again on the next tick, never saved over meanwhile
                 crate::log!("config read error: {e}; using defaults, the file is left as it is");
                 let _ = read_failed();
+                GUESSED_ADMIN.store(true, std::sync::atomic::Ordering::Relaxed);
                 Config { run_as_admin: admin_unknown(), ..Config::default() }
             }
         }
