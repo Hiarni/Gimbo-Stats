@@ -353,7 +353,9 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut Option<HWND>) -> (bool, b
 /// Styles of windows that lie over others without being one the user works in.
 const OVERLAY: u32 = WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0;
 
-/// The uppermost window that fills `screen`, in front or not; null when there is none.
+/// The uppermost window that fills `screen`, in front or not; null when there is none. Not a
+/// topmost one: an overlay over the whole screen would hide the strip for good (a player set to
+/// stay on top is known once it was in front).
 unsafe fn full_screen_window(own: HWND, screen: windows::Win32::Graphics::Gdi::HMONITOR) -> HWND {
     let mut w = GetTopWindow(None).unwrap_or_default();
     // (the order may change meanwhile: never more than this many steps)
@@ -3695,7 +3697,7 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
             let frame = Frame {
                 min_dip: pagewin::min_dip(W::MIN),
                 invalidate: &|app| win(app).page().invalidate(),
-                user_sized: &|app| win(app).page().fit.user_sized(),
+                user_sized: &|app| win(app).page().user_sized(),
                 over_control: &|app, x, y| win(app).over_control(x, y),
                 hide: &|app| win(app).hide(),
             };

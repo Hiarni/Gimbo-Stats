@@ -1,6 +1,6 @@
 //! What the drives and the statistics window share: a resizable window that draws one page on
 //! a canvas, scrolls it with the wheel and its scroll bar, is as tall as the page and has the
-//! text size of the statistics (its width follows that size while it is open).
+//! text size of the statistics (its width follows that size).
 
 use crate::canvas::{Canvas, Color, FontSpec};
 use crate::util::{pcwstr, wide};
@@ -51,6 +51,9 @@ pub struct PageWin {
     pub mouse: Option<(i32, i32)>,
     /// text size the window was laid out for
     zoom: f32,
+    /// text size its normal width belongs to (changed while maximized, that width is still the
+    /// old one)
+    width_zoom: f32,
     /// size when it first opens and smallest size (DIP)
     size: (f32, f32),
     pub min: (i32, i32),
@@ -76,7 +79,7 @@ impl PageWin {
             )
             .ok()?
         };
-        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), mouse: None, zoom: 1.0, size, min })
+        Some(Self { hwnd, canvas: Some(Canvas::new()), visible: false, scroll: 0, content_h: 0, fit: Default::default(), bar: Default::default(), mouse: None, zoom: 1.0, width_zoom: 1.0, size, min })
     }
 
     pub fn dpi(&self) -> u32 {
@@ -109,11 +112,12 @@ impl PageWin {
                 let _ = SetWindowPos(self.hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
             }
             self.fit.opened(placed);
-            if placed && place != saved {
-                self.fit.refit();
+            if placed && place.get(2) > saved.get(2) {
+                self.fit.grow();
             }
         }
         self.zoom = zoom;
+        self.width_zoom = zoom;
         true
     }
 
@@ -155,7 +159,14 @@ impl PageWin {
             let _ = SetWindowPos(self.hwnd, None, x, win.top, w, win.bottom - win.top, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         self.zoom = zoom;
+        self.width_zoom = zoom;
         self.fit.refit();
+    }
+
+    /// WM_SIZING: the user drags the frame.
+    pub fn user_sized(&mut self) {
+        self.width_zoom = self.zoom;
+        self.fit.user_sized();
     }
 
     /// Where the window is, to be saved: x, y, width, height in pixels, and its text size in
@@ -163,7 +174,7 @@ impl PageWin {
     pub fn place(&self) -> Vec<i32> {
         let mut r = crate::util::window_rect(self.hwnd);
         if r.len() == 4 {
-            r.push(percent(self.zoom));
+            r.push(percent(self.width_zoom));
         }
         r
     }

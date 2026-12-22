@@ -1069,7 +1069,7 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
         let bw = (cw - ui.t.s(10.0)) / 2;
         // (as wide as its text at least: the second one starts after it)
         let ew = ui.button(x, y, bw, &t("traffic.export"), false, Effect::Export);
-        ui.button(x + ew + ui.t.s(10.0), y, bw, &t("traffic.reset"), true, Effect::Menu(Menu::Reset));
+        ui.button(x + ew + ui.t.s(10.0), y, bw.min(cw - ew - ui.t.s(10.0)), &t("traffic.reset"), true, Effect::Menu(Menu::Reset));
         y += ui.t.s(32.0) + ui.t.s(6.0);
         // word-wrapped to the column: larger small print may need a second line
         let nf = ui.f(10.0, FW_NORMAL);

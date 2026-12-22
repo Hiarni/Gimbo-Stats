@@ -453,6 +453,12 @@ impl AutoHeight {
         }
     }
 
+    /// Opened with larger text than it was closed with: as tall as the page, never lower than
+    /// the user left it.
+    pub fn grow(&mut self) {
+        self.pending = Some(true);
+    }
+
     /// WM_SIZING: the user drags the frame.
     pub fn user_sized(&mut self) {
         self.user_sized = true;
