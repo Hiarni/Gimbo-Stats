@@ -745,6 +745,9 @@ impl Metrics {
         if card_seen || gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
         }
+        // the taskbar's temperature of the last sample, the helper's GPU value included (it is
+        // added after this, in `apply_helper`)
+        let had_temp = d.cpu_temp.is_some() || d.gpu_temp.is_some();
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).reduce(f32::max);
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
         // disk temperatures change slowly: every 10th sample (and once right away for the popup),
@@ -754,7 +757,7 @@ impl Metrics {
         if !details {
             self.disks_probed = self.ticks == 0;
         }
-        let shown = details || self.disk_alert || (d.cpu_temp.is_none() && d.gpu_temp.is_none());
+        let shown = details || self.disk_alert || !(had_temp || d.gpu_temp.is_some());
         if !shown && self.ticks > 0 {
             // not asked for any more: an old reading must not live on in the statistics (the
             // average of the sensors window) or come back as current later
