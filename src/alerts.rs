@@ -177,14 +177,33 @@ struct State {
     /// the drives or programs named since the value was last back (programs: for good, a leak
     /// stays one): another one past the limit is a new card, one already named is not
     named: Vec<String>,
+    /// the limit was changed since the last sample: what is on its good side now can fire again
+    edited: bool,
 }
 
-/// The one drive or program a card of `metric` names; None for the others.
-fn subject(metric: Metric, m: &MetricsData) -> Option<String> {
+/// A drive or program a rule can name on its card.
+struct Subject {
+    /// tells it from another one of the same name
+    id: String,
+    name: String,
+    value: f32,
+}
+
+/// The drives or programs measured for `metric`, the worst first; empty for the metrics that
+/// name none.
+fn subjects(metric: Metric, m: &MetricsData) -> Vec<Subject> {
+    let capture = |list: &[crate::metrics::capture::CaptureUse]| list.iter().map(|u| Subject { id: u.app.clone(), name: u.app.clone(), value: u.secs as f32 / 60.0 }).collect();
     match metric {
-        Metric::DiskFree => m.low_drive.as_ref().map(|d| d.name.clone()),
-        Metric::MemGrowth => m.mem_growth.as_ref().map(|g| format!("{} {} {}", g.pid, g.created, g.name)),
-        _ => None,
+        Metric::DiskFree => m.low_drive.iter().chain(&m.fixed_drives).map(|d| Subject { id: d.name.clone(), name: d.name.clone(), value: d.free as f32 / GIB }).collect(),
+        Metric::DiskTemp => {
+            let mut list: Vec<Subject> = m.disks.iter().filter_map(|d| Some(Subject { id: format!("{} {}", d.index, d.model), name: d.model.clone(), value: m.disk_temp(d)? })).collect();
+            list.sort_by(|a, b| b.value.total_cmp(&a.value));
+            list
+        }
+        Metric::MicInUse => capture(&m.mic_use),
+        Metric::CameraInUse => capture(&m.camera_use),
+        Metric::MemGrowth => m.mem_growth.iter().map(|g| Subject { id: format!("{} {} {}", g.pid, g.created, g.name), name: g.name.clone(), value: g.grown as f32 / GIB }).collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -196,6 +215,8 @@ pub struct Fired {
     /// seconds the condition held when the card came (longer after waiting for a game or Do not
     /// disturb)
     pub held: f32,
+    /// the drive or program it is about, for the metrics that have one
+    pub who: Option<String>,
 }
 
 #[derive(Default)]
@@ -234,45 +255,58 @@ impl Alerts {
                 continue;
             }
             // "charged to 80 %" fires on reaching the limit, the others on passing it
-            let bad = if rule.metric == Metric::BatteryCharged {
-                v >= rule.threshold
-            } else if rule.above {
-                v > rule.threshold
-            } else {
-                v < rule.threshold
-            };
-            if bad {
-                let who = subject(rule.metric, m);
-                // a drive named before that has room again is new when it fills up next time
-                if rule.metric == Metric::DiskFree {
-                    let room = (rule.threshold + hysteresis(rule)) * GIB;
-                    st.named.retain(|n| !m.fixed_drives.iter().any(|d| d.name == *n && d.free as f32 >= room));
+            let past = |v: f32| {
+                if rule.metric == Metric::BatteryCharged {
+                    v >= rule.threshold
+                } else if rule.above {
+                    v > rule.threshold
+                } else {
+                    v < rule.threshold
                 }
-                // a program run already named (its process number) is not named again: after
-                // waking its history starts over small and would count as "back"
-                if rule.metric == Metric::MemGrowth && who.as_ref().is_some_and(|w| st.named.contains(w)) {
+            };
+            let back = |v: f32| if rule.above { v <= rule.threshold - hysteresis(rule) } else { v >= rule.threshold + hysteresis(rule) };
+            let bad = past(v);
+            let all = subjects(rule.metric, m);
+            // a drive or program named before that is back (cooled down, room again, released the
+            // microphone) is new when it passes the limit next time
+            match rule.metric {
+                Metric::DiskFree | Metric::DiskTemp => st.named.retain(|n| !all.iter().any(|s| s.id == *n && back(s.value))),
+                Metric::MicInUse | Metric::CameraInUse => st.named.retain(|n| all.iter().any(|s| s.id == *n)),
+                _ => {}
+            }
+            // a new limit: no margin to come back by for what is on its good side
+            if std::mem::take(&mut st.edited) {
+                st.fired &= bad;
+                st.named.retain(|n| all.iter().any(|s| s.id == *n && past(s.value)));
+            }
+            if bad {
+                // one not named yet comes first: a drive past the limit for weeks must not hide
+                // the next one
+                let offenders: Vec<&Subject> = all.iter().filter(|s| past(s.value)).collect();
+                let new = offenders.iter().find(|s| !st.named.contains(&s.id)).copied();
+                if new.is_none() && !offenders.is_empty() {
+                    // all of them named already
                     st.fired = true;
                     st.held = 0.0;
                     continue;
                 }
-                if st.fired && who.as_ref().is_some_and(|w| !st.named.contains(w)) {
+                if st.fired && new.is_some() {
                     st.fired = false;
                     st.held = 0.0;
                 }
                 st.held += dt.max(0.0);
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
-                    st.named.extend(who);
+                    st.named.extend(new.map(|s| s.id.clone()));
                     // (programs come and go for weeks: the oldest names make room)
                     if st.named.len() > 32 {
                         st.named.remove(0);
                     }
-                    out.push(Fired { rule: rule.clone(), value: v, held: st.held });
+                    out.push(Fired { rule: rule.clone(), value: new.map_or(v, |s| s.value), held: st.held, who: new.map(|s| s.name.clone()) });
                 }
             } else {
                 st.held = 0.0;
-                let back = if rule.above { v <= rule.threshold - hysteresis(rule) } else { v >= rule.threshold + hysteresis(rule) };
-                if back {
+                if back(v) {
                     st.fired = false;
                     if rule.metric != Metric::MemGrowth {
                         st.named.clear();
@@ -293,13 +327,17 @@ impl Alerts {
 
     /// Rules edited: only the changed ones start over, or every rule still past its limit would
     /// bring its card back with each click on another rule's buttons. A new limit or duration
-    /// only restarts the count: stepping a limit through the value is one card, not one per click.
+    /// only restarts the count: stepping a limit through the value is one card, not one per click
+    /// (what the new limit leaves on its good side can fire again, see `edited`).
     pub fn reset_changed(&mut self, before: &[Rule], after: &[Rule]) {
         self.states.resize(after.len(), State::default());
         for (i, st) in self.states.iter_mut().enumerate() {
             match (before.get(i), after.get(i)) {
                 (Some(b), Some(a)) if b == a => {}
-                (Some(b), Some(a)) if Rule { threshold: a.threshold, seconds: a.seconds, ..b.clone() } == *a => st.held = 0.0,
+                (Some(b), Some(a)) if Rule { threshold: a.threshold, seconds: a.seconds, ..b.clone() } == *a => {
+                    st.held = 0.0;
+                    st.edited |= a.threshold != b.threshold;
+                }
                 _ => *st = State::default(),
             }
         }
@@ -324,7 +362,6 @@ pub fn culprit(metric: Metric, m: &MetricsData) -> Option<(String, String)> {
             let names: Vec<&str> = list.iter().take(3).map(|u| u.app.as_str()).collect();
             Some((names.join(", "), String::new()))
         }
-        Metric::DiskFree => m.low_drive.as_ref().map(|d| (d.name.clone(), crate::util::format_bytes(d.free))),
         _ => None,
     }
 }
@@ -413,8 +450,7 @@ mod tests {
         m.low_drive = Some(drive(4.2));
         // a minute below the limit: one card, naming the drive
         assert!(a.evaluate(&rules, &m, 30.0, false).is_empty());
-        assert_eq!(a.evaluate(&rules, &m, 30.0, false).len(), 1);
-        assert_eq!(culprit(Metric::DiskFree, &m).map(|c| c.0), Some("C:".into()));
+        assert_eq!(a.evaluate(&rules, &m, 30.0, false)[0].who.as_deref(), Some("C:"));
         assert!(a.evaluate(&rules, &m, 60.0, false).is_empty());
         // a little room back (within the 2 GB margin) does not re-arm it
         m.low_drive = Some(drive(11.0));
@@ -744,6 +780,72 @@ mod tests {
             cards += a.evaluate(&rules, &m, 1.0, false).len();
         }
         assert_eq!(cards, 1);
+    }
+
+    #[test]
+    fn a_limit_moved_after_its_card_warns_again() {
+        use crate::metrics::drives::Drive;
+        let bat = |level: f32| MetricsData {
+            battery: Some(crate::metrics::battery::Battery { level, charging: false, on_ac: false, remaining_secs: None, saver: false }),
+            ..Default::default()
+        };
+        let step = |a: &mut Alerts, rules: &mut Vec<Rule>, limit: f32| {
+            let before = rules.clone();
+            rules[0].threshold = limit;
+            a.reset_changed(&before, rules);
+        };
+        // card at 14 %, the limit then lowered to 10 %: the next card at 9 %
+        let mut a = Alerts::default();
+        let mut rules = vec![Rule { enabled: true, metric: Metric::BatteryLevel, above: false, threshold: 15.0, seconds: 0 }];
+        assert_eq!(a.evaluate(&rules, &bat(0.14), 1.0, false).len(), 1);
+        step(&mut a, &mut rules, 10.0);
+        assert!(a.evaluate(&rules, &bat(0.14), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &bat(0.09), 1.0, false).len(), 1);
+        assert!(a.evaluate(&rules, &bat(0.08), 1.0, false).is_empty());
+        // the same for a drive, also next to one still past the new limit
+        let drive = |name: &str, gb: f32| Drive { name: name.into(), label: String::new(), kind: "", fs: String::new(), readonly: false, free: (gb * GIB) as u64, total: 500 << 30 };
+        let drives = |c: f32, d: f32| MetricsData { low_drive: Some(if c < d { drive("C:", c) } else { drive("D:", d) }), fixed_drives: vec![drive("C:", c), drive("D:", d)], ..Default::default() };
+        let mut a = Alerts::default();
+        let mut rules = vec![Rule { enabled: true, metric: Metric::DiskFree, above: false, threshold: 10.0, seconds: 0 }];
+        assert_eq!(a.evaluate(&rules, &drives(8.5, 3.0), 1.0, false).len(), 1);
+        assert_eq!(a.evaluate(&rules, &drives(8.5, 3.0), 1.0, false)[0].who.as_deref(), Some("C:"));
+        step(&mut a, &mut rules, 8.0);
+        assert!(a.evaluate(&rules, &drives(8.5, 3.0), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &drives(7.9, 3.0), 1.0, false)[0].who.as_deref(), Some("C:"));
+        assert!(a.evaluate(&rules, &drives(7.0, 3.0), 1.0, false).is_empty());
+    }
+
+    #[test]
+    fn a_second_hot_drive_or_program_gets_its_own_card() {
+        use crate::metrics::{capture::CaptureUse, disks::PhysicalDisk};
+        let rules = vec![Rule { enabled: true, metric: Metric::DiskTemp, above: true, threshold: 60.0, seconds: 60 }];
+        let hot = |hdd: f32, ssd: f32| MetricsData {
+            disks: vec![
+                PhysicalDisk { index: 0, model: "HDD".into(), temp_c: Some(hdd), ..Default::default() },
+                PhysicalDisk { index: 1, model: "SSD".into(), temp_c: Some(ssd), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let mut a = Alerts::default();
+        assert_eq!(a.evaluate(&rules, &hot(61.0, 40.0), 60.0, false)[0].who.as_deref(), Some("HDD"));
+        assert!(a.evaluate(&rules, &hot(61.0, 75.0), 30.0, false).is_empty());
+        // cooled down before its time: the drive already named gets no second card
+        assert!(a.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).is_empty());
+        assert!(a.evaluate(&rules, &hot(61.0, 75.0), 30.0, false).is_empty());
+        let f = a.evaluate(&rules, &hot(61.0, 75.0), 30.0, false);
+        assert_eq!((f[0].who.as_deref(), f[0].value), (Some("SSD"), 75.0));
+        assert!(a.evaluate(&rules, &hot(61.0, 75.0), 60.0, false).is_empty());
+        // the SSD cools down while the HDD stays hot, then heats up again
+        assert!(a.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &hot(61.0, 75.0), 60.0, false).len(), 1);
+        // the microphone: a second program past the limit while the first still runs
+        let rules = vec![Rule { enabled: true, metric: Metric::MicInUse, above: true, threshold: 30.0, seconds: 0 }];
+        let mic = |zoom: u64, discord: u64| MetricsData { mic_use: vec![CaptureUse { app: "Zoom".into(), secs: zoom * 60 }, CaptureUse { app: "Discord".into(), secs: discord * 60 }], ..Default::default() };
+        let mut a = Alerts::default();
+        assert_eq!(a.evaluate(&rules, &mic(40, 5), 1.0, false)[0].who.as_deref(), Some("Zoom"));
+        assert!(a.evaluate(&rules, &mic(50, 15), 1.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &mic(66, 31), 1.0, false)[0].who.as_deref(), Some("Discord"));
+        assert!(a.evaluate(&rules, &mic(67, 32), 1.0, false).is_empty());
     }
 
     #[test]

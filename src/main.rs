@@ -1347,7 +1347,7 @@ impl App {
                     // a sample notification (the card saves itself as toast.bmp; with Windows
                     // notifications on, Windows shows it)
                     let rule = alerts::Rule { enabled: true, metric: alerts::Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 };
-                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0, held: 0.0 });
+                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0, held: 0.0, who: None });
                     self.notify(&t("alerts.title"), &body, click);
                     None
                 }
@@ -1457,7 +1457,9 @@ impl App {
         let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
         if f.rule.metric.is_capture() {
             // "The microphone has been in use for 34 min" / "In use by: Zoom"
-            let names = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
+            // (the program past the limit first; the others only when it is the longest)
+            let all = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
+            let names = f.who.clone().filter(|w| !all.starts_with(w.as_str())).unwrap_or(all);
             body = i18n::tf("alerts.fired_capture", &[("metric", &metric), ("minutes", &format!("{:.0}", f.value))]);
             if !names.is_empty() {
                 body.push('\n');
@@ -1467,10 +1469,10 @@ impl App {
             body.push_str(&t("alerts.click_privacy"));
         } else if f.rule.metric == alerts::Metric::DiskFree {
             // "Only 4.2 GB free left on C: (limit 10 GB)"
-            if let Some((drive, free)) = alerts::culprit(f.rule.metric, &self.metrics) {
+            if let Some(drive) = &f.who {
                 // ("10,0 GB" left of a 10 GB limit reads as no alert: then the limit's rounding)
-                let free = if tied { value.clone() } else { free };
-                body = i18n::tf("alerts.fired_disk", &[("drive", &drive), ("free", &free), ("limit", &limit)]);
+                let free = if tied { value.clone() } else { util::format_bytes((f.value as f64 * (1u64 << 30) as f64) as u64) };
+                body = i18n::tf("alerts.fired_disk", &[("drive", drive), ("free", &free), ("limit", &limit)]);
             }
             body.push('\n');
             body.push_str(&t("alerts.click_storage"));
@@ -1496,6 +1498,11 @@ impl App {
             body.push('\n');
             body.push_str(&t("alerts.click_details"));
             click = ClickAction::Panel(Kind::Mem);
+        } else if f.rule.metric == alerts::Metric::DiskTemp {
+            if let Some(drive) = &f.who {
+                body.push('\n');
+                body.push_str(drive);
+            }
         } else if f.rule.metric.names_culprit() {
             if let Some((name, amount)) = alerts::culprit(f.rule.metric, &self.metrics) {
                 body.push('\n');

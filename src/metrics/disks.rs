@@ -4,7 +4,7 @@ use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct PhysicalDisk {
     /// PhysicalDriveN index, matches the leading number of PDH "PhysicalDisk" instances ("0 C:")
     pub index: u32,
