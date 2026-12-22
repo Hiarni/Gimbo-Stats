@@ -502,8 +502,13 @@ impl Config {
         let user: toml::Table = toml::from_str(s)?;
         let mut c = match toml::Value::Table(user.clone()).try_into::<Config>() {
             Ok(c) => c,
-            Err(_) => Self::merge_valid(user),
+            Err(_) => Self::merge_valid(user.clone()),
         };
+        // every saved file has the option: without it (deleted, "false" in quotes) the default
+        // would turn administrator rights on from a guess; on only with the task already there
+        if !matches!(user.get("run_as_admin"), Some(toml::Value::Boolean(_))) {
+            c.run_as_admin = !cfg!(test) && crate::admin::task_exists(&crate::admin::task_name());
+        }
         c.sanitize();
         Ok(c)
     }
@@ -801,6 +806,15 @@ mod tests {
         let c = Config::default();
         assert!(c.ping_host.is_empty());
         assert_eq!(c.update_ms, 1000);
+    }
+
+    #[test]
+    fn a_missing_or_mistyped_admin_option_does_not_turn_the_rights_on() {
+        assert!(!Config::parse("").unwrap().run_as_admin);
+        assert!(!Config::parse("run_as_admin = \"false\"\n").unwrap().run_as_admin);
+        assert!(!Config::parse("run_as_admin = \"true\"\n").unwrap().run_as_admin);
+        assert!(Config::parse("run_as_admin = true\n").unwrap().run_as_admin);
+        assert!(!Config::parse("run_as_admin = false\n").unwrap().run_as_admin);
     }
 
     #[test]
