@@ -27,6 +27,8 @@ pub struct Grower {
 
 struct Track {
     name: String,
+    /// start time of the process: the same id with another start is another program run
+    created: i64,
     /// (seconds since the watch started, committed bytes)
     points: VecDeque<(u64, u64)>,
 }
@@ -42,10 +44,11 @@ impl Growth {
         let mut alive = std::collections::HashSet::with_capacity(procs.len());
         for p in procs {
             alive.insert(p.pid);
-            let track = self.tracks.entry(p.pid).or_insert_with(|| Track { name: p.name.clone(), points: VecDeque::new() });
-            if track.name != p.name {
-                // the id was reused by another program: start over
-                *track = Track { name: p.name.clone(), points: VecDeque::new() };
+            let fresh = || Track { name: p.name.clone(), created: p.created, points: VecDeque::new() };
+            let track = self.tracks.entry(p.pid).or_insert_with(fresh);
+            if track.name != p.name || track.created != p.created {
+                // the id was reused (also by a new run of the same program): start over
+                *track = fresh();
             }
             track.points.push_back((t, p.commit));
             while track.points.front().is_some_and(|(at, _)| t.saturating_sub(*at) > WINDOW_SECS) {
@@ -130,6 +133,13 @@ mod tests {
         }
         assert!(g.worst().is_some());
         g.observe(&[entry(10, "other.exe", 50 * MB)], 7 * STEP_SECS);
+        assert_eq!(g.worst(), None);
+        // a new run of the same program got the id: its memory is not growth of the old one
+        let mut g = Growth::default();
+        for i in 0..=6u64 {
+            g.observe(&[entry(10, "a.exe", 100 * MB + i * 200 * MB)], i * STEP_SECS);
+        }
+        g.observe(&[Entry { created: 5, ..entry(10, "a.exe", 1500 * MB) }], 7 * STEP_SECS);
         assert_eq!(g.worst(), None);
         g.observe(&[], 8 * STEP_SECS);
         assert!(g.tracks.is_empty());
