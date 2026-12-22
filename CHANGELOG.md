@@ -12,6 +12,181 @@
 
 </div>
 
+## 3.7.0
+
+- **159 Fehlerbehebungen**: u. a. Einstellungsdatei, Warnungen, Taskleiste, Sensoren, Laufwerke und Updates
+- **Sicherer mit Administratorrechten**: tragbare Kopien, Setup, Sensor-Helfer und Anmeldeaufgabe lassen sich nicht mehr über Ordner, Umgebung oder Registry des Benutzers umlenken
+- **Verlässlichere Warnungen**: eine Karte je Ereignis, auch über den Ruhezustand, bei „Nicht stören“ und mit zwei Prozessoren
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-159.svg" alt="159 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Mit Administratorrechten startet der Task-Manager direkt, nicht über die Dateizuordnung, die jedes Programm des Benutzers ändern kann |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Der Sensor-Helfer mit Administratorrechten sucht DLLs nur in den Ordnern von Windows, nicht im PATH des Benutzers |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine tragbare Kopie an einem beschreibbaren Ort startet nie mit Administratorrechten, auch wenn die Installation die Option an hat |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Der Sensor-Helfer mit Administratorrechten legt seine Dateien in den eigenen Programmordner statt in einen umlenkbaren Benutzerordner |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine tragbare Kopie an einem beschreibbaren Ort startet mit Windows über den Run-Eintrag statt über die Anmeldeaufgabe mit Administratorrechten; eine alte Aufgabe auf sie wird entfernt, und eine spätere Installation behält die Option |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Das LHM-Update mit Administratorrechten nutzt keinen Proxy und nur Stammzertifikate des Rechners |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Bilder und Teststände über GIMBO_STATS_DEBUG_DUMP gibt es nur noch ohne Administratorrechte |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Mit Administratorrechten gelten %SystemRoot% und %windir% von Windows, nicht vom Benutzer gesetzte |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | In einer tragbaren Kopie lässt sich „Als Administrator“ nicht mehr umschalten; Option und Autostart der installierten Kopie bleiben unberührt |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Ob ein Ordner sicher ist, entscheidet mit und ohne Adminrechte dieselbe Regel (Program Files) |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine kaputte config.toml schaltet die vorhandene Admin-Aufgabe nicht mehr ab |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Setup als Administrator startet die App nicht mit seinen Rechten |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Das Aufgaben-XML wird nie im Temp-Ordner des Benutzers abgelegt |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Setup als Administrator startet den Sensor-Helfer nicht mehr mit seinen Rechten aus dem Benutzerordner |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Ein fehlender oder falscher Wert für „Als Administrator“ in config.toml schaltet die Rechte nicht mehr ein |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Ausschalten von „Als Administrator“ von Hand in config.toml stellt die Anmeldeaufgabe um |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine kaputte oder gesperrte config.toml schaltet die Adminrechte auch bei einem erhöhten Start nicht ein |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine Kopie mit Administratorrechten zieht alte Einstellungen nur noch in einem Schritt um und folgt dabei keiner Junction |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Eine Kopie mit Administratorrechten schreibt die Startmenü-Verknüpfung nicht durch eine Junction oder einen Link |
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Die Anmeldeaufgabe wird auch in einem Benutzerprofil mit Umlaut erkannt, das Setup fragt nicht zweimal nach Adminrechten |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein Paket mit fehlender Sensor-Bibliothek wird nicht mehr veröffentlicht |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Die Sicherung eines abgebrochenen Bibliotheks-Updates bleibt, bis die Installation ganz kopiert ist |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Scheitert die tägliche Prüfung (Netz beim Start noch nicht da), wird sie nach einer Stunde wiederholt statt erst am nächsten Tag |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ohne .NET Framework 4.8 sagt die Updates-Seite das, statt dass der Knopf nichts tut |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Fehlt das Hilfsprogramm, sagt die Updates-Seite das statt „.NET 4.8 fehlt“ |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Die Wiederholung einer gescheiterten Prüfung nach einer Stunde gilt auch über einen Neustart der App |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Lässt sich die neue Version nicht gleich starten, sagt die Seite, dass sie ab dem nächsten Start läuft |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Steht noch ein unfertiger Tausch an, heißt es „läuft ab dem nächsten Start“ statt „kein Schreibzugriff“ |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Eine umbenannte tragbare Kopie bekommt die neue Version unter ihrem eigenen Namen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Nur eine umbenannte tragbare Kopie bekommt die neue Version unter ihrem Namen; steht ein früheres Update noch an, sagt die Seite das |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Der Installer lässt nur eine wirklich neuere Sensor-Bibliothek stehen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Ein abgebrochener Tausch legt keine ältere Version über eine inzwischen von Hand entpackte neuere |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Eine als WindowsStats.exe gestartete Kopie startet nach dem Update weiter mit Windows |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Installation mit Autostart und Adminrechten fragt nur einmal per UAC |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine kaputte config.toml schaltet über die Ersatzwerte keine Administratorrechte ein |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Schalter für Kerngruppen nur bei CPUs mit Gruppen |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine ältere Version löscht keine Einstellungen der neueren und meldet kein Update |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Schriftgröße 50 % gilt auch auf der Leiste |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine beim Start gesperrte und danach kaputte config.toml lässt ein später von Hand eingetragenes „Als Administrator“ nicht mehr durch |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | „Einstellungsdatei fehlerhaft“ nach einer Änderung von Hand erscheint nicht über Vollbildspielen und verdrängt keine Warnkarte |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Eine Textgröße außerhalb des Bereichs in der Einstellungsdatei fällt auf den Standardwert zurück |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | --settings bringt das Einstellungsfenster der laufenden App nach vorn |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Keine irreführende Zahl ausgeblendeter Teile mehr |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein langer Schriftname wird im Feld gekürzt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Liegt der Einstellungsordner auf einem Laufwerk, das beim Start noch fehlt, werden Einstellungen und Statistik später gelesen statt überschrieben |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ohne gültiges Widget kommen die Standard-Widgets; Widgets und Warnregeln einer neueren Version bleiben beim Speichern erhalten |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Derselbe Einstellungsordner in anderer Schreibweise startet keine zweite Instanz |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Wiederherstellen bietet auch die Kopie einer überschriebenen Handänderung an |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Nach Wiederherstellen oder Zurücksetzen gilt die Administrator-Option nicht mehr als geraten |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ist config.toml beim Wiederherstellen gerade gesperrt, wird die bisherige Fassung trotzdem gesichert |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein gescheitertes Speichern wird wirklich alle 30 Sekunden wiederholt |
+| <picture><img src="https://img.shields.io/badge/Einstellungen-3B82F6?style=flat-square" alt="Einstellungen"></picture> | Ein offenes Einstellungsfenster folgt einem Wechsel auf hell oder dunkel und einer verschobenen Taskleiste sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Windows 10: nach dem Wechsel zwischen eingebetteter und schwebender Leiste bleibt die Aufgabenliste nicht mehr verkürzt |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Senkrechte Taskleiste: die Leiste überdeckt nicht mehr Uhr und Aufgabenliste |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Nach dem Umsortieren liegt die Hervorhebung auf dem richtigen Widget, RAM-Text hält seine Breite über 100 GB |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Der Abstand aus config.toml gilt genau, auch 0 und negative Werte |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Schwebende Leisten auf weiteren Taskleisten folgen einer automatisch ausgeblendeten Taskleiste sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Lehnt die Taskleiste die Leiste ab, wird nichts mehr umsonst gezeichnet und das Protokoll nicht gefüllt |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Schwebende Leisten auf weiteren Taskleisten folgen auch nach einem Neustart des Explorers sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Wechsel auf „automatisch“ nach einer abgelehnten Einbettung: die Leiste schwebt sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Leisten auf weiteren Taskleisten schweben erst nach zwei Ablehnungen, im Modus „eingebettet“ nie, und versuchen es später erneut |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Die schwebende Leiste verschwindet beim Wechsel zu einem Spiel im Vollbild sofort |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Senkrechte Taskleiste: zu breite Widgets warten, statt abgeschnitten zu werden |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Der Copilot-Knopf rechts neben dem Infobereich lässt der Leiste rechts wieder Platz |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die ausgeschaltete Speicherplatz-Warnung steht nicht mehr als „nicht gemessen“ da, eingeschaltet greift sie wieder ab der ersten Minute |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Laufwerkstemperatur (aus) und Akku geladen (auf Akku) stehen nicht mehr als „nicht gemessen“ da |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | „Geladen bis 80 %“ meldet nach dem Aufwachen nicht noch einmal |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Akku- und Datenvolumen-Meldung öffnen nicht mehr den Task-Manager |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine von Hand kopierte Warnregel warnt nicht dauernd |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Wird statt des gemeldeten Laufwerks oder Programms ein anderes knapp, kommt dafür eine eigene Karte |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Speicherwachstum: ein Neustart desselben Programms zählt nicht als Wachstum |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Ein gemeldetes Laufwerk, das wieder Platz hatte, warnt beim nächsten Volllaufen, auch wenn ein anderes knapp bleibt |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Speicherwachstum: nach dem Aufwachen kommt dieselbe Karte nicht jeden Tag noch einmal |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Speicherwachstum: ein langsames Leck bekommt nach dem Aufwachen keine zweite Karte |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Update- und Einstellungskarten warten, bis eine sichtbare Warnkarte weg ist |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die Akku-Karte bietet „Klick: Akku-Details“ nur an, wenn die Leiste den Akku zeigt |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Speicherwachstum: ein neuer Lauf mit derselben Prozessnummer wird wieder gemeldet |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Sind Benachrichtigungen in Windows ausgeschaltet, zeigt Gimbo Stats Warnungen auf seiner eigenen Karte statt gar nicht |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Rechner mit zwei Prozessoren: Leiste und CPU-Temperaturwarnung nehmen den wärmeren |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine Grenze schrittweise über den aktuellen Wert stellen bringt eine Karte statt einer je Klick |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Eine Last-Regel mit niedriger Grenze (z. B. 5 %) meldet sich wieder, wenn die Last zurückging |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Mit Windows-Benachrichtigungen warten Warnungen bei „Nicht stören“ nicht mehr, Windows legt sie still ab |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Die Kamera-Regel zeigt „nicht gemessen“, solange Windows die Kameranutzung nicht einträgt, statt nie zu warnen |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Nach dem Ruhezustand gelten die Werte von vor dem Schlafen nicht mehr als aktuell |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Der Sensor-Helfer kennt nach dem Update die Laufwerke wieder, an denen er zuvor abgestürzt ist |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | „Wird erfasst“ statt „nicht verfügbar“, solange der Sensor-Helfer startet oder nach dem Aufwachen noch nichts geschickt hat |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Startet der Sensor-Helfer nicht (kein .NET 4.8), sagen die Fenster das statt „wird erfasst“ |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Zwei baugleiche Laufwerke werden im Sensorfenster richtig zugeordnet |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | „Ø Takt“ stimmt auf AMD und erscheint auch bei P- und E-Kernen |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Das Sensorfenster benennt die Hauptgrafikkarte nach derselben Regel wie das GPU-Fenster |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Der Grafikspeicher steht im Sensorfenster bei derselben Hauptkarte wie im GPU-Fenster |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Absturz in einem Treiber landet im Protokoll des Sensor-Helfers, ohne Fehlerbericht von Windows, und die Sperre des schuldigen Laufwerks greift |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein USB-Stick, der während einer Messrunde eingesteckt wird, beendet den Sensor-Helfer nicht mehr; nach dem Ruhezustand keine alten Laufwerkswerte |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Speicherbänke wie „P0 CHANNEL-A“ bekommen ihren Kanal angezeigt |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein Laufwerk, das im falschen Moment ein- oder ausgesteckt wird, unterbricht die Messwerte nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Laufwerkstemperaturen werden nicht unnötig abgefragt |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein geplanter Neustart des Sensor-Helfers zeigt „startet“ statt „scheitert“ |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Ein abgebrochenes LHM-Update in einem schreibgeschützten Ordner hält nicht mehr jeden Start auf |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Kommt die Grafikkarte nach einer Zeit ohne sie zurück (Eco-Modus, eGPU), zeigt die Leiste wieder sie statt der iGPU |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Ist die Grafikkarte weg (Eco-Modus, eGPU), zeigt die Leiste keine Werte der iGPU unter ihrem Namen |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Leiste, Warnregel, GPU- und Sensorfenster nehmen die Werte derselben Grafikkarte; die integrierte Grafik neben einer Arc- oder Radeon-Karte gilt nicht mehr als Hauptkarte |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Zwei baugleiche Grafikkarten: das GPU-Fenster zeigt nur die Lüfter der Hauptkarte |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Meldet der Sensor-Helfer nur eine andere Grafikkarte, zeigt das GPU-Fenster die Temperatur des Grafiktreibers |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Die integrierte Grafik gilt neben einer zweiten Karte auch unter abweichendem Namen nicht als Hauptkarte, als angezeigte Karte behält sie ihre Werte |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Gesamtleistung: Radeon-RX-Karten zählen mit, die Vega-Grafik der Ryzen-APUs nicht doppelt |
+| <picture><img src="https://img.shields.io/badge/CPU-2563EB?style=flat-square" alt="CPU"></picture> | Der E-Kern-Takt zählt dieselben Kerne wie die E-Kern-Zeile |
+| <picture><img src="https://img.shields.io/badge/CPU-2563EB?style=flat-square" alt="CPU"></picture> | Über 64 Threads zählt die Gesamtlast alle Prozessorgruppen |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Beim Anordnen ist die Laufwerkstabelle ein eigener Block, „Schreiben“ lässt sich nicht mehr unter sie schieben |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein Laufwerk ohne Antwort zeigt keine 0 Betriebsstunden und 0 Einschaltvorgänge mehr |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Laufwerksfenster behält Temperaturen und SMART neben einem anderen Detailfenster |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Nach dem Abstecken springt das Laufwerksfenster nicht später auf ein neues Laufwerk mit derselben Nummer |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Unmögliche SMART-Temperaturen (ab 150 °C) erscheinen auch im Laufwerksfenster nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Der Testschalter für erfundene SMART-Werte wirkt nur noch in einer Testumgebung |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Nach langer Pause keine alten Laufwerkswerte mehr beim Öffnen |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | „Keine Antwort“ trifft kein anderes Laufwerk mit derselben Nummer |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Die Zusatzbreite für lange Namen gilt nur für Einzelkarte oder Tabelle |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | „1 Tag“ statt „1 Tage“ |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein Laufwerk ohne Zählerstände (z. B. hinter einem USB-Adapter) zeigt keine „0 Std. · 0× eingeschaltet“ mehr |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Ein Volume über mehrere Laufwerke zeigt seinen Füllstand auch, wenn das erste Laufwerk ausgeblendet ist |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Meldet die Firmware kurz 0 mWh, zeigt das Akkufenster keine falschen Verbrauchswerte mehr |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | „Seit dem Abstecken“ nennt das Datum, wenn es nicht heute war |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Im Schlaf geladen und vor dem Aufwachen abgesteckt: „Seit dem Abstecken“ beginnt neu statt beim Vorabend |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Kapazität jetzt und neu zählen dieselben Akkus wie der Zustand; bei über einem Tag Restzeit keine Uhrzeit |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Die Akkutemperatur wird nach Akku-Grenzen gefärbt (warm ab 45 °C, kritisch ab 55 °C) |
+| <picture><img src="https://img.shields.io/badge/Akku-22C55E?style=flat-square" alt="Akku"></picture> | Voll am Netz steht „Vollständig geladen“, auch bei einer kleinen Erhaltungsladung |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Geschwindigkeiten wählen die Einheit nach dem Runden (1,00 Gbit/s statt 1000 Mbit/s) |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Ohne gezählten Verkehr fehlt die Notiz „Gesamt seit“, statt ohne Datum dazustehen |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Adressen und WLAN-Angaben werden nur abgefragt, solange das Netzwerkfenster offen ist |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | „Seit Start“ zählt wie Heute, Monat und Gesamt auch ausgeschaltete Adapter |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Die Verbindungsgeschwindigkeit wird gerundet statt abgeschnitten (6,5 statt 6 Mbit/s) |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die Statistikdatei wird beim Zählen alle 10 Minuten statt jede Minute geschrieben |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Die Frage vor dem Zurücksetzen eines Zeitraums sagt, dass alle Adapter betroffen sind, wenn nur einer angezeigt wird |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Der Adapterfilter springt nicht mehr auf einen anderen Adapter |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Ein angeschnittener Monat zeigt seine Tage, „Gesamt“ mit Filter zählt alle Tage, Adapterwahl nach Namen, falsche Uhr beim Start verschiebt „Gezählt seit“ nicht |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine beim Start gesperrte Statistikdatei wird wieder nach einer Minute nachgelesen |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Zurücksetzen einzelner Tage bringt die 80-%-Karte des Datenvolumens nicht doppelt |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Statistik- und Laufwerksfenster passen auf kleinen Bildschirmen mit großer Skalierung |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | „&“ in Adapternamen erscheint im Statistik-Menü |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine nach dem Start zurückgespielte traffic.csv bleibt als traffic.csv.bad erhalten, statt überschrieben zu werden |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Nach einem mit Esc geschlossenen Menü lässt sich derselbe Knopf gleich wieder anklicken |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Eine gelöschte traffic.csv bleibt gelöscht, nach einem Abbruch beim Speichern gilt die neuere Kopie |
+| <picture><img src="https://img.shields.io/badge/Datenverkehr-8B5CF6?style=flat-square" alt="Datenverkehr"></picture> | Mit einem gewählten Adapter zeigen die Spitzenwerte „–“ statt der Spitze eines anderen Adapters |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | GPU-Lüfter und Hinweiszeilen behalten Ausblenden und Reihenfolge nach Sprachwechsel |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Im Anpassen-Modus wirkt ein Klick ohne Ziehen wie sonst (Kopieren, Abrufen) |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Klick auf eine Warnkarte ohne Leistenfenster öffnet Task-Manager oder Statistik statt eines Fensters am Bildschirmrand |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ein Klick auf eine Warnkarte oder ein Windows-Banner öffnet das Detailfenster, statt ein offenes zu schließen |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | „1 Kern“ statt „1 Kerne“ |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Bei Hunderten Threads bleiben die Kernbalken im Diagramm |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | CPU-Fenster: Trennstriche zählen bei der Wahl der Lücken zwischen den Kernbalken mit |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Detailfenster: ein Block mit lauter ausgeblendeten Teilen bleibt an seinem Platz |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ausgeblendete Teile machen das Fenster nicht mehr breiter |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Ein minimiertes Einstellungs-, Statistik- oder Laufwerksfenster hält automatische Updates nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | Erster Start ohne erste Messung: GPU- und Akku-Widgets ohne Gerät verschwinden mit der ersten Messung |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | Das Temperatur-Widget behält seine Spalten, wenn ein Wert kurz fehlt, die Leiste rückt nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | Das letzte Widget, das in der Leiste zu sehen ist, lässt sich nicht mehr entfernen |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | Erster Start mit Adminrechten räumt leere Widgets weg wie jeder erste Start |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Laufwerksliste und Akkupacks werden nur für die Fenster gelesen, die sie zeigen |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Prozesslisten nur für die Fenster, die sie zeigen; beim Öffnen keine alten Prozesse |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | „1 Laufwerk“ und „1 Kanal“ statt Mehrzahl |
+
+</details>
+
 ## 3.5.6
 
 - **14 Fehlerbehebungen**: u. a. Schutz der Kopie mit Administratorrechten, Vollbild, Grafikkarte nach Treiber-Update und ausgeblendete Taskleiste

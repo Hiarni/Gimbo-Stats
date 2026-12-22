@@ -37,7 +37,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 | **Drives** | Partitions, temperature, read/write and SMART with health, life and every value explained |
 | **Battery** | Charge with history, time left, charge and discharge power, wear and cycle count |
 | **Traffic** | Statistics by day, week, month and year, filter by adapter, records, CSV export, data-cap alert |
-| **Alerts** | Load, temperature, full drives, battery level, growing memory, microphone and camera. They wait during full screen and "Do not disturb" |
+| **Alerts** | Load, temperature, full drives, battery level, growing memory, microphone and camera. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
 | **Look** | Text sizes, colours per module and value, spacing, your own short names, light and dark theme |
 | **Settings** | Nine pages. The settings file can be backed up, restored and reset |
 | **Updates** | Signed and verified, changelog built in. LibreHardwareMonitor updated at the push of a button |
@@ -45,9 +45,10 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 ## What works, what doesn't
 
 - **CPU temperature, fans, mainboard voltages and SMART** need admin rights and the [PawnIO](https://pawnio.eu) driver. Gimbo Stats never installs a driver itself. What the hardware does not report stays empty.
-- **With admin rights** Gimbo Stats starts at sign-in through the `GimboStats` task without a prompt. It is safer under `C:\Program Files`, where only administrators can change anything. Gimbo Stats warns when it is elsewhere.
+- **With admin rights** Gimbo Stats starts at sign-in through the `GimboStats` task without a prompt. It is safer under `C:\Program Files`, where only administrators can change anything. Gimbo Stats warns when it is elsewhere. A portable copy in a place anyone may change never starts with admin rights.
 - **On Windows 11** the strip never covers the program icons: short of room, it changes sides or hides the last widgets. It hides over full-screen programs.
 - **On every screen** only where Windows shows the taskbar. Reordering widgets works on the main taskbar.
+- **Camera alert:** newer Windows 11 builds no longer record camera use. The rule then shows "not measured".
 - **From Windows Stats** (up to 2.3.5) the first start takes over settings, statistics and autostart.
 
 ## What you can rely on

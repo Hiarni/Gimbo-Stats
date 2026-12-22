@@ -37,7 +37,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 | **Laufwerke** | Partitionen, Temperatur, Lesen/Schreiben und SMART mit Zustand, Lebensdauer und allen Werten samt Erklärung |
 | **Akku** | Ladestand mit Verlauf, Restlaufzeit, Lade- und Entladeleistung, Verschleiß und Ladezyklen |
 | **Datenverkehr** | Statistik nach Tag, Woche, Monat und Jahr, Filter nach Adapter, Rekorde, CSV-Export, Warnung beim Datenvolumen |
-| **Warnungen** | Last, Temperatur, volle Laufwerke, Akkustand, wachsender Speicher, Mikrofon und Kamera. Sie warten bei Vollbild und „Nicht stören“ |
+| **Warnungen** | Last, Temperatur, volle Laufwerke, Akkustand, wachsender Speicher, Mikrofon und Kamera. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
 | **Aussehen** | Textgrößen, Farben je Modul und Wert, Abstände, eigene Kurznamen, helles und dunkles Design |
 | **Einstellungen** | Neun Seiten. Die Einstellungsdatei lässt sich sichern, wiederherstellen und zurücksetzen |
 | **Updates** | Signiert und geprüft, Changelog eingebaut. LibreHardwareMonitor per Knopfdruck aktualisieren |
@@ -45,9 +45,10 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 ## Was geht, was nicht
 
 - **CPU-Temperatur, Lüfter, Mainboard-Spannungen und SMART** brauchen Adminrechte und den Treiber [PawnIO](https://pawnio.eu). Gimbo Stats installiert nie selbst einen Treiber. Was die Hardware nicht liefert, bleibt leer.
-- **Mit Adminrechten** startet Gimbo Stats bei der Anmeldung über die Aufgabe `GimboStats` ohne Nachfrage. Sicherer liegt es dann unter `C:\Program Files`, wo nur Administratoren etwas ändern dürfen. Liegt es woanders, warnt Gimbo Stats.
+- **Mit Adminrechten** startet Gimbo Stats bei der Anmeldung über die Aufgabe `GimboStats` ohne Nachfrage. Sicherer liegt es dann unter `C:\Program Files`, wo nur Administratoren etwas ändern dürfen. Liegt es woanders, warnt Gimbo Stats. Eine tragbare Kopie an einem Ort, den jeder ändern darf, startet nie mit Adminrechten.
 - **Unter Windows 11** verdeckt die Leiste nie die Programmsymbole: Fehlt Platz, wechselt sie die Seite oder blendet hintere Widgets aus. Über Vollbildprogrammen blendet sie sich aus.
 - **Auf allen Bildschirmen** nur, wenn Windows die Taskleiste dort zeigt. Widgets umordnen geht auf der Haupttaskleiste.
+- **Kamera-Warnung:** Neuere Windows-11-Builds tragen die Kameranutzung nicht mehr ein. Dann steht bei der Regel „nicht gemessen“.
 - **Von Windows Stats** (bis 2.3.5) übernimmt der erste Start Einstellungen, Statistik und Autostart.
 
 ## Darauf ist Verlass

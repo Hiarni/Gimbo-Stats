@@ -12,6 +12,181 @@
 
 </div>
 
+## 3.7.0
+
+- **159 fixes**: among others the settings file, alerts, the taskbar, sensors, drives and updates
+- **Safer with administrator rights**: portable copies, setup, the sensor helper and the logon task can no longer be redirected through the user's folders, environment or registry
+- **More reliable alerts**: one card per event, also across sleep, during Do not disturb and with two processors
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-159.svg" alt="159 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Running as administrator, Task Manager starts directly, not through the file association any program of the user can change |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The sensor helper with administrator rights looks for DLLs in Windows' own folders only, not in the user's PATH |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A portable copy in a writable folder never starts with administrator rights, even when the installed copy has the option on |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The sensor helper with administrator rights keeps its files in its own program folder instead of a redirectable user folder |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A portable copy in a writable folder starts with Windows through the Run entry instead of the logon task with administrator rights; an old task pointing at it is removed, and a later install keeps the option |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The LHM update with administrator rights uses no proxy and only the machine's root certificates |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Pictures and test states through GIMBO_STATS_DEBUG_DUMP only work without administrator rights |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | With administrator rights, %SystemRoot% and %windir% come from Windows, not from values the user set |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | In a portable copy "Run as administrator" can no longer be switched; the installed copy's option and autostart stay as they are |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Whether a folder is safe is decided by the same rule with and without admin rights (Program Files) |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A broken config.toml no longer turns off an existing administrator task |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Setup run as administrator no longer starts the app with its rights |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The task XML is never written to the user's Temp folder |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Setup run as administrator no longer starts the sensor helper from the user folder with its rights |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A missing or wrong "run as administrator" value in config.toml no longer turns the rights on |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | Turning "run as administrator" off by hand in config.toml moves the logon task |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | A broken or locked config.toml no longer turns administrator rights on, even when started elevated |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | An elevated copy moves old settings only in one step and never through a junction |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | An elevated copy no longer writes the Start menu shortcut through a junction or link |
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | The logon task is recognised in a user profile with non-ASCII letters too; setup no longer asks for admin rights twice |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A package with a missing sensor library is no longer published |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The backup of an interrupted library update stays until the install has copied everything |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A failed daily check (no network yet at start) is tried again an hour later instead of the next day |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Without .NET Framework 4.8 the updates page says so instead of the button doing nothing |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Without the helper the updates page says so instead of ".NET 4.8 missing" |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Retrying a failed check an hour later also holds across an app restart |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | When the new version cannot start right away, the page says it runs from the next start |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | With a swap still to finish it says "runs from the next start" instead of "no write access" |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A renamed portable copy gets the new version under its own name |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Only a renamed portable copy gets the new version under its name; with an earlier update still pending the page says so |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | The installer only keeps a sensor library that is really newer |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A cut-off swap no longer puts an older version over a newer one unpacked by hand meanwhile |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | A copy started as WindowsStats.exe keeps starting with Windows after the update |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Installing with autostart and admin rights asks through UAC only once |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A broken config.toml no longer turns on administrator rights through the fallback values |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Core group switches only for CPUs that have groups |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | An older version no longer drops settings of a newer one or reports an update |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Text size 50 % also applies to the strip |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A config.toml locked at the start and broken afterwards no longer lets a later hand-typed "run as administrator" through |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | "Settings file broken" after a change by hand does not show over full-screen games or replace a warning card |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A text size out of range in the settings file falls back to the default |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | --settings brings the running app's settings window to the front |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | No more misleading count of hidden parts |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A long font name is cut to its field |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A settings folder on a drive not connected yet at start is read later instead of overwritten |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | With no valid widget the default ones come back; a newer version's widgets and alert rules survive a save |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | The same settings folder written another way no longer starts a second instance |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | Restore also offers the copy of a hand edit that was written over |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | After restoring or resetting, the administrator option no longer counts as guessed |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | If config.toml is locked while restoring, the previous settings are still backed up |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | A failed save is really retried every 30 seconds |
+| <picture><img src="https://img.shields.io/badge/Settings-3B82F6?style=flat-square" alt="Settings"></picture> | An open settings window follows a switch to light or dark and a moved taskbar right away |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Windows 10: switching between the embedded and the floating strip no longer leaves the task list shortened |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Vertical taskbar: the strip no longer covers the clock and the task list |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | After reordering the highlight is on the right widget, RAM text keeps its width above 100 GB |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The offset from config.toml applies exactly, also 0 and negative values |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Floating strips on other taskbars follow an auto-hiding taskbar at once |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | When the taskbar refuses the strip, nothing is drawn for nothing and the log is not filled |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Floating strips on other taskbars also follow at once after Explorer restarts |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Switching to "automatic" after the taskbar refused the strip: it floats at once |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Strips on other taskbars float only after two refusals, never in mode "embedded", and try again later |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The floating strip hides at once when a full-screen game comes to the front |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Vertical taskbar: widgets too wide wait instead of being cut off |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The Copilot button right of the notification area leaves room for the bar again |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | The disk-space alert no longer shows as "not measured" while off, and works from the first minute again when on |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Drive temperature (off) and battery charged (on battery) no longer show as "not measured" |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | "Charged to 80 %" no longer warns again after waking up |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Battery and data cap notices no longer open Task Manager |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | An alert rule copied by hand no longer fires all the time |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | When another drive or program than the one named runs low, it gets its own card |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Memory growth: a restart of the same program no longer counts as growth |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A reported drive that had room again warns when it fills up next, also while another stays low |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Memory growth: the same card no longer comes again after every wake-up |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Memory growth: a slow leak gets no second card after waking |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Update and settings cards wait until a shown warning card is gone |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | The battery card offers "Click: battery details" only when the strip shows the battery |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Memory growth: a new run with the same process id is reported again |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | With notifications switched off in Windows, Gimbo Stats shows alerts on its own card instead of not at all |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Machines with two CPUs: the taskbar and the CPU temperature alert use the warmer one |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Stepping a limit past the current value brings one card instead of one per click |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | A load rule with a low limit (e.g. 5 %) fires again after the load went down |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | With Windows notifications, alerts no longer wait during Do not disturb; Windows files them silently |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | The camera rule shows "not measured" while Windows does not record camera use, instead of never firing |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | After sleep, the values from before it no longer count as current |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | After the update the sensor helper still knows the drives it crashed on before |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | "Collecting" instead of "not available" while the sensor helper starts or has sent nothing yet after waking up |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | When the sensor helper does not start (no .NET 4.8), the windows say so instead of "collecting" |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Two drives of the same model are matched correctly in the sensors window |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | "Avg clock" is right on AMD and also shows with P- and E-cores |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The sensor window names the main graphics card by the same rule as the GPU window |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | The sensor window shows the graphics memory at the same main card as the GPU window |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A crash in a driver lands in the sensor helper's log, without a Windows error report, and the culprit drive is set aside |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A USB stick plugged in during a reading no longer ends the sensor helper; no old drive values after sleep |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Memory banks such as "P0 CHANNEL-A" show their channel |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A drive plugged in or out at the wrong moment no longer interrupts the readings |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Drive temperatures are not asked for needlessly |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | A planned restart of the sensor helper shows "starting" instead of "failing" |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | An interrupted LHM update in a read-only folder no longer slows every start |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | When the graphics card comes back after a time without it (eco mode, eGPU), the strip shows it again instead of the iGPU |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | When the graphics card is gone (eco mode, eGPU), the strip no longer shows the iGPU's values under its name |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Strip, alert rule, GPU and sensor windows take the figures of the same graphics card; the integrated graphics next to an Arc or Radeon card no longer count as the main card |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Two graphics cards of the same model: the GPU window shows only the main card's fans |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | When the sensor helper reports only another graphics card, the GPU window shows the display driver's temperature |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Next to a second card the integrated graphics are not taken for the main card under another name either; shown themselves they keep their figures |
+| <picture><img src="https://img.shields.io/badge/GPU-D946EF?style=flat-square" alt="GPU"></picture> | Total power: Radeon RX cards count, the Vega graphics of Ryzen APUs are not counted twice |
+| <picture><img src="https://img.shields.io/badge/CPU-2563EB?style=flat-square" alt="CPU"></picture> | The E-core clock counts the same cores as the E-core row |
+| <picture><img src="https://img.shields.io/badge/CPU-2563EB?style=flat-square" alt="CPU"></picture> | Over 64 threads the total load counts every processor group |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | When arranging, the drive table is a block of its own; "Write" can no longer be moved below it |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A drive that does not answer no longer shows 0 power-on hours and 0 power cycles |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The drives window keeps temperatures and SMART beside another detail window |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | After unplugging, the drive window no longer jumps to a new drive with the same number |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Impossible SMART temperatures (150 °C and up) no longer show in the drive window either |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The switch for made-up SMART data only works in a test setup |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | No old drive values when opening after a long pause |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | "No answer" no longer hits another drive with the same number |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The extra width for long names applies only to the single card or the table |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | "1 day" instead of "1 days" |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A drive without counters (e.g. behind a USB adapter) no longer shows "0 h · 0 power-ons" |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A volume spanning several drives shows its fill level even when the first drive is hidden |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | When the firmware briefly reports 0 mWh, the battery window no longer shows wrong usage figures |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | "Since unplugged" shows the date when it was not today |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | Charged asleep and unplugged before waking: "Since unplugged" starts over instead of the evening before |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | Capacity now and new count the same batteries as the health; no clock time for more than a day left |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | Battery temperature is coloured by battery limits (warm from 45 °C, critical from 55 °C) |
+| <picture><img src="https://img.shields.io/badge/Battery-22C55E?style=flat-square" alt="Battery"></picture> | Full on AC shows "Fully charged" even with a small trickle charge |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Speeds pick the unit after rounding (1.00 Gbit/s instead of 1000 Mbit/s) |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Without counted traffic the "Total since" note is left out instead of standing there without a date |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Addresses and Wi-Fi details are only queried while the network window is open |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | "Since start" counts switched-off adapters like Today, Month and Total |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The link speed is rounded instead of cut off (6.5 instead of 6 Mbit/s) |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The statistics file is written every 10 minutes instead of every minute while counting |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The question before resetting a period says every adapter is affected when only one is shown |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | The adapter filter no longer jumps to another adapter |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A month cut by the period shows its days, the filtered total counts all days, the adapter is chosen by name, a wrong clock at start no longer moves "counted since" |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A statistics file locked at start is read again after a minute |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Resetting days no longer repeats the 80 % data cap card |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | Statistics and drive windows fit on small screens at a large scale |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | "&" in adapter names shows in the statistics menu |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A traffic.csv restored after the start is kept as traffic.csv.bad instead of being written over |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | After a menu closed with Esc the same button can be clicked again at once |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | A deleted traffic.csv stays deleted; after a save cut short the newer copy counts |
+| <picture><img src="https://img.shields.io/badge/Traffic-8B5CF6?style=flat-square" alt="Traffic"></picture> | With an adapter chosen, the peak values show "–" instead of another adapter's peak |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | GPU fans and note rows keep hidden state and order after a language switch |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | In customise mode a click without dragging works as usual (copy, fetch) |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Clicking a warning card without a strip window opens Task Manager or the statistics instead of a window at the screen edge |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | A click on a warning card or Windows banner opens the detail window instead of closing an open one |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | "1 core" instead of "1 cores" |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | With hundreds of threads the core bars stay inside the chart |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | CPU window: the separators count when choosing the gaps between the core bars |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Detail windows: a block with all its parts hidden stays in its place |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Hidden parts no longer widen the window |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | A minimized settings, statistics or drives window no longer holds back automatic updates |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | First start without a first sample: GPU and battery widgets without a device go with the first sample |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | The temperature widget keeps its columns while a value is briefly missing; the strip no longer shifts |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | The last widget visible in the strip can no longer be removed |
+| <picture><img src="https://img.shields.io/badge/Widgets-6366F1?style=flat-square" alt="Widgets"></picture> | The first start with admin rights removes empty widgets like any first start |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | Drive list and battery packs are read only for the windows that show them |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | Process lists only for the windows that show them; no old processes on opening |
+| <picture><img src="https://img.shields.io/badge/Small_things-64748B?style=flat-square" alt="Small things"></picture> | "1 drive" and "1 channel" instead of the plural |
+
+</details>
+
 ## 3.5.6
 
 - **14 fixes**: mainly protecting the elevated copy, full screen, the graphics card after a driver update and an auto-hidden taskbar
