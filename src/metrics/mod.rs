@@ -71,6 +71,8 @@ pub struct MetricsData {
     pub gpu: Option<f32>,
     pub gpu_history: VecDeque<f32>,
     pub gpu_name: String,
+    /// that card was there and is not now (eco mode, an eGPU unplugged)
+    pub gpu_gone: bool,
     pub gpu_adapters: Vec<gpu::AdapterInfo>,
     pub gpu_primary: Option<gpu::AdapterInfo>,
     /// physical disks with model/bus/size; rates filled while the popup is open
@@ -139,7 +141,14 @@ impl MetricsData {
     /// PawnIO driver); a GPU temperature the display driver does not report may.
     pub fn apply_helper(&mut self, readings: Vec<crate::sensorhost::Reading>, info: crate::sensorhost::HelperInfo) {
         // Never promote a stopped helper's last batch into live temperatures or alerts.
-        let readings = if info.running { readings } else { Vec::new() };
+        let mut readings = if info.running { readings } else { Vec::new() };
+        if self.gpu_gone {
+            // the library keeps the last values of a card it can no longer read
+            let cards: Vec<&str> = readings.iter().filter(|r| r.hw_type.starts_with("Gpu")).map(|r| r.hw.as_str()).collect();
+            if let Some(gone) = sensorview::main_gpu(&cards, self).map(str::to_string) {
+                readings.retain(|r| !(r.hw_type.starts_with("Gpu") && r.hw == gone));
+            }
+        }
         let temp = |hw: &dyn Fn(&crate::sensorhost::Reading) -> bool, names: &[&str]| -> Option<f32> {
             // the warmest of that name: one per socket on a machine with two CPUs
             for n in names {
@@ -156,7 +165,7 @@ impl MetricsData {
                 .reduce(f32::max)
         };
         self.cpu_temp = temp(&|r| r.hw_type == "Cpu", &sensorview::CPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
-        if self.gpu_temp.is_none() {
+        if self.gpu_temp.is_none() && !self.gpu_gone {
             // the card the GPU windows show, by the same rule
             let cards: Vec<&str> = readings.iter().filter(|r| r.hw_type.starts_with("Gpu")).map(|r| r.hw.as_str()).collect();
             if let Some(main) = sensorview::main_gpu(&cards, self) {
@@ -588,8 +597,9 @@ impl Metrics {
             self.gpu_misses = 0;
             return;
         }
-        // (at most once a minute: a laptop's card that sleeps leaves the list and comes back often)
-        if self.gpu_dev.luid.is_empty() || std::time::Instant::now() < self.gpu_retry {
+        // (at most once a minute: a laptop's card that sleeps leaves the list and comes back often;
+        // also when there was no card at the start: its driver may just be installing)
+        if std::time::Instant::now() < self.gpu_retry {
             return;
         }
         let recheck = std::mem::take(&mut self.gpu_new);
@@ -598,6 +608,8 @@ impl Metrics {
         let take;
         (take, self.gpu_misses) = gpu_switch(dedicated.is_some(), recheck, !g.luid.is_empty(), self.gpu_dev.vram_total, g.vram_total, self.gpu_misses);
         if take {
+            // another card: the helper started before knows only the last one, and keeps its values
+            self.gpu_changed |= self.gpu_dev.name != g.name;
             self.gpu_dev = g;
             self.gpu_dev.update();
             let d = &mut self.data;
@@ -750,6 +762,8 @@ impl Metrics {
         // the taskbar's temperature of the last sample, the helper's GPU value included (it is
         // added after this, in `apply_helper`)
         let had_temp = d.cpu_temp.is_some() || d.gpu_temp.is_some();
+        // (an empty list is a query that failed or a driver being swapped, not a missing card)
+        d.gpu_gone = card_seen && gpus.is_empty() && !self.gpu_last.is_empty();
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).reduce(f32::max);
         d.gpu_fan_rpm = gpus.iter().filter_map(|g| g.fan_rpm).max();
         // disk temperatures change slowly: every 10th sample (and once right away for the popup),
@@ -874,6 +888,23 @@ mod tests {
         assert_eq!(gpu_switch(false, false, true, G8, 0, misses), (true, 0));
         // nothing named at all: nothing taken, nothing counted
         assert_eq!(gpu_switch(false, false, false, G8, 0, 4), (false, 4));
+        // none at the start: the first one is taken at once
+        assert_eq!(gpu_switch(false, false, true, 0, G8, 0), (true, 0));
+    }
+
+    #[test]
+    fn a_card_that_is_gone_has_no_helper_values() {
+        use crate::sensorhost::{HelperInfo, Reading};
+        let r = |hw_type: &str, hw: &str, v: f32| Reading { hw_type: hw_type.into(), hw: hw.into(), kind: "Temperature".into(), name: "GPU Core".into(), value: v, id: String::new() };
+        let rs = vec![r("GpuNvidia", "NVIDIA GeForce RTX 4070", 84.0), r("GpuAmd", "AMD Radeon(TM) Graphics", 45.0)];
+        let mut m = MetricsData { gpu_name: "NVIDIA GeForce RTX 4070".into(), ..Default::default() };
+        let run = HelperInfo { running: true, ..Default::default() };
+        m.apply_helper(rs.clone(), run.clone());
+        assert_eq!(m.gpu_temp, Some(84.0));
+        (m.gpu_temp, m.gpu_gone) = (None, true);
+        m.apply_helper(rs, run);
+        assert_eq!(m.gpu_temp, None);
+        assert!(m.ext_sensors.iter().all(|r| r.hw_type != "GpuNvidia") && m.ext_sensors.len() == 1);
     }
 
     use super::*;
