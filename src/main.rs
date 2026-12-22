@@ -1644,6 +1644,9 @@ impl App {
         let h = if vertical { thick.min(theme.s(48.0)) } else { thick };
         // space between widgets and the margins of the strip (settings); s() never gives 0
         let px = |dip: u32| if dip == 0 { 0 } else { theme.s(dip as f32) };
+        // the offset from the anchor in pixels: 0 is none (s() never gives 0), negative moves the
+        // strip towards the anchor and takes no room
+        let offset = (self.cfg.offset as f32 * theme.scale).round() as i32;
         let gap = px(self.cfg.widget_gap);
         let (edge_l, edge_r) = (px(self.cfg.edge_left), px(self.cfg.edge_right));
         // a vertical taskbar keeps its fixed margin above and below
@@ -1666,7 +1669,7 @@ impl App {
             let avail = (thick - edge_l - edge_r).max(1);
             // only as many rows as fit above the notification area (the rest wait, as on a
             // horizontal taskbar)
-            let room = tb.vertical_room() - theme.s(self.cfg.offset as f32);
+            let room = tb.vertical_room() - offset.max(0);
             let (mut row_y, mut row_x, mut row_start) = (edge, edge_l, 0usize);
             let mut rows: Vec<(usize, usize)> = Vec::new();
             for (i, w) in &visible {
@@ -1722,8 +1725,7 @@ impl App {
                 let prefer = if self.cfg.position == "left" { 0 } else { 1 };
                 let ws: Vec<i32> = visible.iter().map(|v| v.1).collect();
                 // (the offset from the anchor takes room from the span too)
-                let off = theme.s(self.cfg.offset as f32);
-                let (n, span) = taskbar::fit(&ws, (edge_l + off, edge_r), gap, spans, prefer);
+                let (n, span) = taskbar::fit(&ws, (edge_l + offset.max(0), edge_r), gap, spans, prefer);
                 let sig = format!("{n}/{} in {:?}", ws.len(), spans[span]);
                 if sig != self.fit_sig {
                     log!("fit: {n} of {} widgets, span {:?} ({})", ws.len(), spans[span], if span == 0 { "left" } else { "right" });
@@ -1807,7 +1809,6 @@ impl App {
             }
         }
 
-        let offset = theme.s(self.cfg.offset as f32);
         // the span decides the side: the configured one, or the other when only that one has room
         let (position, span) = match fit_span {
             Some((0, s)) => ("left", Some(s)),
