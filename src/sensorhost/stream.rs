@@ -97,8 +97,9 @@ pub fn parse_smart(line: &str, out: &mut Vec<SmartDrive>) {
     }
 }
 
-/// Made-up SMART data for screenshots without admin rights (GIMBO_STATS_DEBUG_SMART=1): an NVMe
-/// drive, then a SATA SSD.
+/// Made-up SMART data for screenshots without admin rights: an NVMe drive, then a SATA SSD. Only
+/// in a test setup (`collector::debug_smart`: GIMBO_STATS_DEBUG_SMART with GIMBO_STATS_HOME and
+/// GIMBO_STATS_DEBUG_DUMP set).
 // unused in tests/sensor_stream.rs, which includes this file
 #[allow(dead_code)]
 pub fn sample_smart(index: u32, nvme: bool) -> SmartDrive {
