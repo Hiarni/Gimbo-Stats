@@ -133,11 +133,12 @@ pub struct Config {
     /// Run with administrator rights (the sensor helper then reads CPU temperature, power and
     /// mainboard values): a normal start asks Windows, autostart uses a Task Scheduler logon task.
     pub run_as_admin: bool,
-    /// Where the statistics window was last (x, y, width, height in pixels); empty = centred.
+    /// Where the statistics window was last (x, y, width, height in pixels, text size in
+    /// percent); empty = centred.
     pub traffic_window: Vec<i32>,
-    /// The same for the settings window.
+    /// The same for the settings window (without the text size).
     pub settings_window: Vec<i32>,
-    /// Where the drives window was last (x, y, width, height); empty = centred.
+    /// The same for the drives window.
     pub drives_window: Vec<i32>,
     /// Ask GitHub once a day whether there is a newer version.
     pub update_check: bool,

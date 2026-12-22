@@ -354,7 +354,7 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_di
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
     use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
-    let [x, y, w, h] = saved else { return false };
+    let [x, y, w, h, ..] = saved else { return false };
     if *w <= 0 || *h <= 0 || crate::util::debug_dump().is_some() {
         return false;
     }

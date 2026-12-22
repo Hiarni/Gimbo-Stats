@@ -2090,15 +2090,14 @@ impl App {
     /// Remember where the statistics (`traffic`) or the settings window is, saved only when it
     /// changed.
     fn keep_window_rect(&mut self, hwnd: HWND, traffic: bool) {
-        let r = util::window_rect(hwnd);
-        let slot = if hwnd == self.drives.page.hwnd {
-            &mut self.cfg.drives_window
+        let (r, slot) = if hwnd == self.drives.page.hwnd {
+            (self.drives.page.place(), &mut self.cfg.drives_window)
         } else if traffic {
-            &mut self.cfg.traffic_window
+            (self.traffic.page.place(), &mut self.cfg.traffic_window)
         } else {
-            &mut self.cfg.settings_window
+            (util::window_rect(hwnd), &mut self.cfg.settings_window)
         };
-        if r.len() == 4 && *slot != r {
+        if !r.is_empty() && *slot != r {
             *slot = r;
             self.cfg.save();
         }
@@ -3694,7 +3693,7 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
         }
         _ => {
             let frame = Frame {
-                min_dip: W::MIN,
+                min_dip: pagewin::min_dip(W::MIN),
                 invalidate: &|app| win(app).page().invalidate(),
                 user_sized: &|app| win(app).page().fit.user_sized(),
                 over_control: &|app, x, y| win(app).over_control(x, y),
