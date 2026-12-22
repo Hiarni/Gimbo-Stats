@@ -1485,13 +1485,17 @@ impl App {
         // every 500 ms): the network may still be coming up
         static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         let settled = STARTED.get_or_init(std::time::Instant::now).elapsed().as_secs() >= 120;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        // a check that failed (no network yet) is due again an hour later, not a day; kept in
+        // the stamp, so it holds when the app is closed before
+        if update::CHECK_FAILED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.cfg.update_last_check = now.saturating_sub(23 * 3600);
+            self.cfg.save();
+        }
         if self.cfg.update_check && settled {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-            // (a stamp in the future, from a clock that ran ahead once, counts as due); a check
-            // that failed (no network yet) is tried again an hour later, not a day
+            // (a stamp in the future, from a clock that ran ahead once, counts as due)
             let last = self.cfg.update_last_check;
-            let failed = update::CHECK_FAILED.load(std::sync::atomic::Ordering::SeqCst);
-            if (now < last || now - last >= if failed { 3600 } else { 24 * 3600 }) && !update::busy() {
+            if (now < last || now - last >= 24 * 3600) && !update::busy() {
                 self.cfg.update_last_check = now;
                 self.cfg.save();
                 update::check(true);

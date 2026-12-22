@@ -47,7 +47,8 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAIN: AtomicIsize = AtomicIsize::new(0);
 /// an automatic check found a version: the app installs it (or says so) when it suits
 pub static FOUND_AUTO: AtomicBool = AtomicBool::new(false);
-/// The last check itself failed (no network yet), not an install: the daily check tries again sooner.
+/// A check itself failed (no network yet), not an install: the daily check is due again sooner
+/// (taken by the app's tick).
 pub static CHECK_FAILED: AtomicBool = AtomicBool::new(false);
 
 pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Gimbo-Stats";
@@ -117,7 +118,6 @@ pub fn check(auto: bool) {
     spawn(move || {
         let mut found = None;
         let mut error = None;
-        CHECK_FAILED.store(false, Ordering::SeqCst);
         crate::lhm::run_helper(&["--app-check"], |parts| match parts {
             ["L", version, url, sha, page, ..] => {
                 found = Some(Release { version: version.to_string(), url: url.to_string(), sha256: sha.to_string(), page: page.to_string(), notes: String::new() });
