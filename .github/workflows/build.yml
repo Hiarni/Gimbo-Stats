@@ -98,9 +98,15 @@ jobs:
               echo "::notice::$tag exists already – no new release. For a release, raise the version in Cargo.toml."
               exit 0
             fi
-            # an earlier run failed or a draft is rebuilt: new packages, back to a draft, sign again
+            # a published release is never turned back into a draft (the apps would see the one
+            # before as the latest): a missing file there is fixed by hand
+            if [ "$draft" != "true" ]; then
+              echo "::error::$tag is published but lacks a package – upload it by hand, do not rebuild."
+              exit 1
+            fi
+            # a draft rebuilt by a later push: new packages from this commit, the tag goes there too
             gh release upload "$tag" "$setup" "$zip" --clobber
-            gh release edit "$tag" --notes-file notes.md --draft=true
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file notes.md
             exit 0
           fi
           gh release create "$tag" "$setup" "$zip" --draft --title "Gimbo Stats v$VERSION" --notes-file notes.md --target "$GITHUB_SHA"
