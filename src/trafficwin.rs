@@ -519,11 +519,17 @@ impl TrafficWin {
             Menu::Reset => {
                 let since = traffic::with(|st| st.since).unwrap_or(today);
                 let (from, to, head) = self.period(today, since);
+                // a range goes for every adapter: said when the view shows only one
+                let only: Option<String> = self.adapter.and_then(|a| traffic::with(|st| st.adapters.get(a as usize).cloned()));
+                let all = |q: String| match &only {
+                    Some(name) => format!("{q}\n\n{}", tf("traffic.reset_all_adapters", &[("adapter", name.as_str())])),
+                    None => q,
+                };
                 match id {
-                    1 => Outcome::Reset(Some((from, to)), tf("traffic.reset_ask_range", &[("range", &head)])),
+                    1 => Outcome::Reset(Some((from, to)), all(tf("traffic.reset_ask_range", &[("range", &head)]))),
                     2 => {
                         let m = traffic::month_start(today);
-                        Outcome::Reset(Some((m, today)), t("traffic.reset_ask_month"))
+                        Outcome::Reset(Some((m, today)), all(t("traffic.reset_ask_month")))
                     }
                     3 => Outcome::Reset(None, t("traffic.reset_ask_all")),
                     _ => Outcome::None,
