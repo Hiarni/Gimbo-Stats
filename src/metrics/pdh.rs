@@ -34,6 +34,8 @@ pub struct Pdh {
     /// The card the GPU windows name ("luid_0x…_0x…"): its load only, not an integrated GPU's
     /// playing a video beside it. Empty: every adapter.
     pub gpu_luid: String,
+    /// `gpu_luid` was found in the memory counter (its name matches the counters')
+    gpu_seen: Option<String>,
 }
 
 impl Pdh {
@@ -69,7 +71,7 @@ impl Pdh {
                 return None;
             }
             let _ = PdhCollectQueryData(query);
-            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None, gpu_luid: String::new() })
+            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None, gpu_luid: String::new(), gpu_seen: None })
         }
     }
 
@@ -209,9 +211,14 @@ impl Pdh {
             self.disk_write_bps = v;
         }
         if let Some(g) = self.gpu {
-            // the card is there when its memory counter is: asleep (a laptop's dedicated GPU)
-            // it has no engine instances, and then its load is 0, not the integrated GPU's
-            let luid = if self.gpu_dedicated(&self.gpu_luid).is_some() { self.gpu_luid.clone() } else { String::new() };
+            // the card's own engines: asleep (a laptop's dedicated GPU) it has none, and gone (eco
+            // mode, an eGPU unplugged) neither, and then its load is 0, not the integrated GPU's
+            // (all adapters only until the card was found in the memory counter: a VM has none)
+            if self.gpu_dedicated(&self.gpu_luid).is_some() {
+                self.gpu_seen = Some(self.gpu_luid.clone());
+            }
+            let seen = self.gpu_seen.as_ref() == Some(&self.gpu_luid);
+            let luid = if seen { self.gpu_luid.clone() } else { String::new() };
             self.gpu_pct = Self::gpu_value(g, &luid).or(self.gpu_pct);
         }
     }

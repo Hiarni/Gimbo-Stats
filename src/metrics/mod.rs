@@ -694,7 +694,11 @@ impl Metrics {
         self.gpu_new |= !self.gpu_last.is_empty() && now.iter().any(|l| !self.gpu_last.contains(l));
         self.gpu_last = now;
         let luid = |g: &sensors::GpuSensor| format!("luid_0x{:08X}_0x{:08X}", g.luid.1 as u32, g.luid.0);
-        if gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
+        // the card's own; once it was in this list also when it is gone (eco mode, an eGPU
+        // unplugged): no temperature then, not the integrated GPU's under the card's name
+        let fmt = |l: &(u32, i32)| format!("luid_0x{:08X}_0x{:08X}", l.1 as u32, l.0);
+        let card_seen = !self.gpu_dev.luid.is_empty() && self.gpu_luids.iter().any(|l| fmt(l).eq_ignore_ascii_case(&self.gpu_dev.luid));
+        if card_seen || gpus.iter().any(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid)) {
             gpus.retain(|g| luid(g).eq_ignore_ascii_case(&self.gpu_dev.luid));
         }
         d.gpu_temp = gpus.iter().filter_map(|g| g.temp_c).fold(None, |a: Option<f32>, t| Some(a.map_or(t, |a| a.max(t))));
