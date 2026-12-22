@@ -326,8 +326,9 @@ pub fn install(quiet: bool) -> bool {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
         crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
     }
-    // started in its own folder: it must not keep the unpacked download folder in use
-    let _ = std::process::Command::new(&installed).current_dir(&dir).spawn();
+    // started in its own folder: it must not keep the unpacked download folder in use (through
+    // the logon task when it starts this copy: already elevated, no second prompt)
+    start_again(&installed, &dir);
     message(&tf("install.done", &[("dir", &dir.display().to_string())]), MB_OK | MB_ICONINFORMATION);
     true
 }
