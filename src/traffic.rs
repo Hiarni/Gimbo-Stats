@@ -739,6 +739,13 @@ fn write_file(p: &std::path::Path, text: &str, known: Option<Stamp>) -> std::io:
             let _ = std::fs::rename(p, p.with_extension("csv.bak"));
         }
         std::fs::rename(&tmp, p)
+    })
+    .inspect_err(|_| {
+        // only a write cut short between the two renames may leave it (`load_from` takes it when
+        // traffic.csv is missing): not one that failed with the file still there
+        if p.exists() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     })?;
     Ok(stamp(p))
 }
