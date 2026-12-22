@@ -2047,6 +2047,10 @@ impl App {
 
     /// Click the middle of the first widget of `kind` on the strip; false when there is none.
     fn click_widget(&mut self, kind: Kind) -> bool {
+        // no strip window (the taskbar refused it): its last layout is stale
+        if !unsafe { IsWindow(self.bar) }.as_bool() {
+            return false;
+        }
         let Some((_, _, p0, p1, q0, q1)) = self.layout.iter().find(|(_, k, ..)| *k == kind).copied() else { return false };
         let (m, c) = ((p0 + p1) / 2, (q0 + q1) / 2);
         let (x, y) = if self.taskbar.as_ref().is_some_and(|t| t.vertical()) { (c, m) } else { (m, c) };
