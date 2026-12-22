@@ -153,6 +153,8 @@ struct App {
     fullscreen_hidden: bool,
     /// the window it is hidden for
     fullscreen_by: HWND,
+    /// it is in front as well (not only left open beside the work on another monitor)
+    fullscreen_front: bool,
     wm_taskbar_created: u32,
     /// RegisterShellHookWindow notifications (windows created / destroyed: task buttons change)
     wm_shellhook: u32,
@@ -236,6 +238,8 @@ struct Strip {
     fullscreen_hidden: bool,
     /// the window it is hidden for
     fullscreen_by: HWND,
+    /// it is in front as well (not only left open beside the work on another monitor)
+    fullscreen_front: bool,
     auto_floating: bool,
     attach_failures: u32,
     embed_probe_at: std::time::Instant,
@@ -257,6 +261,7 @@ impl Strip {
             hover_tracked: false,
             fullscreen_hidden: false,
             fullscreen_by: HWND::default(),
+            fullscreen_front: false,
             auto_floating: false,
             attach_failures: 0,
             embed_probe_at: std::time::Instant::now(),
@@ -292,22 +297,23 @@ enum Front {
 }
 
 /// The strip is hidden: something full screen is in front, or still fills the taskbar's monitor
-/// (`last_covers`: the window that hid the strip) while the user works on another one.
-fn full_screen_there(front: Front, last_covers: bool) -> bool {
-    front == Front::Covers || (front == Front::Elsewhere && last_covers)
+/// (`last_seen`: the window that hid the strip, with nothing over it) while the user works on
+/// another one.
+fn full_screen_there(front: Front, last_seen: bool) -> bool {
+    front == Front::Covers || (front == Front::Elsewhere && last_seen)
 }
 
 /// A full-screen Direct3D game or a presentation is in front: the shell says so, or the
 /// foreground window (not ours, not the desktop) covers the whole monitor of the taskbar
 /// (`tray`), taskbar included. Full screen on another monitor leaves the strip alone. `last`:
-/// the window that hid the strip, kept here.
-fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> bool {
+/// the window that hid the strip, kept here. Returns (hide the strip, it is in front as well).
+fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> (bool, bool) {
     unsafe {
         if let Ok(s) = SHQueryUserNotificationState() {
             // a presentation is shown everywhere; a game is checked by its window below (the
             // shell's flag is system-wide, and a game on another monitor leaves the strip alone)
             if s == QUNS_PRESENTATION_MODE {
-                return true;
+                return (true, true);
             }
         }
         let screen = (!tray.0.is_null()).then(|| MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST));
@@ -319,14 +325,63 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> bool {
         } else {
             Front::Beside
         };
-        let there = full_screen_there(front, covers_monitor(*last, own, screen));
-        if front == Front::Covers {
+        let covers = covers_monitor(*last, own, screen);
+        let there = full_screen_there(front, covers && nothing_over(*last));
+        // Start, search or Alt+Tab in front for a moment (topmost windows of the shell, some of
+        // them over the whole monitor) do not make it forget the video behind them
+        if front == Front::Covers && !(covers && GetWindowLongW(fg, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0) {
             *last = fg;
-        } else if !there {
+        } else if !covers {
             *last = HWND::default();
         }
-        there
+        (there, front == Front::Covers)
     }
+}
+
+/// No other window lies over `h` on its monitor: neither one opened there since, nor the desktop
+/// (Win+D). Topmost windows (the taskbar, overlays) and our own do not count.
+unsafe fn nothing_over(h: HWND) -> bool {
+    let screen = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !GetMonitorInfoW(screen, &mut mi).as_bool() {
+        return false;
+    }
+    let m = mi.rcMonitor;
+    let mut w = h;
+    // (the order may change meanwhile: never more than this many steps)
+    for _ in 0..2000 {
+        w = match GetWindow(w, GW_HWNDPREV) {
+            Ok(p) if !p.0.is_null() => p,
+            _ => return true,
+        };
+        if !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() || cloaked(w) {
+            continue;
+        }
+        let desktop = matches!(window_class(w).as_str(), "Progman" | "WorkerW");
+        let ex = GetWindowLongW(w, GWL_EXSTYLE) as u32;
+        if !desktop && ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 {
+            continue;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(w, Some(&mut pid));
+        let mut rc = RECT::default();
+        if pid == std::process::id() || GetWindowRect(w, &mut rc).is_err() {
+            continue;
+        }
+        // (a maximised window of the next monitor reaches a few pixels over the edge)
+        let (sx, sy) = (rc.right.min(m.right) - rc.left.max(m.left), rc.bottom.min(m.bottom) - rc.top.max(m.top));
+        if sx > 32 && sy > 32 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Not on the screen although "visible": on another virtual desktop, or a suspended app.
+unsafe fn cloaked(h: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    let mut v = 0u32;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut v as *mut u32 as *mut _, 4).is_ok() && v != 0
 }
 
 fn window_class(h: HWND) -> String {
@@ -343,10 +398,7 @@ unsafe fn covers_monitor(h: HWND, own: HWND, screen: Option<windows::Win32::Grap
     if matches!(window_class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | CLASS_POPUP) {
         return false;
     }
-    // on another virtual desktop
-    let mut cloaked = 0u32;
-    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-    if DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4).is_ok() && cloaked != 0 {
+    if cloaked(h) {
         return false;
     }
     // a maximised window keeps its title bar; with an auto-hiding taskbar it covers the monitor
@@ -662,6 +714,7 @@ fn main() {
             layout_sig: String::new(),
             fullscreen_hidden: false,
             fullscreen_by: HWND::default(),
+            fullscreen_front: false,
             wm_taskbar_created,
             wm_shellhook,
             ticks: 0,
@@ -906,6 +959,7 @@ impl App {
         std::mem::swap(&mut self.hover_tracked, &mut s.hover_tracked);
         std::mem::swap(&mut self.fullscreen_hidden, &mut s.fullscreen_hidden);
         std::mem::swap(&mut self.fullscreen_by, &mut s.fullscreen_by);
+        std::mem::swap(&mut self.fullscreen_front, &mut s.fullscreen_front);
         std::mem::swap(&mut self.auto_floating, &mut s.auto_floating);
         std::mem::swap(&mut self.attach_failures, &mut s.attach_failures);
         std::mem::swap(&mut self.embed_probe_at, &mut s.embed_probe_at);
@@ -1077,7 +1131,8 @@ impl App {
     /// presentation fills its monitor.
     fn check_fullscreen(&mut self) {
         let Some(tray) = self.taskbar.as_ref().filter(|t| t.floating).map(|t| t.tray) else { return };
-        let fs = fullscreen_active(self.bar, tray, &mut self.fullscreen_by);
+        let (fs, front) = fullscreen_active(self.bar, tray, &mut self.fullscreen_by);
+        self.fullscreen_front = front;
         if fs != self.fullscreen_hidden {
             self.fullscreen_hidden = fs;
             unsafe {
@@ -1288,7 +1343,8 @@ impl App {
     /// disturb (Windows files its own ones silently then).
     fn notes_held(&self) -> bool {
         let by_windows = self.cfg.windows_notifications && !WINDOWS_REFUSES.load(std::sync::atomic::Ordering::Relaxed) && install::has_shortcut();
-        self.fullscreen_hidden || if by_windows { full_screen_app() } else { notifications_quiet() }
+        // (a video left running while the user works on another monitor holds nothing back)
+        (self.fullscreen_hidden && self.fullscreen_front) || if by_windows { full_screen_app() } else { notifications_quiet() }
     }
 
     /// Shows a notification: by Windows when Settings > Notifications says so (and Windows
@@ -1362,7 +1418,7 @@ impl App {
                     self.widgets = widgets::build(&self.cfg.widgets);
                 }
             }
-            self.glider = if self.animations() && !self.fullscreen_hidden {
+            self.glider = if self.animations() && (!self.fullscreen_hidden || self.others.iter().any(|s| !s.fullscreen_hidden)) {
                 anim::Glider::start(shown, anim::Glide::of(&self.metrics))
             } else {
                 None
