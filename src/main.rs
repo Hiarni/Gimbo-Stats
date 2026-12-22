@@ -101,9 +101,9 @@ const MENU_UPDATE: usize = 7;
 const MENU_SETTINGS: usize = 8;
 /// posted by `GimboStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
-/// `--settings` when no instance was running: open the window once started
 /// the external IP arrived (posted from the fetch thread)
 const WM_APP_EXTIP: u32 = WM_APP + 7;
+/// `--settings` when no instance was running: open the window once started
 pub static OPEN_SETTINGS_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Class names of our windows (also checked by the full-screen detection).
@@ -3322,8 +3322,6 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
     }
 }
 
-/// The window messages the drives and the statistics window handle alike (`win` picks the
-/// window, `paint` paints it); None: the window's own procedure decides.
 /// The smallest size of a window, `w` × `h` px, no larger than the work area of the monitor it is
 /// on (a small screen at a large scale: the window would not fit above the taskbar).
 unsafe fn min_track_size(hwnd: HWND, w: i32, h: i32) -> POINT {
@@ -3335,6 +3333,8 @@ unsafe fn min_track_size(hwnd: HWND, w: i32, h: i32) -> POINT {
     POINT { x: if ww > 0 { w.min(ww) } else { w }, y: if wh > 0 { h.min(wh) } else { h } }
 }
 
+/// The window messages the drives and the statistics window handle alike (`win` picks the
+/// window, `paint` paints it); None: the window's own procedure decides.
 unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, win: fn(&mut App) -> &mut W, paint: fn(&mut App)) -> Option<LRESULT> {
     let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
     Some(match msg {

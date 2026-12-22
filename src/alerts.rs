@@ -173,8 +173,8 @@ struct State {
     /// seconds the condition has held so far
     held: f32,
     fired: bool,
-    /// the drives or programs named since the value was last back: another one past the limit
-    /// is a new card, one already named is not (two drives taking turns as the fullest)
+    /// the drives or programs named since the value was last back (programs: for good, a leak
+    /// stays one): another one past the limit is a new card, one already named is not
     named: Vec<String>,
 }
 

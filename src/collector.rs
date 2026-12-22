@@ -441,7 +441,7 @@ enum Chore {
 /// Drives whose temperature the chores thread reads next (asked for by the sampling).
 static TEMPS: std::sync::Mutex<Option<crate::metrics::TempRequest>> = std::sync::Mutex::new(None);
 
-/// A detail window is open: the chores thread lists the drives every second.
+/// The drives panel or window is open: the chores thread lists the drives every second.
 static DRIVES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// A window opened: the physical disks are looked for again at once (one plugged in since).
 static RESCAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

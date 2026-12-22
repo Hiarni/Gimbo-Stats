@@ -469,7 +469,7 @@ struct Shared {
     store: Store,
     dirty: bool,
     saved: Instant,
-    /// write at the next chance instead of a minute after the last write (a reset, a warning)
+    /// write at the next chance instead of `SAVE_EVERY_SECS` after the last write (a reset, a warning)
     due: bool,
     /// traffic.csv is there but could not be read (locked by a backup or virus scanner): read again
     /// before the first write, with the count so far added to it
@@ -612,7 +612,7 @@ pub fn record(deltas: &[(String, u64, u64)], secs: f64) {
     }
 }
 
-/// Write the file when something changed and the last write is a minute ago.
+/// Write the file when something changed and the last write is `SAVE_EVERY_SECS` ago.
 pub fn save_if_due() {
     save_inner(false);
 }
