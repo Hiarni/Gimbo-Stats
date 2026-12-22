@@ -778,13 +778,8 @@ impl App {
                 return self.ensure_bar();
             }
         }
-        // Windows 11 draws its task list in XAML: watch its extent so the strip never covers it
-        // (embedded or floating over it)
         let tray = self.taskbar.as_ref().map(|t| t.tray).unwrap_or_default();
-        if util::is_windows11() && (self.items.is_none() || self.items_tray != tray) {
-            self.items = Some(taskbar_uia::Watcher::start(self.hidden, tray));
-            self.items_tray = tray;
-        }
+        self.watch_items(tray);
         let alive = unsafe { IsWindow(self.bar).as_bool() };
         // floating: the strip is a top-level window over the taskbar, there is no parent to check
         let parent_ok = alive && (self.floating || unsafe { GetParent(self.bar).ok() } == self.taskbar.as_ref().map(|t| t.tray));
@@ -799,13 +794,10 @@ impl App {
                 // (a floating strip needs no taskbar's consent: it is made at once)
                 return false;
             }
-            self.canvas = Canvas::new();
-            let Some(bar) = create_bar_window() else { return false };
-            self.bar = bar;
-            // the old window's leave / capture messages never arrive: start clean
-            self.hover = None;
-            self.hover_tracked = false;
-            self.drag = None;
+            if !self.new_bar_window() {
+                return false;
+            }
+            let bar = self.bar;
             let tb = self.taskbar.as_ref().unwrap();
             if !tb.attach(bar) {
                 unsafe {
@@ -925,14 +917,32 @@ impl App {
         }
     }
 
-    /// `ensure_bar` for a strip of `others` (swapped in): its window and, on Windows 11, the
-    /// watcher of its task list. A taskbar that takes no child window gets a floating strip.
-    fn ensure_other_bar(&mut self) -> bool {
-        let Some(tray) = self.taskbar.as_ref().map(|t| t.tray) else { return false };
+    /// Windows 11 draws its task list in XAML: watch its extent on `tray` so the strip never
+    /// covers it (embedded or floating over it).
+    fn watch_items(&mut self, tray: HWND) {
         if util::is_windows11() && (self.items.is_none() || self.items_tray != tray) {
             self.items = Some(taskbar_uia::Watcher::start(self.hidden, tray));
             self.items_tray = tray;
         }
+    }
+
+    /// A new strip window in `self.bar`; the old window's leave and capture messages never
+    /// arrive: hover and drag start clean.
+    fn new_bar_window(&mut self) -> bool {
+        self.canvas = Canvas::new();
+        let Some(bar) = create_bar_window() else { return false };
+        self.bar = bar;
+        self.hover = None;
+        self.hover_tracked = false;
+        self.drag = None;
+        true
+    }
+
+    /// `ensure_bar` for a strip of `others` (swapped in): its window and, on Windows 11, the
+    /// watcher of its task list. A taskbar that takes no child window gets a floating strip.
+    fn ensure_other_bar(&mut self) -> bool {
+        let Some(tray) = self.taskbar.as_ref().map(|t| t.tray) else { return false };
+        self.watch_items(tray);
         let floating = self.taskbar.as_ref().is_some_and(|t| t.floating);
         let alive = unsafe { IsWindow(self.bar).as_bool() };
         if alive && (floating || unsafe { GetParent(self.bar).ok() } == Some(tray)) {
@@ -943,11 +953,10 @@ impl App {
                 let _ = DestroyWindow(self.bar);
             }
         }
-        self.canvas = Canvas::new();
-        self.hover = None;
-        self.hover_tracked = false;
-        let Some(bar) = create_bar_window() else { return false };
-        self.bar = bar;
+        if !self.new_bar_window() {
+            return false;
+        }
+        let bar = self.bar;
         let tb = self.taskbar.as_ref().unwrap();
         if !tb.attach(bar) {
             // this taskbar refuses child windows: the strip floats over it instead
