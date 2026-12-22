@@ -2197,6 +2197,8 @@ impl App {
             // the widget list in the settings shows the new order (and its buttons act on it)
             self.settings.invalidate();
             log!("widgets reordered: {}", self.cfg.widgets.join(", "));
+            // the highlight was on the old place: set again by the next mouse move
+            self.hover = None;
         }
         self.render();
     }
