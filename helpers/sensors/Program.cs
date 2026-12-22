@@ -9,7 +9,7 @@
 //   E                                                  end of a batch
 //
 // Needs (stdin "N <letters>", start value --needs): c CPU, g GPU, h GPU every 5th interval (the
-// driver query is the most expensive one), b mainboard, m memory modules, a battery, s drives every
+// driver query is the most expensive one), b mainboard, m memory modules, s drives every
 // interval, t drives about once a minute (drive-temperature alert), d SMART data of the drives:
 //
 //   D <drive> <status> <life %> <power-on hours> <power cycles> <read GB> <written GB>
