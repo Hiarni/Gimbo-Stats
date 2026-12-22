@@ -2399,8 +2399,7 @@ impl App {
     /// per restore, so trying two backups in a row still leaves the first settings).
     fn replace_config(&mut self, c: Config, why: &str) {
         let path = Config::path();
-        let stamp: String = util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
-        let kept = path.with_file_name(format!("config-{}-{}.bak", &stamp[..8.min(stamp.len())], &stamp[8.min(stamp.len())..]));
+        let kept = config::kept_copy(&path, "bak");
         match std::fs::copy(&path, &kept) {
             // chosen by the user, the old file kept: saved even when that file could not be read
             Ok(_) => config::read_ok(),
@@ -2997,8 +2996,9 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
         let n = name.len().min(1000);
         buf[..n].copy_from_slice(&name[..n]);
     }
-    // restoring also offers the config-<time>.bak copies kept by a restore or reset
-    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak)\0*.toml;*.bak\0\0", t("settings.config_file")) };
+    // restoring also offers the copies kept by a restore or reset (.bak) and of a change by hand
+    // written over by the app (.bad)
+    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak, *.bad)\0*.toml;*.bak;*.bad\0\0", t("settings.config_file")) };
     let filter: Vec<u16> = filter.encode_utf16().collect();
     let ext = wide("toml");
     let mut ofn = OPENFILENAMEW {

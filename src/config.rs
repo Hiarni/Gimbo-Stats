@@ -412,10 +412,16 @@ fn keep_bad(path: &std::path::Path, text: &str) -> bool {
     let bad = path.with_extension("toml.bad");
     // one kept before (perhaps the only copy of the user's settings) moves aside, not overwritten
     if bad.exists() {
-        let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
-        let _ = std::fs::rename(&bad, path.with_file_name(format!("config-{stamp}.bad")));
+        let _ = std::fs::rename(&bad, kept_copy(path, "bad"));
     }
     std::fs::copy(path, &bad).is_ok() || std::fs::write(&bad, text).is_ok()
+}
+
+/// config-<date>-<time>.<ext> next to config.toml: a copy kept aside, offered by "Restore".
+pub fn kept_copy(path: &std::path::Path, ext: &str) -> PathBuf {
+    let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
+    let (day, time) = stamp.split_at(8.min(stamp.len()));
+    path.with_file_name(format!("config-{day}-{time}.{ext}"))
 }
 
 /// The file was read (and taken over or found faulty): saving may write it again.
@@ -745,8 +751,7 @@ impl Config {
         // written over without a trace
         if changed_since_read() {
             // a name of its own: config.toml.bad may hold a file that did not parse at start
-            let stamp: String = crate::util::local_timestamp().chars().filter(char::is_ascii_digit).collect();
-            let kept = path.with_file_name(format!("config-{stamp}.bad"));
+            let kept = kept_copy(&path, "bad");
             let ok = std::fs::copy(&path, &kept).is_ok();
             crate::log!("config: changed outside since it was read, written over by a change in the app; the file is kept as {} ({})", kept.display(), if ok { "done" } else { "failed" });
         }
