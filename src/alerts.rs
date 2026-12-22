@@ -205,9 +205,9 @@ impl Alerts {
                 // not measured right now (helper restarting, GPU asleep): the time held starts
                 // over, but a fired rule stays fired so its card does not come again when the value
                 // is back; "charged to 80 %" is measured only while plugged in, so the next charge
-                // may warn again
+                // may warn again (unplugged, not a battery briefly "unknown" after waking)
                 st.held = 0.0;
-                if rule.metric == Metric::BatteryCharged {
+                if rule.metric == Metric::BatteryCharged && m.battery.is_some() {
                     st.fired = false;
                 }
                 continue;
@@ -219,7 +219,7 @@ impl Alerts {
                 continue;
             }
             // "charged to 80 %" fires on reaching the limit, the others on passing it
-            let bad = if rule.metric == Metric::BatteryCharged {
+            let bad = if rule.metric == Metric::BatteryCharged && m.battery.is_some() {
                 v >= rule.threshold
             } else if rule.above {
                 v > rule.threshold
@@ -327,6 +327,23 @@ mod tests {
         let mut off = rules.clone();
         off[0].enabled = false;
         assert!(!a.wants_processes(&off));
+    }
+
+    #[test]
+    fn charged_fires_again_after_unplugging_but_not_after_a_moment_without_a_battery() {
+        use crate::metrics::battery::Battery;
+        let rules = vec![Rule { enabled: true, metric: Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 }];
+        let mut a = Alerts::default();
+        let plugged = Battery { level: 0.9, charging: false, on_ac: true, remaining_secs: None, saver: false };
+        let m = MetricsData { battery: Some(plugged), ..Default::default() };
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        // after waking the driver says "unknown" for a moment: no second card
+        a.evaluate(&rules, &MetricsData::default(), 1.0, false);
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
+        // unplugged and plugged in again: the next charge warns again
+        let on_battery = MetricsData { battery: Some(Battery { on_ac: false, ..plugged }), ..Default::default() };
+        a.evaluate(&rules, &on_battery, 1.0, false);
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
     }
 
     #[test]
