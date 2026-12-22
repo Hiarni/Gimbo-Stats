@@ -117,3 +117,33 @@ fn an_empty_or_header_only_stream_has_no_live_snapshot() {
         assert!(snapshot.ended);
     }
 }
+
+// After waking up the readings are cleared and `resumed` set: the next complete batch must end
+// that state, or the windows would say "collecting" for good.
+struct AfterWake {
+    shared: Arc<Mutex<Shared>>,
+    next: usize,
+}
+
+impl Read for AfterWake {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        self.next += 1;
+        if self.next > 1 {
+            let g = self.shared.lock().unwrap();
+            assert!(!g.resumed, "a batch after waking up ends the wait");
+            assert!(g.last_batch.is_some());
+            assert_eq!(g.readings, vec![reading(50.0)]);
+            return Ok(0);
+        }
+        let text = "H\t0.1.2\t1\t1\nB\nS\tCpu\tTest CPU\tTemperature\tCPU Package\t50\t/x\nE\n";
+        out[..text.len()].copy_from_slice(text.as_bytes());
+        Ok(text.len())
+    }
+}
+
+#[test]
+fn a_batch_after_waking_up_ends_the_wait() {
+    let shared = Arc::new(Mutex::new(Shared { resumed: true, ..Shared::default() }));
+    read_stream(AfterWake { shared: shared.clone(), next: 0 }, shared.clone(), |_| {});
+    assert!(shared.lock().unwrap().ended);
+}
