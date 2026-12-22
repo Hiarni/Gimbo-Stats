@@ -138,7 +138,7 @@ static class Program
             IsMemoryEnabled = true,
             IsMotherboardEnabled = true,
             IsStorageEnabled = false,        // opened below, beside the samples (needs admin rights)
-            IsBatteryEnabled = true,
+            IsBatteryEnabled = false,        // the app reads the battery from Windows
             IsNetworkEnabled = false,        // Gimbo Stats measures the network itself
             IsControllerEnabled = false,     // probes COM / USB devices: never by default
             IsPsuEnabled = false,
@@ -308,7 +308,6 @@ static class Program
             case HardwareType.SuperIO:
             case HardwareType.EmbeddedController: return 'b';
             case HardwareType.Memory: return 'm';
-            case HardwareType.Battery: return 'a';
             case HardwareType.Storage: return 's';
             default: return '-';
         }

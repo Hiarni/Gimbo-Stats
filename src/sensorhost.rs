@@ -33,14 +33,14 @@ pub struct SensorHost {
 
 /// Which hardware the helper reads (letters as it takes them): the CPU always; the GPU every
 /// interval while the GPU or sensors window is open, else every 5th (the driver query is the most
-/// expensive); mainboard, memory modules, battery and drives only with the sensors window, drives
+/// expensive); mainboard, memory modules and drives only with the sensors window, drives
 /// also with the disk window; a drive-temperature alert reads the drives about once a minute.
 pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, disk_alert: bool) -> String {
     use crate::widgets::Kind;
     let mut n = String::from("c");
     n.push(if matches!(popup, Some(Kind::Gpu | Kind::Sensors)) { 'g' } else { 'h' });
     match popup {
-        Some(Kind::Sensors) => n.push_str("bmas"),
+        Some(Kind::Sensors) => n.push_str("bms"),
         Some(Kind::Disk) => n.push_str("sd"),
         _ => {}
     }
@@ -473,13 +473,13 @@ mod tests {
         use crate::widgets::Kind;
         assert_eq!(needs(None, false, false), "ch");
         assert_eq!(needs(Some(Kind::Gpu), false, false), "cg");
-        assert_eq!(needs(Some(Kind::Sensors), false, false), "cgbmas");
+        assert_eq!(needs(Some(Kind::Sensors), false, false), "cgbms");
         assert_eq!(needs(Some(Kind::Disk), false, false), "chsd");
         assert_eq!(needs(Some(Kind::Net), false, true), "cht");
         assert_eq!(needs(Some(Kind::Disk), false, true), "chsd");
         // the drives window open beside the CPU popup: its temperatures and SMART stay
         assert_eq!(needs(Some(Kind::Cpu), true, false), "chsd");
-        assert_eq!(needs(Some(Kind::Sensors), true, true), "cgbmasd");
+        assert_eq!(needs(Some(Kind::Sensors), true, true), "cgbmsd");
         assert_eq!(needs(None, true, false), "chsd");
     }
 
