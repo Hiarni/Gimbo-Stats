@@ -184,7 +184,7 @@ pub fn install() {
             // the old name hands over to GimboStats.exe at its next start
             let me = std::env::current_exe().ok().and_then(|e| e.file_name().map(|n| n.to_owned()));
             let me = me.filter(|n| !crate::install::installed_here() && !n.eq_ignore_ascii_case(crate::migrate::OLD_EXE));
-            result = take_my_name(&staging, me.as_deref()).and_then(|()| swap(&staging, &dir)).map_err(|e| {
+            result = take_my_name(&staging, me.as_deref()).and_then(|()| swap(&staging, &dir, &rel.version)).map_err(|e| {
                 crate::log!("update: installing failed: {e}");
                 if e.kind() == std::io::ErrorKind::PermissionDenied { "access".to_string() } else { "other".to_string() }
             });
@@ -224,9 +224,10 @@ fn take_my_name(staging: &Path, me: Option<&std::ffi::OsStr>) -> std::io::Result
     }
 }
 
-fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
+fn swap(from: &Path, to: &Path, version: &str) -> std::io::Result<()> {
     let marker = swap_marker(to);
-    std::fs::write(&marker, b"")?;
+    // the version being put in: a newer copy unpacked over it by hand meanwhile is not undone
+    std::fs::write(&marker, version)?;
     let mut done = Vec::new();
     let result = swap_into(from, to, &mut done, !crate::install::installed_here());
     let mut back = true;
@@ -273,7 +274,13 @@ fn finish_swap(dir: &Path, me: Option<&std::ffi::OsStr>, portable: bool) -> bool
         return false;
     }
     let staging = dir.join(STAGING);
-    if !staging.is_dir() {
+    let version = std::fs::read_to_string(&marker).unwrap_or_default();
+    let older = !version.trim().is_empty() && crate::lhm::newer(crate::util::VERSION, version.trim());
+    if older {
+        crate::log!("update: the swap to {} cut off last time is dropped, {} runs here", version.trim(), crate::util::VERSION);
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    if older || !staging.is_dir() {
         let _ = std::fs::remove_file(&marker);
         return false;
     }
@@ -462,7 +469,7 @@ mod tests {
             use std::os::windows::fs::OpenOptionsExt;
             std::fs::OpenOptions::new().read(true).share_mode(0).open(to.join("a.exe.old")).unwrap()
         };
-        swap(&from, &to).unwrap();
+        swap(&from, &to, "1.0.0").unwrap();
         drop(running);
         assert_eq!(std::fs::read_to_string(to.join("a.exe.old")).unwrap(), "running");
         assert_eq!(std::fs::read_to_string(to.join("a.exe.old.old")).unwrap(), "old");
@@ -486,7 +493,7 @@ mod tests {
         std::fs::write(to.join("a.exe"), "old").unwrap();
         // a file where the new version has a folder: the swap fails after a.exe
         std::fs::write(to.join("sub"), "file").unwrap();
-        assert!(swap(&from, &to).is_err());
+        assert!(swap(&from, &to, "1.0.0").is_err());
         assert_eq!(std::fs::read_to_string(to.join("a.exe")).unwrap(), "old");
         assert!(!to.join("a.exe.old").exists());
         // the new file went back into the download, and nothing is left to finish
@@ -530,6 +537,14 @@ mod tests {
         assert!(!finish_swap(&d, None, false));
         cleanup_in(&d, false, None);
         assert!(swap_marker(&d).exists() && staging.join("sub/x.dll").exists());
+
+        // a newer version unpacked over it by hand meanwhile: the old download is dropped
+        std::fs::write(swap_marker(&d), "0.0.1").unwrap();
+        std::fs::write(d.join("GimboStats.exe"), "by hand").unwrap();
+        std::fs::write(staging.join("GimboStats.exe"), "older").unwrap();
+        assert!(!finish_swap(&d, Some(std::ffi::OsStr::new("GimboStats.exe")), false));
+        assert_eq!(std::fs::read_to_string(d.join("GimboStats.exe")).unwrap(), "by hand");
+        assert!(!swap_marker(&d).exists() && !staging.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -543,7 +558,7 @@ mod tests {
         std::fs::write(staging.join(EXE), "new").unwrap();
         let me = Some(std::ffi::OsStr::new("Stats.exe"));
         take_my_name(&staging, me).unwrap();
-        swap(&staging, &d).unwrap();
+        swap(&staging, &d, "1.0.0").unwrap();
         assert_eq!(std::fs::read_to_string(d.join("Stats.exe")).unwrap(), "new");
         assert!(!d.join(EXE).exists());
         // its backup goes, beside a portable copy too
