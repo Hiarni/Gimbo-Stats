@@ -586,19 +586,9 @@ impl Metrics {
         let recheck = std::mem::take(&mut self.gpu_new);
         self.gpu_retry = std::time::Instant::now() + std::time::Duration::from_secs(60);
         let g = gpu::Gpu::new();
-        let smaller = g.vram_total < self.gpu_dev.vram_total;
-        if dedicated.is_some() {
-            // the card shown is still there: only a bigger one that came back replaces it
-            if !recheck || g.luid.is_empty() || g.vram_total <= self.gpu_dev.vram_total {
-                return;
-            }
-        } else if smaller && !g.luid.is_empty() {
-            // a smaller stand-in (basic display adapter, iGPU) while the driver installs is
-            // ignored; after 10 misses the card is gone for good and the smaller one is taken
-            self.gpu_misses = self.gpu_misses.saturating_add(1);
-        }
-        if !g.luid.is_empty() && (!smaller || self.gpu_misses >= 10) {
-            self.gpu_misses = 0;
+        let take;
+        (take, self.gpu_misses) = gpu_switch(dedicated.is_some(), recheck, !g.luid.is_empty(), self.gpu_dev.vram_total, g.vram_total, self.gpu_misses);
+        if take {
             self.gpu_dev = g;
             self.gpu_dev.update();
             let d = &mut self.data;
@@ -609,6 +599,27 @@ impl Metrics {
         }
     }
 
+}
+
+/// Whether the card Windows names now replaces the one shown (`still_there`: that one still has
+/// its memory counter; `found`: Windows names a card at all), and the misses after it.
+fn gpu_switch(still_there: bool, recheck: bool, found: bool, vram_shown: u64, vram_new: u64, misses: u8) -> (bool, u8) {
+    if still_there {
+        // only a bigger one that came back (a new adapter was seen) replaces it
+        return if recheck && found && vram_new > vram_shown { (true, 0) } else { (false, misses) };
+    }
+    // lost: a smaller stand-in (basic display adapter, iGPU) while the driver installs is
+    // ignored; after 10 misses the card is gone for good and the smaller one is taken
+    let smaller = vram_new < vram_shown;
+    let misses = if found && smaller { misses.saturating_add(1) } else { misses };
+    if found && (!smaller || misses >= 10) {
+        (true, 0)
+    } else {
+        (false, misses)
+    }
+}
+
+impl Metrics {
     pub fn update(&mut self, details: bool) {
         self.cpu.update();
         // one PDH collection per tick feeds CPU utility, clocks, disk and GPU
@@ -820,6 +831,28 @@ fn note_adapters(seen: &mut Vec<(u32, i32)>, now: impl Iterator<Item = (u32, i32
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_gpu_shown_changes_only_for_its_own_card_or_a_bigger_one() {
+        use super::gpu_switch;
+        const G8: u64 = 8 << 30;
+        // still there: a new adapter with a bigger card takes over, a smaller one or no recheck not
+        assert_eq!(gpu_switch(true, true, true, G8, 2 * G8, 3), (true, 0));
+        assert_eq!(gpu_switch(true, true, true, G8, G8 / 8, 3), (false, 3));
+        assert_eq!(gpu_switch(true, false, true, G8, 2 * G8, 3), (false, 3));
+        // lost after a driver update: the same card under its new LUID is taken at once
+        assert_eq!(gpu_switch(false, false, true, G8, G8, 0), (true, 0));
+        // lost with only a smaller stand-in: ignored nine times, taken the tenth
+        let mut misses = 0;
+        for _ in 0..9 {
+            let take;
+            (take, misses) = gpu_switch(false, false, true, G8, 0, misses);
+            assert!(!take);
+        }
+        assert_eq!(gpu_switch(false, false, true, G8, 0, misses), (true, 0));
+        // nothing named at all: nothing taken, nothing counted
+        assert_eq!(gpu_switch(false, false, false, G8, 0, 4), (false, 4));
+    }
+
     use super::*;
 
     #[test]
