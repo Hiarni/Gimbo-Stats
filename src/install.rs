@@ -47,7 +47,7 @@ fn shortcut_path() -> PathBuf {
 }
 
 /// `p` or a folder above it is a junction or link (a missing part counts as plain).
-fn redirected(p: &Path) -> bool {
+pub(crate) fn redirected(p: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const REPARSE_POINT: u32 = 0x400;
     p.ancestors().any(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_attributes() & REPARSE_POINT != 0))

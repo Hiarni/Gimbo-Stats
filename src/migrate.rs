@@ -99,21 +99,28 @@ fn close_old_instance() -> bool {
 /// `%APPDATA%\WindowsStats` → `%APPDATA%\GimboStats`, when only the old one exists. Renamed in
 /// one step; if that fails (a file still open), copied, and the old folder stays. True when moved.
 pub fn move_settings() -> bool {
-    // the folders belong to the user, who could swap in a junction mid-copy and have an elevated
-    // copy write into Program Files: the next start without rights moves them
-    if !real_home() || crate::admin::is_elevated() {
+    if !real_home() {
         return false;
     }
     let new = crate::util::config_dir();
     let Some(old) = new.parent().map(|p| p.join(OLD_DIR)) else { return false };
-    move_settings_in(&old, &new)
+    // the folders belong to the user, who could swap in a junction mid-copy and have an elevated
+    // copy write files of theirs into Program Files: with rights only the rename, of a real folder
+    let elevated = crate::admin::is_elevated();
+    if elevated && crate::install::redirected(&old) {
+        return false;
+    }
+    move_settings_in(&old, &new, !elevated)
 }
 
-fn move_settings_in(old: &Path, new: &Path) -> bool {
+fn move_settings_in(old: &Path, new: &Path, may_copy: bool) -> bool {
     if new.exists() || !old.is_dir() {
         return false;
     }
     if std::fs::rename(old, new).is_err() {
+        if !may_copy {
+            return false;
+        }
         // copied next to it first and renamed when complete: a copy that broke off half-way
         // must not count as moved (the next start tries again)
         let part = new.with_extension("moving");
@@ -279,14 +286,14 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("config.toml"), "theme = \"dark\"\n").unwrap();
         std::fs::write(old.join("WindowsStats.log"), "old log").unwrap();
-        assert!(move_settings_in(&old, &new));
+        assert!(move_settings_in(&old, &new, true));
         assert!(!old.exists());
         assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "theme = \"dark\"\n");
         assert_eq!(std::fs::read_to_string(new.join("GimboStats.log")).unwrap(), "old log");
         // a second start: the new folder is there, nothing happens
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("config.toml"), "theme = \"light\"\n").unwrap();
-        assert!(!move_settings_in(&old, &new));
+        assert!(!move_settings_in(&old, &new, true));
         assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "theme = \"dark\"\n");
         let _ = std::fs::remove_dir_all(&base);
     }
