@@ -183,6 +183,7 @@ static class Program
             try { if (parentProc != null) parentWait = new ManualResetEvent(false) { SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(parentProc.Handle, false) }; } catch { parentWait = null; }
             var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
             int lastRound = Environment.TickCount;
+            IHardware[] lastHardware = null;
             while (true)
             {
                 // a gap far longer than the interval (sleep, hibernation): the drives' last values
@@ -192,8 +193,10 @@ static class Program
                 lastRound = roundAt;
                 // the library rescans the drives on its own thread when one comes or goes: the
                 // list taken once per round, a change meanwhile costs only this round's list
-                IHardware[] hardware = null;
-                try { hardware = computer.Hardware.ToArray(); } catch (Exception) { }
+                // (the copy is not locked against that: a drive gone meanwhile leaves a gap, one
+                // come meanwhile fails it; then the list of the round before)
+                IHardware[] hardware = lastHardware;
+                try { hardware = lastHardware = computer.Hardware.Where(h => h != null).ToArray(); } catch (Exception) { }
                 if (storageOpen && hardware != null)
                 {
                     // the library adds and removes a drive plugged in or out by itself (a new
