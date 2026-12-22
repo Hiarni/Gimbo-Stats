@@ -428,7 +428,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
                 let (ww, _) = ui.c.draw_text(&word, tx, y3, f2, col);
                 let mut rest = String::new();
                 rest.push_str(&condition_suffix(s));
-                if let Some(tc) = m.disk_temp(d).or(s.temp.map(|v| v as f32).filter(|v| crate::metrics::sensorview::temp_ok(*v))) {
+                if let Some(tc) = m.disk_temp(d) {
                     rest.push_str(&format!(" \u{00B7} {tc:.0} \u{00B0}C"));
                 }
                 ui.c.draw_text_clipped(&rest, tx + ww, y3, tw - ww, f2, ui.t.minor);
@@ -489,7 +489,7 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
         let pc = if health(s) >= 2 { col } else { ui.t.minor };
         items.push((t("drives.condition"), format!("{p} %"), pc, String::new(), Some(t("drives.condition_tip"))));
     }
-    if let Some(tc) = m.disk_temp(d).or(s.temp.map(|v| v as f32).filter(|v| crate::metrics::sensorview::temp_ok(*v))) {
+    if let Some(tc) = m.disk_temp(d) {
         let col = disk_temp_color(tc, ui.t.minor);
         let sub = match (s.temp_warn, s.temp_crit) {
             (Some(a), Some(b)) => tf("drives.limits", &[("warn", &a.to_string()), ("crit", &b.to_string())]),
