@@ -3260,16 +3260,8 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         WM_GETMINMAXINFO => {
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
-            // narrower than this, the alert rows (limit and duration steppers) overlap their
-            // labels; on a small screen the work area is the limit
-            // the work area of the monitor the window is on (its scale is `s`), not the main one
-            use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
-            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-            let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
-            let work = mi.rcWork;
-            let (ww, wh) = (work.right - work.left, work.bottom - work.top);
-            let (mw, mh) = (settings::MIN_W_DIP * s / 96, settings::MIN_H_DIP * s / 96);
-            mmi.ptMinTrackSize = POINT { x: if ww > 0 { mw.min(ww) } else { mw }, y: if wh > 0 { mh.min(wh) } else { mh } };
+            // narrower than this, the alert rows (limit and duration steppers) overlap their labels
+            mmi.ptMinTrackSize = min_track_size(hwnd, settings::MIN_W_DIP * s / 96, settings::MIN_H_DIP * s / 96);
             LRESULT(0)
         }
         WM_DPICHANGED => {
@@ -3296,6 +3288,17 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
 
 /// The window messages the drives and the statistics window handle alike (`win` picks the
 /// window, `paint` paints it); None: the window's own procedure decides.
+/// The smallest size of a window, `w` × `h` px, no larger than the work area of the monitor it is
+/// on (a small screen at a large scale: the window would not fit above the taskbar).
+unsafe fn min_track_size(hwnd: HWND, w: i32, h: i32) -> POINT {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
+    let work = mi.rcWork;
+    let (ww, wh) = (work.right - work.left, work.bottom - work.top);
+    POINT { x: if ww > 0 { w.min(ww) } else { w }, y: if wh > 0 { h.min(wh) } else { h } }
+}
+
 unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, win: fn(&mut App) -> &mut W, paint: fn(&mut App)) -> Option<LRESULT> {
     let (x, y) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
     Some(match msg {
@@ -3357,7 +3360,7 @@ unsafe fn page_message<W: pagewin::Page>(hwnd: HWND, msg: u32, wparam: WPARAM, l
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
             let s = util::dpi_for_window(hwnd).unwrap_or(96) as i32;
             // a constant, not the App: this also comes while the App is busy resizing the window
-            mmi.ptMinTrackSize = POINT { x: W::MIN.0 * s / 96, y: W::MIN.1 * s / 96 };
+            mmi.ptMinTrackSize = min_track_size(hwnd, W::MIN.0 * s / 96, W::MIN.1 * s / 96);
             LRESULT(0)
         }
         WM_KEYDOWN => {
