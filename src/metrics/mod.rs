@@ -141,9 +141,11 @@ impl MetricsData {
         // Never promote a stopped helper's last batch into live temperatures or alerts.
         let readings = if info.running { readings } else { Vec::new() };
         let temp = |hw: &dyn Fn(&crate::sensorhost::Reading) -> bool, names: &[&str]| -> Option<f32> {
+            // the warmest of that name: one per socket on a machine with two CPUs
             for n in names {
-                if let Some(r) = readings.iter().find(|r| hw(r) && r.kind == "Temperature" && r.name == *n) {
-                    return Some(r.value);
+                let of_name: Vec<f32> = readings.iter().filter(|r| hw(r) && r.kind == "Temperature" && r.name == *n).map(|r| r.value).collect();
+                if let Some(&first) = of_name.first() {
+                    return Some(of_name.iter().copied().filter(|v| sensorview::temp_ok(*v)).reduce(f32::max).unwrap_or(first));
                 }
             }
             // otherwise the warmest plausible one ("Distance to TjMax" counts down, not up)
@@ -923,6 +925,14 @@ mod tests {
             ssd: Some(true),
             letters: Vec::new(),
         }
+    }
+
+    #[test]
+    fn two_cpu_sockets_show_the_warmer_one() {
+        let cpu = |hw: &str, v: f32| crate::sensorhost::Reading { hw_type: "Cpu".into(), hw: hw.into(), kind: "Temperature".into(), name: "CPU Package".into(), value: v, id: String::new() };
+        let mut m = MetricsData::default();
+        m.apply_helper(vec![cpu("Xeon #0", 60.0), cpu("Xeon #1", 95.0)], crate::sensorhost::HelperInfo { running: true, ..Default::default() });
+        assert_eq!(m.cpu_temp, Some(95.0));
     }
 
     fn storage(hw: &str, id: &str, value: f32) -> crate::sensorhost::Reading {
