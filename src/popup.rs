@@ -3283,7 +3283,8 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             let secs = u.since.elapsed().as_secs().min(u32::MAX as u64) as u32;
             ui.row_colored(&t("popup.runtime"), &format_duration(secs), ui.t.minor);
             let used_pct = (u.level - b.level).max(0.0);
-            let used_mwh = u.mwh.map(|w| w.saturating_sub(det.remaining_mwh)).filter(|w| *w > 0);
+            // (0 left is a firmware's "unknown" for a moment: not all of it used)
+            let used_mwh = u.mwh.filter(|_| det.remaining_mwh > 0).map(|w| w.saturating_sub(det.remaining_mwh)).filter(|w| *w > 0);
             let used = match used_mwh {
                 Some(w) => format!("{} \u{00B7} {} Wh", pct(used_pct), crate::util::format_decimal(w as f64 / 1000.0, 1)),
                 None => pct(used_pct),

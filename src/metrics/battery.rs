@@ -416,7 +416,8 @@ impl Track {
 /// Seconds until full while charging: the missing energy at the (smoothed) charge power.
 /// None when not charging, already full or the power is unknown; capped at a day.
 pub fn time_to_full(remaining_mwh: u32, full_mwh: u32, rate_mw: f32) -> Option<u32> {
-    if rate_mw <= 0.0 || full_mwh == 0 || remaining_mwh >= full_mwh {
+    // (0 left is a firmware's "unknown" for a moment, not an empty battery)
+    if rate_mw <= 0.0 || full_mwh == 0 || remaining_mwh == 0 || remaining_mwh >= full_mwh {
         return None;
     }
     let secs = (full_mwh - remaining_mwh) as f32 / rate_mw * 3600.0;
@@ -528,6 +529,7 @@ mod tests {
         assert_eq!(time_to_full(31_170, 48_700, 23_400.0), Some(2697));
         assert_eq!(time_to_full(48_700, 48_700, 23_400.0), None);
         assert_eq!(time_to_full(31_170, 48_700, -5_000.0), None);
+        assert_eq!(time_to_full(0, 48_700, 23_400.0), None, "0 left is unknown, not empty");
         // Windows' estimate first, else remaining energy at the drain
         assert_eq!(time_left(Some(9300), 19_970, -9_800.0), Some(9300));
         assert_eq!(time_left(None, 19_600, -9_800.0), Some(7200));
