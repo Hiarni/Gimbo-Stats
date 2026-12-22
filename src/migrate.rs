@@ -143,14 +143,13 @@ fn move_settings_in(old: &Path, new: &Path, elevated: bool) -> bool {
 /// The settings and the statistics alone, when they are what they are called (nothing else is
 /// read from the old folder and passed on). True when one was taken over.
 fn take_over_texts(old: &Path, new: &Path) -> bool {
-    let settings = crate::config::Config::is_ours;
-    let statistics = |s: &str| s.lines().any(|l| l.trim() == "v,1");
-    let files: [(&str, &dyn Fn(&str) -> bool); 2] = [("traffic.csv", &statistics), ("config.toml", &settings)];
+    type IsOurs = fn(&str) -> bool;
+    let files: [(&str, IsOurs); 2] = [("traffic.csv", |s| s.lines().any(|l| l.trim() == "v,1")), ("config.toml", crate::config::Config::is_ours)];
     let mut any = false;
     for (name, ours) in files {
         // held by a scanner for a moment: a few tries
         for _ in 0..5 {
-            match std::fs::read_to_string(old.join(name)) {
+            match crate::config::read_text(&old.join(name)) {
                 Ok(s) => {
                     if ours(&s) {
                         any |= std::fs::create_dir_all(new).and_then(|()| std::fs::write(new.join(name), s)).is_ok();

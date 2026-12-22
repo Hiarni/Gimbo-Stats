@@ -308,9 +308,9 @@ pub fn install(quiet: bool) -> bool {
     if !protected_other && (yes || crate::admin::autostart_enabled()) {
         let as_admin = crate::config::Config::load_readonly().run_as_admin;
         let ok = crate::admin::set_autostart(yes, as_admin, Some(&installed), windows::Win32::Foundation::HWND::default());
-        // the UAC prompt declined: it starts with Windows all the same, without the rights (an
-        // elevated start moves the entry into the logon task)
-        if yes && !ok {
+        // the UAC prompt declined: it starts with Windows all the same and asks for the rights
+        // then (a start with them moves the entry into the logon task)
+        if yes && !ok && (!crate::admin::task_present() || crate::admin::task_starts_other(&installed)) {
             crate::util::set_run_entry(Some(&installed), true);
         }
     }
