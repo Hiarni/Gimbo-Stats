@@ -579,6 +579,10 @@ sealed class DriveWorker
         return null;
     }
 
+    /// A marker in the helper's own folder; an old one from the user's folder is only read.
+    static bool Own(string marker) =>
+        string.Equals(Path.GetDirectoryName(Path.GetFullPath(marker)), Path.GetFullPath(Log.Dir()).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
     static bool Fresh(string marker) => marker != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < AvoidFor;
 
     /// While the library opens the drives (it asks every one of them then).
@@ -647,12 +651,12 @@ sealed class DriveWorker
                 if (Fresh(suspect))
                 {
                     File.WriteAllText(MarkerOf(drive, CrashKind), MarkerText(hwName));
-                    File.Delete(suspect);
+                    if (Own(suspect)) File.Delete(suspect);
                     Log.Write($"drive {num}: the helper crashed again while the library read it; its SMART values come from Windows for {AvoidFor.TotalDays} days");
                 }
                 else
                 {
-                    if (suspect != null) File.Delete(suspect);
+                    if (suspect != null && Own(suspect)) File.Delete(suspect);
                     File.WriteAllText(MarkerOf(drive, SuspectKind), MarkerText(hwName));
                     Log.Write($"drive {num}: the helper crashed while the library read it (or another device at the same time); a second time, and it is read through Windows for {AvoidFor.TotalDays} days");
                 }
