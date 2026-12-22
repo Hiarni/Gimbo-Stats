@@ -219,7 +219,7 @@ impl Alerts {
                 continue;
             }
             // "charged to 80 %" fires on reaching the limit, the others on passing it
-            let bad = if rule.metric == Metric::BatteryCharged && m.battery.is_some() {
+            let bad = if rule.metric == Metric::BatteryCharged {
                 v >= rule.threshold
             } else if rule.above {
                 v > rule.threshold
