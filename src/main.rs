@@ -339,7 +339,7 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut HWND) -> (bool, bool) {
 }
 
 /// No other window lies over `h` on its monitor: neither one opened there since, nor the desktop
-/// (Win+D). Topmost windows (the taskbar, overlays) and our own do not count.
+/// (Win+D). Topmost and tool windows (the taskbar, overlays, our strip and panels) do not count.
 unsafe fn nothing_over(h: HWND) -> bool {
     let screen = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
     let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -362,10 +362,8 @@ unsafe fn nothing_over(h: HWND) -> bool {
         if !desktop && ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 {
             continue;
         }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(w, Some(&mut pid));
         let mut rc = RECT::default();
-        if pid == std::process::id() || GetWindowRect(w, &mut rc).is_err() {
+        if GetWindowRect(w, &mut rc).is_err() {
             continue;
         }
         // (a maximised window of the next monitor reaches a few pixels over the edge)
