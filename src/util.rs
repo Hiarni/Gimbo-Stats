@@ -148,10 +148,19 @@ pub fn config_dir() -> std::path::PathBuf {
 /// single-instance mutex and the hidden window's title. None normally.
 pub fn instance_tag() -> Option<String> {
     use std::hash::{Hash, Hasher};
-    let home = std::env::var_os("GIMBO_STATS_HOME")?;
+    let home = home_key(std::path::Path::new(&std::env::var_os("GIMBO_STATS_HOME")?));
+    // the usual folder named as a home is the usual instance
+    if std::env::var_os("APPDATA").is_some_and(|a| home_key(&std::path::Path::new(&a).join("GimboStats")) == home) {
+        return None;
+    }
     let mut h = std::collections::hash_map::DefaultHasher::new();
     home.hash(&mut h);
     Some(format!("{:016x}", h.finish()))
+}
+
+/// One folder, one instance: `D:\Stats`, `d:\stats\` and `D:/Stats` are the same.
+fn home_key(p: &std::path::Path) -> String {
+    p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
 /// Title of the hidden window, which `--quit` looks for.
@@ -618,6 +627,14 @@ impl<S: Clone + Send + 'static> Job<S> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_folder_written_two_ways_is_one_instance() {
+        let key = |p: &str| super::home_key(std::path::Path::new(p));
+        assert_eq!(key(r"D:\Stats"), key(r"d:\stats\"));
+        assert_eq!(key(r"D:\Stats"), key("D:/Stats/"));
+        assert_ne!(key(r"D:\Stats"), key(r"D:\Stats2"));
+    }
+
     use super::*;
 
     #[test]
