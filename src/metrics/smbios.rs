@@ -134,8 +134,19 @@ pub fn memory_modules() -> Vec<MemModule> {
     out
 }
 
-/// Channel id of a module from its locator strings: "Controller0-ChannelB-DIMM0" -> "0B",
-/// "ChannelA-DIMM1" -> "A", "DIMM_B2" -> "B". None when the strings say nothing about it.
+/// "p1 " of "P1 CHANNEL A", "P1_DIMMA1" or "CPU1_DIMM_A1" (lower case), else "".
+fn socket(lower: &str) -> String {
+    let rest = lower.strip_prefix("cpu").or_else(|| lower.strip_prefix('p')).unwrap_or_default();
+    let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if n.is_empty() || rest[n.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        return String::new();
+    }
+    format!("p{n} ")
+}
+
+/// Channel id of a module from its locator strings: "Controller0-ChannelB-DIMM0" -> "0b",
+/// "ChannelA-DIMM1" -> "a", "DIMM_B2" -> "b", with the socket in front where they name it
+/// ("P1 CHANNEL A" -> "p1 a": the second CPU's channel A is another one). None when the strings say nothing about it.
 fn channel_id(m: &MemModule) -> Option<String> {
     for s in [&m.bank, &m.slot] {
         let lower = s.to_ascii_lowercase();
@@ -150,7 +161,7 @@ fn channel_id(m: &MemModule) -> Option<String> {
                 let r = &lower[q + 10..];
                 r.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()
             });
-            return Some(format!("{}{}", ctrl.unwrap_or_default(), id));
+            return Some(format!("{}{}{}", socket(&lower), ctrl.unwrap_or_default(), id));
         }
     }
     // "DIMM_A1", "DIMM A2", "DIMM-B1": the letter is the channel
@@ -160,7 +171,7 @@ fn channel_id(m: &MemModule) -> Option<String> {
         let mut it = rest.chars();
         if let (Some(a), Some(b)) = (it.next(), it.next()) {
             if a.is_ascii_alphabetic() && b.is_ascii_digit() {
-                return Some(a.to_string());
+                return Some(format!("{}{a}", socket(&lower)));
             }
         }
     }
@@ -246,7 +257,7 @@ mod tests {
     #[test]
     fn channels_come_from_the_locator_strings() {
         assert_eq!(channel_id(&module("Controller0-ChannelB-DIMM0", "")).as_deref(), Some("0b"));
-        assert_eq!(channel_id(&module("DIMM 0", "P0 CHANNEL A")).as_deref(), Some("a"));
+        assert_eq!(channel_id(&module("DIMM 0", "P0 CHANNEL A")).as_deref(), Some("p0 a"));
         assert_eq!(channel_id(&module("DIMM_B2", "BANK 1")).as_deref(), Some("b"));
         // the label of the sensors window reads the bank alike
         assert!(channel("P0 CHANNEL-A").is_some());
@@ -254,5 +265,8 @@ mod tests {
         assert_eq!(channels(&[module("DIMM 0", "P0 CHANNEL A"), module("DIMM 1", "P0 CHANNEL A")]), Some(1));
         assert_eq!(channels(&[module("DIMM_A1", ""), module("DIMM_B1", "")]), Some(2));
         assert_eq!(channels(&[module("", "BANK 0")]), None);
+        // two CPUs: channel A of each is a channel of its own
+        assert_eq!(channels(&[module("DIMM 0", "P0 CHANNEL A"), module("DIMM 0", "P1 CHANNEL A")]), Some(2));
+        assert_eq!(channels(&[module("P1_DIMMA1", ""), module("P2_DIMMA1", ""), module("P2_DIMMA2", "")]), Some(2));
     }
 }
