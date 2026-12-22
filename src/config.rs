@@ -634,9 +634,16 @@ impl Config {
         if !self.net_chart_rx && !self.net_chart_tx {
             self.net_chart_rx = true;
         }
+        let presets = crate::alerts::default_rules();
         for r in self.alerts.iter_mut() {
+            // the direction belongs to the metric (no setting changes it): a block copied by hand
+            // from another metric would fire all the time
+            let preset = presets.iter().find(|p| p.metric == r.metric);
+            if let Some(p) = preset {
+                r.above = p.above;
+            }
             if !r.threshold.is_finite() {
-                r.threshold = 0.0;
+                r.threshold = preset.map_or(0.0, |p| p.threshold);
             }
             // the settings go no lower: a load alert at once names no program (none sampled yet)
             r.seconds = if r.metric.names_culprit() { r.seconds.clamp(10, 86_400) } else { r.seconds.min(86_400) };
@@ -806,6 +813,14 @@ mod tests {
         let c = Config::default();
         assert!(c.ping_host.is_empty());
         assert_eq!(c.update_ms, 1000);
+    }
+
+    #[test]
+    fn an_alert_rule_keeps_the_direction_and_a_usable_limit_of_its_metric() {
+        let c = Config::parse("[[alerts]]\nmetric = \"disk_free\"\nabove = true\nthreshold = nan\nenabled = true\n").unwrap();
+        let r = c.alerts.iter().find(|r| r.metric == crate::alerts::Metric::DiskFree).unwrap();
+        assert!(!r.above);
+        assert_eq!(r.threshold, 10.0);
     }
 
     #[test]
