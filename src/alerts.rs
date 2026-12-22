@@ -171,6 +171,17 @@ struct State {
     /// seconds the condition has held so far
     held: f32,
     fired: bool,
+    /// the drive or program the card named: another one past the limit is a new card
+    who: Option<String>,
+}
+
+/// The one drive or program a card of `metric` names; None for the others.
+fn subject(metric: Metric, m: &MetricsData) -> Option<String> {
+    match metric {
+        Metric::DiskFree => m.low_drive.as_ref().map(|d| d.name.clone()),
+        Metric::MemGrowth => m.mem_growth.as_ref().map(|g| format!("{} {}", g.pid, g.name)),
+        _ => None,
+    }
 }
 
 /// A rule that just fired, with the value that triggered it.
@@ -227,9 +238,14 @@ impl Alerts {
                 v < rule.threshold
             };
             if bad {
+                let who = subject(rule.metric, m);
+                if st.fired && who != st.who {
+                    *st = State::default();
+                }
                 st.held += dt.max(0.0);
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
+                    st.who = who;
                     out.push(Fired { rule: rule.clone(), value: v, held: st.held });
                 }
             } else {
@@ -383,6 +399,10 @@ mod tests {
         a.evaluate(&rules, &m, 60.0, false);
         m.low_drive = Some(drive(3.0));
         assert_eq!(a.evaluate(&rules, &m, 60.0, false).len(), 1);
+        // C: cleaned up, D: below the limit all along: a card for D:
+        m.low_drive = Some(Drive { name: "D:".into(), ..drive(8.0) });
+        assert!(a.evaluate(&rules, &m, 30.0, false).is_empty());
+        assert_eq!(a.evaluate(&rules, &m, 30.0, false).len(), 1);
         assert_eq!(Metric::DiskFree.format(10.0), "10 GB");
         assert_eq!(Metric::DiskFree.settings_uri(), Some("ms-settings:storagesense"));
     }
@@ -406,6 +426,9 @@ mod tests {
         m.mem_growth = None;
         a.evaluate(&rules, &m, 1.0, false);
         m.mem_growth = Some(g(1.1));
+        assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
+        // another program grows past the limit while this one still is: a card for it
+        m.mem_growth = Some(Grower { pid: 9, name: "chrome.exe".into(), ..g(1.5) });
         assert_eq!(a.evaluate(&rules, &m, 1.0, false).len(), 1);
     }
 
