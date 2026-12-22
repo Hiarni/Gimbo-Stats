@@ -247,6 +247,13 @@ impl Alerts {
                     let room = (rule.threshold + hysteresis(rule)) * GIB;
                     st.named.retain(|n| !m.fixed_drives.iter().any(|d| d.name == *n && d.free as f32 >= room));
                 }
+                // a program run already named (its process number) is not named again: after
+                // waking its history starts over small and would count as "back"
+                if rule.metric == Metric::MemGrowth && who.as_ref().is_some_and(|w| st.named.contains(w)) {
+                    st.fired = true;
+                    st.held = 0.0;
+                    continue;
+                }
                 if st.fired && who.as_ref().is_some_and(|w| !st.named.contains(w)) {
                     st.fired = false;
                     st.held = 0.0;
@@ -255,6 +262,10 @@ impl Alerts {
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
                     st.named.extend(who);
+                    // (programs come and go for weeks: the oldest names make room)
+                    if st.named.len() > 32 {
+                        st.named.remove(0);
+                    }
                     out.push(Fired { rule: rule.clone(), value: v, held: st.held });
                 }
             } else {
@@ -262,7 +273,9 @@ impl Alerts {
                 let back = if rule.above { v <= rule.threshold - hysteresis(rule) } else { v >= rule.threshold + hysteresis(rule) };
                 if back {
                     st.fired = false;
-                    st.named.clear();
+                    if rule.metric != Metric::MemGrowth {
+                        st.named.clear();
+                    }
                 }
             }
         }
@@ -447,6 +460,14 @@ mod tests {
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
         // gave the memory back or the history started over after waking: no second card
         m.mem_growth = None;
+        a.evaluate(&rules, &m, 1.0, false);
+        m.mem_growth = Some(g(1.1));
+        assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
+        // a slow leak after waking: its history starts small ("back"), then passes the limit
+        // again; still the same program run, no second card
+        m.mem_growth = None;
+        a.evaluate(&rules, &m, 1.0, false);
+        m.mem_growth = Some(g(0.3));
         a.evaluate(&rules, &m, 1.0, false);
         m.mem_growth = Some(g(1.1));
         assert!(a.evaluate(&rules, &m, 1.0, false).is_empty());
