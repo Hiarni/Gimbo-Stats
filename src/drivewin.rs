@@ -289,6 +289,11 @@ impl DriveWin {
     fn render(&mut self, base: &Theme, cfg: &Config, m: &MetricsData, present: bool) {
         // the same text size as the statistics window
         let Some(mut f) = self.page.begin(base, cfg.traffic_font_scale) else { return };
+        // a drive that was unplugged: the first one is shown, and stays so when another drive
+        // later gets its number
+        if !m.disks.iter().any(|d| Some(d.index) == self.selected) {
+            self.selected = None;
+        }
         let (w, h, pad) = (f.w, f.h, f.pad);
         let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
         let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, f.th.s(18.0) - self.page.scroll) + self.page.scroll;
