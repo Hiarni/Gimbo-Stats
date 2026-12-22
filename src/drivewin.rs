@@ -491,8 +491,11 @@ fn tiles(ui: &mut Ui, m: &MetricsData, d: &PhysicalDisk, s: &SmartDrive, x0: i32
         };
         items.push((t("popup.temperature"), format!("{tc:.0} \u{00B0}C"), col, sub, None));
     }
-    items.push((t("drives.hours"), format_int(s.hours), ui.t.minor, tf("drives.days", &[("v", &format_int(s.hours / 24))]), None));
-    items.push((t("drives.cycles"), format_int(s.cycles), ui.t.minor, String::new(), None));
+    // (a drive that did not answer has no counts: not 0)
+    if s.status < 4 {
+        items.push((t("drives.hours"), format_int(s.hours), ui.t.minor, tf("drives.days", &[("v", &format_int(s.hours / 24))]), None));
+        items.push((t("drives.cycles"), format_int(s.cycles), ui.t.minor, String::new(), None));
+    }
     const GB: u64 = 1024 * 1024 * 1024;
     if let Some(r) = s.read_gb {
         items.push((t("popup.read"), format_bytes(r.saturating_mul(GB)), READ, String::new(), None));
