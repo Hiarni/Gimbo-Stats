@@ -98,28 +98,26 @@ fn close_old_instance() -> bool {
 
 /// `%APPDATA%\WindowsStats` → `%APPDATA%\GimboStats`, when only the old one exists. Renamed in
 /// one step; if that fails (a file still open), copied, and the old folder stays. True when moved.
+/// Has to work at the first start: the new folder is there afterwards, and nothing moves again.
 pub fn move_settings() -> bool {
     if !real_home() {
         return false;
     }
     let new = crate::util::config_dir();
     let Some(old) = new.parent().map(|p| p.join(OLD_DIR)) else { return false };
-    // the folders belong to the user, who could swap in a junction mid-copy and have an elevated
-    // copy write files of theirs into Program Files: with rights only the rename, of a real folder
-    let elevated = crate::admin::is_elevated();
-    if elevated && crate::install::redirected(&old) {
-        return false;
-    }
-    move_settings_in(&old, &new, !elevated)
+    move_settings_in(&old, &new, crate::admin::is_elevated())
 }
 
-fn move_settings_in(old: &Path, new: &Path, may_copy: bool) -> bool {
+/// `elevated`: the folders belong to the user, who could swap in a junction mid-copy and have
+/// this copy write files of theirs into Program Files: only the rename, of a real folder, or
+/// the settings and the statistics as text (the files it writes there anyway).
+fn move_settings_in(old: &Path, new: &Path, elevated: bool) -> bool {
     if new.exists() || !old.is_dir() {
         return false;
     }
-    if std::fs::rename(old, new).is_err() {
-        if !may_copy {
-            return false;
+    if elevated && crate::install::redirected(old) || std::fs::rename(old, new).is_err() {
+        if elevated {
+            return take_over_texts(old, new);
         }
         // copied next to it first and renamed when complete: a copy that broke off half-way
         // must not count as moved (the next start tries again)
@@ -140,6 +138,31 @@ fn move_settings_in(old: &Path, new: &Path, may_copy: bool) -> bool {
         }
     }
     true
+}
+
+/// The settings and the statistics alone, when they are what they are called (nothing else is
+/// read from the old folder and passed on). True when one was taken over.
+fn take_over_texts(old: &Path, new: &Path) -> bool {
+    let settings = |s: &str| toml::from_str::<toml::Table>(s).is_ok_and(|t| t.contains_key("widgets") || t.contains_key("config_version"));
+    let statistics = |s: &str| s.lines().any(|l| l.trim() == "v,1");
+    let files: [(&str, &dyn Fn(&str) -> bool); 2] = [("traffic.csv", &statistics), ("config.toml", &settings)];
+    let mut any = false;
+    for (name, ours) in files {
+        // held by a scanner for a moment: a few tries
+        for _ in 0..5 {
+            match std::fs::read_to_string(old.join(name)) {
+                Ok(s) => {
+                    if ours(&s) {
+                        any |= std::fs::create_dir_all(new).and_then(|()| std::fs::write(new.join(name), s)).is_ok();
+                    }
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
+            }
+        }
+    }
+    any
 }
 
 /// Before installing: a running Windows Stats closed and its settings moved (the installer reads
@@ -286,15 +309,39 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("config.toml"), "theme = \"dark\"\n").unwrap();
         std::fs::write(old.join("WindowsStats.log"), "old log").unwrap();
-        assert!(move_settings_in(&old, &new, true));
+        assert!(move_settings_in(&old, &new, false));
         assert!(!old.exists());
         assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "theme = \"dark\"\n");
         assert_eq!(std::fs::read_to_string(new.join("GimboStats.log")).unwrap(), "old log");
         // a second start: the new folder is there, nothing happens
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("config.toml"), "theme = \"light\"\n").unwrap();
-        assert!(!move_settings_in(&old, &new, true));
+        assert!(!move_settings_in(&old, &new, false));
         assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "theme = \"dark\"\n");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn with_rights_a_folder_in_use_gives_only_settings_and_statistics() {
+        let base = std::env::temp_dir().join(format!("gs-move-elevated-{}", std::process::id()));
+        let (old, new) = (base.join("WindowsStats"), base.join("GimboStats"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("config.toml"), "widgets = [\"cpu_bars\"]\n").unwrap();
+        std::fs::write(old.join("traffic.csv"), "v,1\n").unwrap();
+        std::fs::write(old.join("x.dll"), "x").unwrap();
+        // an open file keeps the folder from being renamed
+        let held = std::fs::File::open(old.join("x.dll")).unwrap();
+        assert!(move_settings_in(&old, &new, true));
+        drop(held);
+        assert_eq!(std::fs::read_to_string(new.join("config.toml")).unwrap(), "widgets = [\"cpu_bars\"]\n");
+        assert_eq!(std::fs::read_to_string(new.join("traffic.csv")).unwrap(), "v,1\n");
+        assert!(!new.join("x.dll").exists() && old.join("x.dll").exists());
+        // free: renamed as a whole; a file of another kind is not passed on
+        std::fs::remove_dir_all(&new).unwrap();
+        assert!(move_settings_in(&old, &new, true) && !old.exists());
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("config.toml"), "secret = 1\n").unwrap();
+        assert!(!take_over_texts(&old, &base.join("other")));
         let _ = std::fs::remove_dir_all(&base);
     }
 
