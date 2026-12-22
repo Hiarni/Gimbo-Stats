@@ -887,16 +887,12 @@ impl App {
         for i in 0..self.others.len() {
             self.with_strip(i, |app| app.ensure_other_bar());
         }
-        // a floating strip next to an embedded main one: kept over its taskbar by the z-order
-        // timer too (the main strip's floating mode runs it anyway)
+        // a floating strip next to an embedded main one: kept over its taskbar and following an
+        // auto-hiding one as the main strip's floating mode does (hooks and z-order timer)
         if !self.floating {
             let any = self.others.iter().any(|s| s.taskbar.as_ref().is_some_and(|t| t.floating));
-            unsafe {
-                if any {
-                    SetTimer(self.hidden, TIMER_ZORDER, 250, None);
-                } else {
-                    let _ = KillTimer(self.hidden, TIMER_ZORDER);
-                }
+            if any != !self.hooks.is_empty() {
+                self.watch_floating(any);
             }
         }
     }
