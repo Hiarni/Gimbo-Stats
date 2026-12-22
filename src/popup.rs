@@ -3491,7 +3491,7 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
 /// The sensor helper is on but has sent nothing yet (starting, restarting, just woken up): its
 /// values are on the way, not missing.
 fn sensors_pending(m: &MetricsData) -> bool {
-    m.helper_enabled && (m.helper_restarting || !m.helper.running || m.ext_sensors.is_empty())
+    m.helper_enabled && (m.helper_restarting || !m.helper.running || m.helper.waiting)
 }
 
 /// What the sensor helper is doing, for the sensors window and the settings; `on`: the option.

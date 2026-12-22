@@ -169,6 +169,8 @@ pub struct HelperInfo {
     pub running: bool,
     pub elevated: bool,
     pub pawnio: bool,
+    /// no batch yet since the start or since waking up (set by `readings`, not by the helper)
+    pub waiting: bool,
 }
 
 #[derive(Default)]
@@ -185,6 +187,8 @@ pub(super) struct Shared {
     pub(super) last_batch: Option<std::time::Instant>,
     /// the stream ended (EOF or a read error): the helper is gone or no longer heard
     pub(super) ended: bool,
+    /// woken up from sleep: the readings were cleared, none sent since
+    pub(super) resumed: bool,
 }
 
 /// Parse one line of the helper's output into the batch being built.
@@ -275,6 +279,7 @@ pub(super) fn read_stream(
                 }
                 g.readings = std::mem::take(&mut batch);
                 g.last_batch = Some(std::time::Instant::now());
+                g.resumed = false;
             }
         }
     }

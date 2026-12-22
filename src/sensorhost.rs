@@ -198,7 +198,8 @@ impl SensorHost {
             .lock()
             .map(|g| {
                 let stale = g.last_batch.is_some_and(|t| t.elapsed() > max_age);
-                (if stale { Vec::new() } else { g.readings.clone() }, g.info)
+                let info = HelperInfo { waiting: g.last_batch.is_none() || g.resumed, ..g.info };
+                (if stale { Vec::new() } else { g.readings.clone() }, info)
             })
             .unwrap_or_default()
     }
@@ -317,6 +318,7 @@ impl Supervisor {
                 }
                 // the values from before the sleep are not live: none until the next batch
                 g.readings.clear();
+                g.resumed = true;
             }
         }
     }

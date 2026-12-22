@@ -644,7 +644,7 @@ mod tests {
 
     fn data(readings: Vec<Reading>) -> MetricsData {
         let mut m = MetricsData::default();
-        m.apply_helper(readings, HelperInfo { running: true, elevated: true, pawnio: true });
+        m.apply_helper(readings, HelperInfo { running: true, elevated: true, pawnio: true, ..Default::default() });
         m
     }
 

@@ -505,7 +505,7 @@ mod tests {
         let readings = vec![Reading { hw_type: "Cpu".into(), hw: "CPU".into(), kind: "Temperature".into(), name: "CPU Package".into(), value: 95.0, id: String::new() }];
         let mut m = MetricsData::default();
         let mut a = Alerts::default();
-        m.apply_helper(readings.clone(), HelperInfo { running: true, elevated: false, pawnio: true });
+        m.apply_helper(readings.clone(), HelperInfo { running: true, elevated: false, pawnio: true, ..Default::default() });
         assert_eq!(m.cpu_temp, Some(95.0));
         assert!(a.evaluate(&[rule()], &m, 29.0, false).is_empty());
 
