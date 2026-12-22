@@ -256,8 +256,9 @@ impl Net {
                 self.rx_bps = drx as f64 / dt;
                 self.tx_bps = dtx as f64 / dt;
             }
-            self.total_rx += drx;
-            self.total_tx += dtx;
+            // every adapter, as in the statistics shown next to it (Today, Month, Total)
+            self.total_rx += self.deltas.iter().map(|d| d.1).sum::<u64>();
+            self.total_tx += self.deltas.iter().map(|d| d.2).sum::<u64>();
         }
         if let Some((luid, v, alias)) = best {
             // keep the previous choice while nothing is flowing
@@ -486,5 +487,17 @@ mod tests {
         n.apply(one(500), t0 + Duration::from_secs(2));
         assert_eq!(n.total_rx, 3000);
         assert!(n.deltas.is_empty());
+    }
+
+    #[test]
+    fn the_total_since_start_counts_a_switched_off_adapter_as_the_statistics_do() {
+        let mut n = Net::new(&[]);
+        (n.prev, n.total_rx) = (None, 0);
+        let t0 = Instant::now();
+        let down = |rx| HashMap::from([(7, IfaceSample { up: false, ..one(rx).remove(&7).unwrap() })]);
+        n.apply(down(1000), t0);
+        n.apply(down(4000), t0 + Duration::from_secs(1));
+        assert_eq!(n.deltas, vec![("NIC".to_string(), 3000, 0)]);
+        assert_eq!(n.total_rx, 3000);
     }
 }
