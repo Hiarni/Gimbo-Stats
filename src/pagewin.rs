@@ -2,7 +2,7 @@
 //! a canvas, scrolls it with the wheel and its scroll bar, is as tall as the page and has the
 //! text size of the statistics (its width follows that size while it is open).
 
-use crate::canvas::{Canvas, Color};
+use crate::canvas::{Canvas, Color, FontSpec};
 use crate::util::{pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
@@ -233,6 +233,22 @@ impl Palette {
     }
 }
 
+
+pub fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
+    x >= r.left && x < r.right && y >= r.top && y < r.bottom
+}
+
+/// Text font of both pages; small print (10 DIP and less) also grows with the small print size.
+pub fn font(t: &Theme, dip: f32, weight: i32) -> FontSpec {
+    FontSpec { px: t.s(t.small(dip, 10.25)), weight }
+}
+
+/// A card of both pages.
+pub fn card(c: &mut Canvas, t: &Theme, pal: &Palette, x: i32, y: i32, w: i32, h: i32) {
+    let r = t.s(7.0) as f32;
+    c.fill_round_rect(x, y, w, h, r, pal.card);
+    c.stroke_round_rect_r(x, y, w, h, r, pal.border);
+}
 
 /// A click on the scroll track moves the page by most of the window's height.
 pub fn page_step(hwnd: HWND) -> i32 {

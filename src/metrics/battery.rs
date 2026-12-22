@@ -272,28 +272,7 @@ const HISTORY_LEN: usize = 360;
 const SMOOTH_SECS: f32 = 60.0;
 
 /// Average, lowest and highest of a series (the discharge power).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Figures {
-    sum: f64,
-    n: u32,
-    pub min: f32,
-    pub max: f32,
-}
-
-impl Figures {
-    pub fn add(&mut self, v: f32) {
-        if !v.is_finite() {
-            return;
-        }
-        self.min = if self.n == 0 { v } else { self.min.min(v) };
-        self.max = if self.n == 0 { v } else { self.max.max(v) };
-        self.sum += v as f64;
-        self.n = self.n.saturating_add(1);
-    }
-    pub fn avg(&self) -> Option<f32> {
-        (self.n > 0).then(|| (self.sum / self.n as f64) as f32)
-    }
-}
+pub type Figures = super::sensorview::Stat;
 
 /// Time since the plug was pulled (or since the start, if started on battery).
 #[derive(Clone, Copy, Debug)]
@@ -554,7 +533,7 @@ mod tests {
         let u = tr.unplug.unwrap();
         assert!(!u.from_start);
         assert_eq!(u.clock, 601);
-        assert_eq!(tr.drain.avg(), Some(8.0));
+        assert_eq!(tr.drain.mean(), Some(8.0));
         // plugged in again: over
         tr.update(on_ac, det(15_000), t0 + Duration::from_secs(3), 602);
         assert!(tr.unplug.is_none());
@@ -589,10 +568,10 @@ mod tests {
     #[test]
     fn figures() {
         let mut f = Figures::default();
-        assert_eq!(f.avg(), None);
+        assert_eq!(f.mean(), None);
         for v in [6.0, 10.0, 8.0] {
             f.add(v);
         }
-        assert_eq!((f.avg(), f.min, f.max), (Some(8.0), 6.0, 10.0));
+        assert_eq!((f.mean(), f.min, f.max), (Some(8.0), 6.0, 10.0));
     }
 }

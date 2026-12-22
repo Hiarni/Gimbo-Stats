@@ -30,6 +30,11 @@ impl AdapterInfo {
     }
 }
 
+/// "luid_0x00000000_0x0000C7A3": how the performance counters name an adapter.
+pub fn luid_name(low: u32, high: i32) -> String {
+    format!("luid_0x{:08X}_0x{:08X}", high as u32, low)
+}
+
 pub struct Gpu {
     adapter: Option<IDXGIAdapter3>,
     pub name: String,
@@ -70,7 +75,7 @@ impl Gpu {
                     driver,
                 });
                 if best.as_ref().map(|b| desc.DedicatedVideoMemory as u64 > b.0).unwrap_or(true) {
-                    let luid = format!("luid_0x{:08X}_0x{:08X}", desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart);
+                    let luid = luid_name(desc.AdapterLuid.LowPart, desc.AdapterLuid.HighPart);
                     best = Some((desc.DedicatedVideoMemory as u64, a, name, luid));
                 }
             }

@@ -3291,7 +3291,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
         ui.group(&t("popup.consumption"));
         let dim = ui.t.stat;
         let now_w = (rate < 0.0).then(|| watt_now(-rate / 1000.0)).unwrap_or_else(|| "\u{2013}".into());
-        let (a, lo, hi) = match tr.drain.avg() {
+        let (a, lo, hi) = match tr.drain.mean() {
             Some(avg) => (watt(avg), watt(tr.drain.min), watt(tr.drain.max)),
             None => ("\u{2013}".into(), "\u{2013}".into(), "\u{2013}".into()),
         };
@@ -3315,7 +3315,7 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
             ui.name_next("popup.used_energy");
             ui.row_colored(&t("popup.used_energy"), &used, ui.t.minor);
             // the average over this time on battery: energy used per hour, else the sampled power
-            let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.avg());
+            let avg_w = used_mwh.filter(|_| secs >= 120).map(|w| w as f32 / 1000.0 / (secs as f32 / 3600.0)).or(tr.drain.mean());
             if let Some(w) = avg_w {
                 ui.row_colored(&t("popup.avg_drain"), &watt_now(w), ui.t.stat);
                 if let Some(s) = battery::full_runtime(full_mwh, w) {

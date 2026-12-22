@@ -100,8 +100,23 @@ pub struct Stat {
 }
 
 impl Stat {
+    pub fn add(&mut self, v: f32) {
+        if !v.is_finite() {
+            return;
+        }
+        self.max = if self.n == 0 { v } else { self.max.max(v) };
+        self.min = if self.n == 0 { v } else { self.min.min(v) };
+        self.sum += v as f64;
+        self.n = self.n.saturating_add(1);
+    }
+
+    /// The average; None before the first value.
+    pub fn mean(&self) -> Option<f32> {
+        (self.n > 0).then(|| (self.sum / self.n as f64) as f32)
+    }
+
     pub fn avg(&self) -> f32 {
-        if self.n == 0 { 0.0 } else { (self.sum / self.n as f64) as f32 }
+        self.mean().unwrap_or(0.0)
     }
 }
 
@@ -127,11 +142,7 @@ impl SensorStats {
         if !v.is_finite() {
             return;
         }
-        let s = self.map.entry(key.to_string()).or_default();
-        s.max = if s.n == 0 { v } else { s.max.max(v) };
-        s.min = if s.n == 0 { v } else { s.min.min(v) };
-        s.sum += v as f64;
-        s.n = s.n.saturating_add(1);
+        self.map.entry(key.to_string()).or_default().add(v);
     }
 
     pub fn get(&self, key: &str) -> Option<Stat> {

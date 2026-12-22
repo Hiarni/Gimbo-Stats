@@ -5,7 +5,7 @@
 use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::config::Config;
 use crate::i18n::{t, tf};
-use crate::pagewin::{Page, PageWin, Palette};
+use crate::pagewin::{rect_has, Page, PageWin, Palette};
 use crate::traffic::{self, Day};
 use crate::util::{format_bytes_rate, format_volume as format_bytes, pcwstr, wide};
 use crate::widgets::Theme;
@@ -127,10 +127,6 @@ fn range_text(from: Day, to: Day) -> String {
         return traffic::date_text(from);
     }
     format!("{} \u{2013} {}", traffic::date_text(from), traffic::date_text(to))
-}
-
-pub(crate) fn rect_has(r: &RECT, x: i32, y: i32) -> bool {
-    x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
 
 /// The list separator of the Windows region (Excel splits CSV columns by it): ";" where the
@@ -474,7 +470,7 @@ impl TrafficWin {
                     v.push(item(10 + i, format!("{gb} GB"), cfg.traffic_cap_gb == *gb));
                 }
                 v.push(sep());
-                for (i, d) in [1u32, 5, 10, 15, 20, 25, 28].iter().enumerate() {
+                for (i, d) in CAP_DAYS.iter().enumerate() {
                     v.push(item(100 + i, tf("traffic.cap_day", &[("d", &d.to_string())]), cfg.traffic_cap_day == *d));
                 }
                 v
@@ -521,7 +517,7 @@ impl TrafficWin {
                     let gb = CAPS[id - 10];
                     Outcome::Cfg(Box::new(move |c: &mut Config| c.traffic_cap_gb = gb))
                 } else if id >= 100 {
-                    let d = [1u32, 5, 10, 15, 20, 25, 28].get(id - 100).copied().unwrap_or(1);
+                    let d = CAP_DAYS.get(id - 100).copied().unwrap_or(1);
                     Outcome::Cfg(Box::new(move |c: &mut Config| c.traffic_cap_day = d))
                 } else {
                     Outcome::None
@@ -569,6 +565,8 @@ impl TrafficWin {
 
 /// The data-volume choices in GB.
 const CAPS: [u32; 8] = [10, 25, 50, 100, 250, 500, 1000, 2000];
+/// The days of the month a data-volume period can start on.
+const CAP_DAYS: [u32; 7] = [1, 5, 10, 15, 20, 25, 28];
 
 struct Ui<'a> {
     c: &'a mut Canvas,
@@ -582,9 +580,8 @@ struct Ui<'a> {
 }
 
 impl Ui<'_> {
-    /// Text font; small print (10 DIP and less) also grows with the small print size.
     fn f(&self, dip: f32, weight: i32) -> FontSpec {
-        FontSpec { px: self.t.s(self.t.small(dip, 10.25)), weight }
+        crate::pagewin::font(self.t, dip, weight)
     }
 
     fn hovered(&self, r: &RECT) -> bool {
@@ -592,9 +589,7 @@ impl Ui<'_> {
     }
 
     fn card(&mut self, x: i32, y: i32, w: i32, h: i32) {
-        let r = self.t.s(7.0) as f32;
-        self.c.fill_round_rect(x, y, w, h, r, self.pal.card);
-        self.c.stroke_round_rect_r(x, y, w, h, r, self.pal.border);
+        crate::pagewin::card(self.c, self.t, self.pal, x, y, w, h);
     }
 
     /// Dim upper-case heading at (x, y); returns its height.

@@ -6,9 +6,8 @@ use crate::config::Config;
 use crate::i18n::{t, tf};
 use crate::metrics::disks::PhysicalDisk;
 use crate::metrics::MetricsData;
-use crate::pagewin::{Page, PageWin, Palette};
+use crate::pagewin::{rect_has, Page, PageWin, Palette};
 use crate::sensorhost::{SmartAttr, SmartDrive};
-use crate::trafficwin::rect_has;
 use crate::util::{format_bytes, format_int};
 use crate::widgets::{disk_temp_color, load_color, Theme, READ, WRITE};
 use windows::Win32::Foundation::{HINSTANCE, RECT};
@@ -326,9 +325,8 @@ struct Ui<'a> {
 }
 
 impl Ui<'_> {
-    /// Text font; small print (10 DIP and less) also grows with the small print size.
     fn f(&self, dip: f32, weight: i32) -> FontSpec {
-        FontSpec { px: self.t.s(self.t.small(dip, 10.25)), weight }
+        crate::pagewin::font(self.t, dip, weight)
     }
 
     fn hovered(&self, r: &RECT) -> bool {
@@ -336,9 +334,7 @@ impl Ui<'_> {
     }
 
     fn card(&mut self, x: i32, y: i32, w: i32, h: i32) {
-        let r = self.t.s(7.0) as f32;
-        self.c.fill_round_rect(x, y, w, h, r, self.pal.card);
-        self.c.stroke_round_rect_r(x, y, w, h, r, self.pal.border);
+        crate::pagewin::card(self.c, self.t, self.pal, x, y, w, h);
     }
 
     /// Dim upper-case heading at (x, y); returns its height plus the air below it.

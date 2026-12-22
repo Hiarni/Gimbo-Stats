@@ -411,7 +411,7 @@ fn take_start_args(mut args: Vec<String>) -> Vec<String> {
             }
             "--wait-pid" if i + 1 < args.len() => {
                 if let Ok(pid) = args[i + 1].parse() {
-                    admin::wait_for_pid(pid);
+                    let _ = admin::wait_for_pid(pid);
                 }
                 args.drain(i..i + 2);
             }

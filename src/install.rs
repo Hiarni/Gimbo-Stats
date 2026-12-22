@@ -161,23 +161,12 @@ fn refresh_shortcut() {
 /// Close a running instance and wait for its process, not just its window (its files stay in
 /// use a moment longer); true when one was running.
 fn close_running() -> bool {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
     let pid = crate::cli::running_pid();
     if !crate::cli::post_running(windows::Win32::UI::WindowsAndMessaging::WM_CLOSE) {
         return false;
     }
-    let waited = pid.is_some_and(|pid| unsafe {
-        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
-            Ok(h) => {
-                // as long as a restart after an update waits (a drive spinning up to save)
-                let _ = WaitForSingleObject(h, 60_000);
-                let _ = CloseHandle(h);
-                true
-            }
-            Err(_) => false,
-        }
-    });
+    // as long as a restart after an update waits (a drive spinning up to save)
+    let waited = pid.is_some_and(crate::admin::wait_for_pid);
     if !waited {
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(100));

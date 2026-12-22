@@ -39,10 +39,7 @@ pub fn bridge(args: &[String]) -> bool {
     use std::os::windows::process::CommandExt;
     let mut cmd = std::process::Command::new(&new);
     // the new one waits until this process is gone, so it can delete WindowsStats.exe
-    cmd.args(args).arg("--wait-pid").arg(std::process::id().to_string());
-    if let Some(home) = std::env::var_os("GIMBO_STATS_HOME") {
-        cmd.arg("--home").arg(home);
-    }
+    cmd.args(args).arg("--wait-pid").arg(std::process::id().to_string()).args(crate::admin::home_args());
     if let Some(dir) = new.parent() {
         cmd.current_dir(dir);
     }

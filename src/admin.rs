@@ -542,11 +542,16 @@ pub fn unsafe_location() -> Option<PathBuf> {
 
 /// Wait (up to a minute) for process `pid` to end: the copy that restarted this one holds the
 /// single-instance lock while it quits, which can take a while; given up sooner, none would run.
-pub fn wait_for_pid(pid: u32) {
+/// False when the process could not be opened (gone already, or no right to wait for it).
+pub fn wait_for_pid(pid: u32) -> bool {
     unsafe {
-        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
-            let _ = WaitForSingleObject(h, 60_000);
-            let _ = CloseHandle(h);
+        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(h) => {
+                let _ = WaitForSingleObject(h, 60_000);
+                let _ = CloseHandle(h);
+                true
+            }
+            Err(_) => false,
         }
     }
 }
