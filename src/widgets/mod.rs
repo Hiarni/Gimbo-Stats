@@ -807,6 +807,10 @@ impl TempWidget {
 
     fn columns_with(&self, m: &MetricsData, seen: &std::sync::atomic::AtomicU8) -> Vec<(&'static str, Option<f32>)> {
         let (cpu, gpu) = (m.cpu_temp, m.gpu_temp);
+        // the CPU's comes only from the sensor helper: turned off, its column goes
+        if !m.helper_enabled {
+            seen.fetch_and(!1, std::sync::atomic::Ordering::Relaxed);
+        }
         let now = u8::from(cpu.is_some()) | (u8::from(gpu.is_some()) << 1);
         let seen = seen.fetch_or(now, std::sync::atomic::Ordering::Relaxed) | now;
         // never a CPU or GPU value, but another one standing in: that one (once they were
@@ -968,12 +972,16 @@ mod tests {
     fn temperature_columns_stay_while_a_value_is_missing() {
         use std::sync::atomic::AtomicU8;
         let seen = AtomicU8::new(0);
-        let both = MetricsData { cpu_temp: Some(48.0), gpu_temp: Some(41.0), ..Default::default() };
+        let both = MetricsData { cpu_temp: Some(48.0), gpu_temp: Some(41.0), helper_enabled: true, ..Default::default() };
         assert_eq!(TempWidget.columns_with(&both, &seen), vec![("CPU", Some(48.0)), ("GPU", Some(41.0))]);
         // a new widget (a settings change) still knows them
-        let gpu_asleep = MetricsData { cpu_temp: Some(50.0), ..Default::default() };
+        let gpu_asleep = MetricsData { cpu_temp: Some(50.0), helper_enabled: true, ..Default::default() };
         assert_eq!(TempWidget.columns_with(&gpu_asleep, &seen), vec![("CPU", Some(50.0)), ("GPU", None)]);
-        assert_eq!(TempWidget.columns_with(&MetricsData::default(), &seen).len(), 2, "after waking up");
+        let waking = MetricsData { helper_enabled: true, ..Default::default() };
+        assert_eq!(TempWidget.columns_with(&waking, &seen).len(), 2, "after waking up");
+        // advanced sensors turned off: no CPU value comes any more, its column goes
+        let off = MetricsData { gpu_temp: Some(40.0), ..Default::default() };
+        assert_eq!(TempWidget.columns_with(&off, &seen), vec![("GPU", Some(40.0))]);
         // never had a GPU: one column only
         assert_eq!(TempWidget.columns_with(&gpu_asleep, &AtomicU8::new(0)), vec![("CPU", Some(50.0))]);
     }
