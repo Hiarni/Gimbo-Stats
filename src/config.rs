@@ -428,10 +428,11 @@ pub fn changed_on_disk() -> bool {
     true
 }
 
-/// The option "Run as administrator" when the file cannot tell: on when this copy runs elevated
-/// or the logon task is there (without the rights it may not be visible: then off).
-fn admin_task_there() -> bool {
-    crate::admin::is_elevated() || crate::admin::task_exists(&crate::admin::task_name())
+/// The option "Run as administrator" when the file cannot tell (broken, locked, the key missing):
+/// on only with the logon task already there. Not from this process's rights: a copy started
+/// elevated once by hand (or an installer run as administrator) would make the task from a guess.
+fn admin_unknown() -> bool {
+    !cfg!(test) && crate::admin::task_exists(&crate::admin::task_name())
 }
 
 impl Config {
@@ -467,9 +468,8 @@ impl Config {
                     UNREAD.store(true, std::sync::atomic::Ordering::Relaxed);
                     *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((e.to_string(), copied));
                     // saved later as the new file: no logon task with administrator rights comes
-                    // from a guess (the default turns it on); it was on when this copy runs
-                    // elevated or the task is there, and it stays so with its task
-                    Config { run_as_admin: admin_task_there(), ..Config::default() }
+                    // from a guess (the default turns it on)
+                    Config { run_as_admin: admin_unknown(), ..Config::default() }
                 }
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -481,7 +481,7 @@ impl Config {
                 // locked: read again on the next tick, never saved over meanwhile
                 crate::log!("config read error: {e}; using defaults, the file is left as it is");
                 let _ = read_failed();
-                Config::default()
+                Config { run_as_admin: admin_unknown(), ..Config::default() }
             }
         }
     }
@@ -491,11 +491,8 @@ impl Config {
         match read_retry(&Self::path()).map(|s| Self::parse(&s)) {
             Ok(Ok(c)) => c,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
-            // unreadable or broken: the user's choice is unknown, and no logon task with
-            // administrator rights comes from a guess (the default turns it on); one already
-            // there is kept (the installer would delete it). Not by this process's rights: an
-            // installer run as administrator would make one from them
-            _ => Config { run_as_admin: crate::admin::task_exists(&crate::admin::task_name()), ..Config::default() },
+            // unreadable or broken: one already there is kept (the installer would delete it)
+            _ => Config { run_as_admin: admin_unknown(), ..Config::default() },
         }
     }
 
@@ -511,7 +508,7 @@ impl Config {
         // every saved file has the option: without it (deleted, "false" in quotes) the default
         // would turn administrator rights on from a guess; on only with the task already there
         if !matches!(user.get("run_as_admin"), Some(toml::Value::Boolean(_))) {
-            c.run_as_admin = !cfg!(test) && crate::admin::task_exists(&crate::admin::task_name());
+            c.run_as_admin = admin_unknown();
         }
         c.sanitize();
         Ok(c)
