@@ -426,7 +426,8 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
     // most kits) have chips named alike ("… (#0)", "… (#1)") and must not both get the first
     let mut used = vec![false; spd.len()];
     // the SPD chip of each module: by part number for all of them first (one whose chip was not
-    // read must not take another's), then by position, else the next free one
+    // read must not take another's; two of the same kind cannot be told apart), then by
+    // position, else the next free one
     let mut chips: Vec<Option<usize>> = (0..n)
         .map(|i| {
             let p = modules.get(i).map(|md| md.part.trim()).filter(|p| !p.is_empty())?;
