@@ -228,6 +228,9 @@ struct Strip {
     hover: Option<usize>,
     hover_tracked: bool,
     fullscreen_hidden: bool,
+    auto_floating: bool,
+    attach_failures: u32,
+    embed_probe_at: std::time::Instant,
 }
 
 impl Strip {
@@ -245,6 +248,9 @@ impl Strip {
             hover: None,
             hover_tracked: false,
             fullscreen_hidden: false,
+            auto_floating: false,
+            attach_failures: 0,
+            embed_probe_at: std::time::Instant::now(),
         }
     }
 
@@ -839,6 +845,9 @@ impl App {
         std::mem::swap(&mut self.hover, &mut s.hover);
         std::mem::swap(&mut self.hover_tracked, &mut s.hover_tracked);
         std::mem::swap(&mut self.fullscreen_hidden, &mut s.fullscreen_hidden);
+        std::mem::swap(&mut self.auto_floating, &mut s.auto_floating);
+        std::mem::swap(&mut self.attach_failures, &mut s.attach_failures);
+        std::mem::swap(&mut self.embed_probe_at, &mut s.embed_probe_at);
     }
 
     /// Runs `f` with strip `i` of `others` in place of the main strip.
@@ -939,10 +948,26 @@ impl App {
     }
 
     /// `ensure_bar` for a strip of `others` (swapped in): its window and, on Windows 11, the
-    /// watcher of its task list. A taskbar that takes no child window gets a floating strip.
+    /// watcher of its task list. A taskbar that takes no child window gets a floating strip, by
+    /// the main strip's rule: after two refusals, never in mode "embedded", tried again now and then.
     fn ensure_other_bar(&mut self) -> bool {
         let Some(tray) = self.taskbar.as_ref().map(|t| t.tray) else { return false };
         self.watch_items(tray);
+        if self.auto_floating && self.embed_probe_at.elapsed() >= EMBED_RETRY {
+            self.embed_probe_at = std::time::Instant::now();
+            if taskbar::can_host_children(tray) {
+                self.auto_floating = false;
+                self.attach_failures = 0;
+                if let Some(tb) = self.taskbar.as_mut() {
+                    tb.floating = false;
+                }
+                unsafe {
+                    let _ = DestroyWindow(self.bar);
+                }
+                self.bar = HWND::default();
+                log!("other taskbar {tray:?} takes the strip again");
+            }
+        }
         let floating = self.taskbar.as_ref().is_some_and(|t| t.floating);
         let alive = unsafe { IsWindow(self.bar).as_bool() };
         if alive && (floating || unsafe { GetParent(self.bar).ok() } == Some(tray)) {
@@ -953,23 +978,33 @@ impl App {
                 let _ = DestroyWindow(self.bar);
             }
         }
+        if !floating && self.attach_failures >= 2 && self.embed_probe_at.elapsed() < EMBED_RETRY {
+            return false;
+        }
         if !self.new_bar_window() {
             return false;
         }
         let bar = self.bar;
         let tb = self.taskbar.as_ref().unwrap();
         if !tb.attach(bar) {
-            // this taskbar refuses child windows: the strip floats over it instead
             unsafe {
                 let _ = DestroyWindow(bar);
             }
             self.bar = HWND::default();
-            if let Some(tb) = self.taskbar.as_mut() {
-                tb.floating = true;
+            self.attach_failures += 1;
+            self.embed_probe_at = std::time::Instant::now();
+            if self.attach_failures >= 2 && self.cfg.mode != "embedded" {
+                // this taskbar refuses child windows: the strip floats over it instead
+                self.auto_floating = true;
+                if let Some(tb) = self.taskbar.as_mut() {
+                    tb.floating = true;
+                }
+                log!("other taskbar {tray:?} refused the strip: floating over it");
+                return self.ensure_other_bar();
             }
-            log!("other taskbar {tray:?} refused the strip: floating over it");
-            return self.ensure_other_bar();
+            return false;
         }
+        self.attach_failures = 0;
         log!("bar window {:?} {} (other taskbar {tray:?})", bar, if floating { "floating over the taskbar" } else { "attached to taskbar" });
         true
     }
@@ -1034,6 +1069,9 @@ impl App {
             // "automatic" on a taskbar that refused the strip: floating at once, not at the next try
             self.auto_floating = true;
             self.go_floating(why);
+        } else {
+            // the strips on the other taskbars start over under the new mode
+            self.drop_others();
         }
     }
 
