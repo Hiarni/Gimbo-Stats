@@ -159,7 +159,7 @@ impl MetricsData {
             let cards: Vec<&str> = readings.iter().filter(|r| r.hw_type.starts_with("Gpu")).map(|r| r.hw.as_str()).collect();
             if let Some(main) = sensorview::main_gpu(&cards, self) {
                 let main = main.to_string();
-                self.gpu_temp = temp(&|r| r.hw_type.starts_with("Gpu") && r.hw == main, &["GPU Core", "GPU Edge"]).filter(|v| sensorview::temp_ok(*v));
+                self.gpu_temp = temp(&|r| r.hw_type.starts_with("Gpu") && r.hw == main, &sensorview::GPU_MAIN_TEMP).filter(|v| sensorview::temp_ok(*v));
             }
         }
         self.ext_sensors = readings;

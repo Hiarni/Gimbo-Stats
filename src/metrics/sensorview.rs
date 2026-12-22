@@ -275,6 +275,7 @@ pub fn integrated_gpu(r: &Reading, name: &str) -> bool {
 }
 
 /// Best first; shared with `MetricsData::apply_helper` so strip and panel show the same sensor.
+pub(crate) const GPU_MAIN_TEMP: [&str; 2] = ["GPU Core", "GPU Edge"];
 pub(crate) const CPU_MAIN_TEMP: [&str; 5] = ["CPU Package", "Core (Tctl/Tdie)", "Core (Tdie)", "Core (Tctl)", "Core Average"];
 
 fn cpu_group(key: String, name: &str, rs: &[&Reading], board_vcore: Option<f32>) -> Group {
@@ -315,7 +316,7 @@ fn cpu_group(key: String, name: &str, rs: &[&Reading], board_vcore: Option<f32>)
 fn gpu_group(key: String, name: &str, rs: &[&Reading]) -> Group {
     let mut rows = Vec::new();
     let temps: [(&str, &[&str]); 3] = [
-        ("popup.temperature", &["GPU Core", "GPU Edge"]),
+        ("popup.temperature", &GPU_MAIN_TEMP),
         ("popup.hotspot", &["GPU Hot Spot", "GPU Hotspot", "GPU Junction"]),
         ("popup.vram_temp", &["GPU Memory Junction", "GPU Memory"]),
     ];

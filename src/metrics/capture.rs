@@ -11,11 +11,10 @@
 use crate::metrics::processes::Entry;
 use crate::util::{pcwstr, wide};
 use windows::core::Interface;
-use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS};
+use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::Media::Audio::{eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
 use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_QWORD};
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CaptureUse {
@@ -247,17 +246,6 @@ fn path_in_package(path: &str, family: &str) -> bool {
     path.to_lowercase().split(['\\', '/']).any(|dir| dir.starts_with(&format!("{name}_")) && dir.ends_with(&format!("_{publisher}")))
 }
 
-fn image_path(pid: u32) -> Option<String> {
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
-        let _ = CloseHandle(h);
-        ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
-    }
-}
-
 /// Programs using `device` now. `procs` is a fresh process snapshot (names and ids).
 pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
     let records = records(device);
@@ -268,7 +256,7 @@ pub fn read(device: Device, procs: &[Entry]) -> Vec<CaptureUse> {
     // record, or a record a crash left open would cost every process's path every round
     let latest = records.iter().filter(|r| r.stop == 0 && r.start != 0 && matches!(r.owner, Owner::Packaged(_))).map(|r| r.start).max();
     let paths: Vec<(String, u64)> = match latest {
-        Some(latest) => procs.iter().filter(|p| p.created as u64 <= latest).filter_map(|p| Some((image_path(p.pid)?, p.created as u64))).collect(),
+        Some(latest) => procs.iter().filter(|p| p.created as u64 <= latest).filter_map(|p| Some((crate::procicon::exe_path(p.pid)?, p.created as u64))).collect(),
         None => Vec::new(),
     };
     // (as for a desktop program: one started after the use began is a new run, the record that
