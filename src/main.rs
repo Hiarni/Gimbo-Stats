@@ -447,7 +447,6 @@ fn main() {
     // file with a typo would be renamed to .bad and replaced by the defaults, which the running
     // instance then takes over)
     let mut cfg = if cli::running_pid().is_some() { Config::load_readonly() } else { Config::load() };
-    widgets::normalize(&mut cfg.widgets);
     i18n::set_language(&cfg.language);
     canvas::set_font_family(&cfg.font_family);
     let floating = cfg.mode == "floating";
@@ -1119,7 +1118,7 @@ impl App {
             // text larger than 130% needs taller rows: the strip takes more of the taskbar
             inner_h: ((h as f32) * (0.55 * (self.cfg.font_scale / 1.3).max(1.0)).min(0.9)).round() as i32,
             labels: self.cfg.labels,
-            font_scale: if self.cfg.font_scale > 0.5 { self.cfg.font_scale } else { 1.0 },
+            font_scale: self.cfg.font_scale,
             down: Color::from_hex(&self.cfg.rx_color).unwrap_or(widgets::DOWN),
             up: Color::from_hex(&self.cfg.tx_color).unwrap_or(widgets::UP),
             small_scale: self.cfg.small_font_scale,
@@ -1127,7 +1126,7 @@ impl App {
             cpu_name: self.cfg.cpu_name.clone(),
             gpu_name: self.cfg.gpu_name.clone(),
             split_pe: self.cfg.split_pe_cores,
-            chart_w: self.cfg.chart_width.clamp(20, 200) as f32,
+            chart_w: self.cfg.chart_width as f32,
             bar_w: widgets::bar_width_dip(&self.cfg.bar_width),
             net_rx: self.cfg.net_chart_rx,
             net_tx: self.cfg.net_chart_tx,
@@ -2304,8 +2303,7 @@ impl App {
 
     /// Take over a whole config (restored, reset, or changed in the file) and apply it
     /// everywhere like a change in the settings window; `save` writes it to config.toml.
-    fn apply_config(&mut self, mut c: Config, save: bool) {
-        widgets::normalize(&mut c.widgets);
+    fn apply_config(&mut self, c: Config, save: bool) {
         let before = std::mem::replace(&mut self.cfg, c);
         if before.external_ip && !self.cfg.external_ip {
             extip::clear();

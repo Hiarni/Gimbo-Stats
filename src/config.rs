@@ -551,8 +551,17 @@ impl Config {
             self.colors.entry("cpu".into()).or_insert_with(|| "utilization".into());
         }
         // names this version does not know (a typo, a newer version's widget) would shift every
-        // place after them: the taskbar counts only the widgets it built
-        self.widgets.retain(|w| crate::widgets::make(w).is_some());
+        // place after them: the taskbar counts only the widgets it built; each one once
+        let mut seen: Vec<String> = Vec::new();
+        self.widgets.retain(|w| {
+            let ok = crate::widgets::make(w).is_some() && !seen.contains(w);
+            if ok {
+                seen.push(w.clone());
+            } else {
+                crate::log!("unknown or repeated widget '{w}' in config, dropped");
+            }
+            ok
+        });
         if self.config_version < CONFIG_VERSION {
             // version 0 files pinged 1.1.1.1 by default: only a host the user sets is pinged
             if self.ping_host == "1.1.1.1" {

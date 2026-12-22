@@ -288,26 +288,6 @@ pub fn toggle_widget(list: &mut Vec<String>, name: &str) {
     list.insert(pos, name.to_string());
 }
 
-/// True for a name the builder understands.
-pub fn is_known(name: &str) -> bool {
-    split_name(name).0.is_empty() && catalog_index(name).is_some()
-}
-
-/// Drop unknown names (also the old "machine/widget" remote names) and duplicates, so config
-/// indices line up with the built widget list.
-pub fn normalize(list: &mut Vec<String>) {
-    let mut seen: Vec<String> = Vec::new();
-    list.retain(|n| {
-        let ok = is_known(n) && !seen.contains(n);
-        if ok {
-            seen.push(n.clone());
-        } else {
-            crate::log!("unknown or repeated widget '{n}' in config, dropped");
-        }
-        ok
-    });
-}
-
 pub trait Widget {
     fn kind(&self) -> Kind;
     fn width(&self, c: &mut Canvas, t: &Theme, m: &MetricsData) -> i32;
