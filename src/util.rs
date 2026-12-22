@@ -577,6 +577,45 @@ pub fn set_clipboard(text: &str) -> bool {
     }
 }
 
+/// The state of a background job (app update, library update) and the settings window that shows
+/// it, repainted at every change.
+pub struct Job<S> {
+    state: std::sync::Mutex<S>,
+    window: std::sync::atomic::AtomicIsize,
+    thread: &'static str,
+}
+
+impl<S: Clone + Send + 'static> Job<S> {
+    pub const fn new(idle: S, thread: &'static str) -> Job<S> {
+        Job { state: std::sync::Mutex::new(idle), window: std::sync::atomic::AtomicIsize::new(0), thread }
+    }
+
+    pub fn get(&self) -> S {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set(&self, s: S) {
+        *self.state.lock().unwrap_or_else(|e| e.into_inner()) = s;
+        let h = self.window.load(std::sync::atomic::Ordering::Relaxed);
+        if h != 0 {
+            unsafe {
+                let _ = windows::Win32::Graphics::Gdi::InvalidateRect(windows::Win32::Foundation::HWND(h as _), None, false);
+            }
+        }
+    }
+
+    pub fn set_window(&self, hwnd: windows::Win32::Foundation::HWND) {
+        self.window.store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Runs `f` on the job's thread; `failed` when no thread could be made.
+    pub fn spawn(&self, f: impl FnOnce() + Send + 'static, failed: S) {
+        if std::thread::Builder::new().name(self.thread.into()).spawn(f).is_err() {
+            self.set(failed);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

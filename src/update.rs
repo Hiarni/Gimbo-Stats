@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::Mutex;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -40,9 +39,7 @@ pub struct Release {
     pub notes: String,
 }
 
-static STATE: Mutex<State> = Mutex::new(State::Idle);
-/// the settings window, repainted when the state changes
-static WINDOW: AtomicIsize = AtomicIsize::new(0);
+static JOB: crate::util::Job<State> = crate::util::Job::new(State::Idle, "update");
 /// the app's hidden window: told to restart once the files are in place
 static MAIN: AtomicIsize = AtomicIsize::new(0);
 /// an automatic check found a version: the app installs it (or says so) when it suits
@@ -57,7 +54,7 @@ pub const PROJECT_PAGE: &str = "https://github.com/Hiarni/Gimbo-Stats";
 pub const WM_APP_UPDATE_RESTART: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 9;
 
 pub fn state() -> State {
-    STATE.lock().map(|s| s.clone()).unwrap_or(State::Idle)
+    JOB.get()
 }
 
 pub fn busy() -> bool {
@@ -70,7 +67,7 @@ pub fn installing() -> bool {
 }
 
 pub fn set_window(hwnd: HWND) {
-    WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
+    JOB.set_window(hwnd);
 }
 
 pub fn set_main(hwnd: HWND) {
@@ -78,15 +75,7 @@ pub fn set_main(hwnd: HWND) {
 }
 
 fn set(s: State) {
-    if let Ok(mut g) = STATE.lock() {
-        *g = s;
-    }
-    let h = WINDOW.load(Ordering::Relaxed);
-    if h != 0 {
-        unsafe {
-            let _ = windows::Win32::Graphics::Gdi::InvalidateRect(HWND(h as _), None, false);
-        }
-    }
+    JOB.set(s);
 }
 
 /// The folder of the running program.
@@ -417,9 +406,7 @@ pub fn restart_failed() {
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {
-    if std::thread::Builder::new().name("update".into()).spawn(f).is_err() {
-        set(State::Failed("other".into()));
-    }
+    JOB.spawn(f, State::Failed("other".into()));
 }
 
 #[cfg(test)]

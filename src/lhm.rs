@@ -4,7 +4,8 @@
 
 use crate::util::{pcwstr, wide};
 use std::io::BufRead;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use windows::Win32::Foundation::HWND;
 
@@ -31,14 +32,12 @@ pub enum State {
     Failed(String),
 }
 
-static STATE: Mutex<State> = Mutex::new(State::Idle);
-/// the settings window, repainted when the state changes
-static WINDOW: AtomicIsize = AtomicIsize::new(0);
+static JOB: crate::util::Job<State> = crate::util::Job::new(State::Idle, "lhm-update");
 /// the installed version, read once (and again after an update)
 static INSTALLED: Mutex<Option<Option<String>>> = Mutex::new(None);
 
 pub fn state() -> State {
-    STATE.lock().map(|s| s.clone()).unwrap_or(State::Idle)
+    JOB.get()
 }
 
 pub fn busy() -> bool {
@@ -51,19 +50,11 @@ pub fn installing() -> bool {
 }
 
 pub fn set_window(hwnd: HWND) {
-    WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
+    JOB.set_window(hwnd);
 }
 
 fn set(s: State) {
-    if let Ok(mut g) = STATE.lock() {
-        *g = s;
-    }
-    let h = WINDOW.load(Ordering::Relaxed);
-    if h != 0 {
-        unsafe {
-            let _ = windows::Win32::Graphics::Gdi::InvalidateRect(HWND(h as _), None, false);
-        }
-    }
+    JOB.set(s);
 }
 
 /// The version of LibreHardwareMonitorLib next to the helper ("0.9.6"), None without the helper.
@@ -98,7 +89,7 @@ pub fn check() {
             _ => {}
         });
         // a backup without "done" mark: an update cut off during its test, so offer it again
-        let unfinished = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.join("lhm-backup"))).is_some_and(|b| b.is_dir() && !b.join("done").exists());
+        let unfinished = crate::sensorhost::helper_path().and_then(|p| p.parent().map(unfinished_backup)).unwrap_or(false);
         set(match (error, current, latest) {
             (Some(code), _, _) => State::Failed(code),
             (None, Some(c), Some(l)) if newer(&l, &c) || unfinished => State::Available(l),
@@ -148,20 +139,26 @@ pub fn install() {
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {
-    if std::thread::Builder::new().name("lhm-update".into()).spawn(f).is_err() {
-        set(State::Failed("other".into()));
-    }
+    JOB.spawn(f, State::Failed("other".into()));
+}
+
+/// The library update's backup in the helper's folder; "done" in it once the new libraries passed.
+pub(crate) const BACKUP: &str = "lhm-backup";
+
+/// An update in `sensors` that was cut off: a backup without its "done" mark (old and new libraries mixed).
+pub(crate) fn unfinished_backup(sensors: &Path) -> bool {
+    let b = sensors.join(BACKUP);
+    b.is_dir() && !b.join("done").exists()
 }
 
 /// Undoes a library update cut short (backup without "done" mark, a mix of old and new
 /// libraries) before the sensors start.
 pub fn finish_interrupted() {
     let Some(dir) = crate::sensorhost::helper_path().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
-    let backup = dir.join("lhm-backup");
     // failed once (admin-only folder, file in use): not on every start again. Beside the backup,
     // not inside it (undoing would copy it to the libraries) and not in the settings (per copy)
     let tried = dir.join("lhm-backup.undo-tried");
-    if !backup.is_dir() || backup.join("done").exists() {
+    if !unfinished_backup(&dir) {
         let _ = std::fs::remove_file(&tried);
         return;
     }
