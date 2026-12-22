@@ -573,11 +573,6 @@ mod tests {
         assert_eq!(format_bytes(1_073_217_536), "1,0 GB");
         assert_eq!(format_duration(2 * 3600 + 5 * 60), "2 Std. 05 Min.");
         assert_eq!(format_duration(45 * 60), "45 Min.");
-        // a regional or removed code from older settings
-        crate::i18n::set_language("de-CH");
-        assert_eq!(crate::i18n::current(), "de");
-        crate::i18n::set_language("tr");
-        assert_eq!(crate::i18n::current(), "en");
         crate::i18n::set_language("en");
         assert_eq!(format_bytes_rate(1536.0 * 1024.0), "1.5 MB/s");
         assert_eq!(format_duration(45 * 60), "45 min");

@@ -54,17 +54,10 @@ pub fn detect() -> &'static str {
     if id & 0x3FF == 0x07 { "de" } else { "en" }
 }
 
-/// Activate a locale ("auto" picks the Windows UI language).
+/// Activate a locale ("auto" picks the Windows UI language); `Config::sanitize` has already
+/// turned a regional or removed one ("de-CH", "tr") into one of `LOCALES`.
 pub fn set_language(code: &str) {
     let code = if code == "auto" || code.is_empty() { detect() } else { code };
-    // older settings may name a regional or a removed locale ("de-CH", "tr")
-    let code = if LOCALES.iter().any(|(c, _, _)| *c == code) {
-        code
-    } else if code.starts_with("de") {
-        "de"
-    } else {
-        "en"
-    };
     // every settings change passes here: the table is parsed only when the language changes
     if CURRENT.with(|c| *c.borrow() == code) && TABLE.with(|t| !t.borrow().is_empty()) {
         return;
