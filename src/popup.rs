@@ -953,7 +953,6 @@ impl Popup {
     }
 }
 
-
 struct Ui<'a> {
     c: &'a mut Canvas,
     t: &'a Theme,
@@ -1258,7 +1257,6 @@ impl Ui<'_> {
         self.space(10.0);
     }
 
-
     /// A key for the part about to be drawn: window / heading / label, numbered on repeats.
     fn part_key(&mut self, part: &str) -> String {
         let part = self.next_part.take().unwrap_or_else(|| key_part(part));
@@ -1496,7 +1494,15 @@ impl Ui<'_> {
     /// Row with explicit label and value colours.
     fn row_lv(&mut self, label: &str, value: &str, label_color: Color, color: Color) {
         let m = self.begin(label);
-        self.row_lv_raw(label, value, label_color, color);
+        let f = self.font(11.0, FW_NORMAL);
+        let (vw, mut h) = self.c.measure_text(value, f);
+        if value.is_empty() {
+            // label-only row: take the height from the label, an empty string measures 0
+            h = self.c.measure_text(label, f).1;
+        }
+        self.clipped(label, self.x0 + self.indent, self.y, self.w - self.indent - vw - self.t.s(8.0), f, label_color);
+        self.c.draw_text(value, self.right() - vw, self.y, f, color);
+        self.y += h + self.t.s(3.0);
         self.end(m);
     }
 
@@ -1518,18 +1524,6 @@ impl Ui<'_> {
         self.end(m);
     }
 
-    fn row_lv_raw(&mut self, label: &str, value: &str, label_color: Color, color: Color) {
-        let f = self.font(11.0, FW_NORMAL);
-        let (vw, mut h) = self.c.measure_text(value, f);
-        if value.is_empty() {
-            // label-only row: take the height from the label, an empty string measures 0
-            h = self.c.measure_text(label, f).1;
-        }
-        self.clipped(label, self.x0 + self.indent, self.y, self.w - self.indent - vw - self.t.s(8.0), f, label_color);
-        self.c.draw_text(value, self.right() - vw, self.y, f, color);
-        self.y += h + self.t.s(3.0);
-    }
-
     /// Process row: name, an optional small dim tag in front of the value, the value.
     fn proc_row(&mut self, label: &str, tag: Option<&str>, value: &str) {
         let tc = self.t.dim;
@@ -1539,12 +1533,8 @@ impl Ui<'_> {
     /// Row with a small dim tag in front of a coloured value (processes, sensor averages).
     fn tag_row(&mut self, label: &str, tag: Option<(&str, Color)>, value: &str, color: Color) {
         let m = self.begin(label);
-        self.tag_row_raw(label, tag, value, color);
-        self.end(m);
-    }
-
-    fn tag_row_raw(&mut self, label: &str, tag: Option<(&str, Color)>, value: &str, color: Color) {
         self.tag_row_parts_raw(label, tag, &[(value, color)]);
+        self.end(m);
     }
 
     /// Like `tag_row`, the value made of parts in their own colours ("1,4 GB" / "12,0 GB").
@@ -1581,11 +1571,6 @@ impl Ui<'_> {
     /// target with its own hit and a "Copy" tooltip.
     fn info_row(&mut self, segs: &[(String, Option<String>)], sep: &str, color: Color) {
         let m = self.begin("info");
-        self.info_row_raw(segs, sep, color);
-        self.end(m);
-    }
-
-    fn info_row_raw(&mut self, segs: &[(String, Option<String>)], sep: &str, color: Color) {
         let f = self.font(11.0, FW_NORMAL);
         let h = self.c.measure_text("X", f).1;
         // flush left, right under the interface name
@@ -1621,6 +1606,7 @@ impl Ui<'_> {
             }
         }
         self.y += h + self.t.s(3.0);
+        self.end(m);
     }
 
     /// Flush-left line of parts in their own colours ("101 kbit/s von 1 Gbit/s").
@@ -1675,11 +1661,6 @@ impl Ui<'_> {
     /// and a full-width bar under them.
     fn level_row(&mut self, big: &str, color: Color, side: &str, frac: f32) {
         let m = self.begin("level");
-        self.level_row_raw(big, color, side, frac);
-        self.end(m);
-    }
-
-    fn level_row_raw(&mut self, big: &str, color: Color, side: &str, frac: f32) {
         let fb = self.font(20.0, FW_SEMIBOLD);
         let (bw, bh) = self.c.draw_text(big, self.x0, self.y, fb, color);
         if !side.is_empty() {
@@ -1699,6 +1680,7 @@ impl Ui<'_> {
             self.c.fill_round_rect(self.x0, self.y, fw.max(bar_h), bar_h, r, color);
         }
         self.y += bar_h + self.t.s(8.0);
+        self.end(m);
     }
 
     /// Section heading with a short coloured text on its right ("ZUSTAND … Gut") and a group.
@@ -1730,11 +1712,6 @@ impl Ui<'_> {
     /// `bar_row` with the value in its own colour.
     fn bar_row_vc(&mut self, label: &str, frac: f32, value: &str, color: Color, value_color: Color) {
         let m = self.begin(label);
-        self.bar_row_raw(label, frac, value, color, value_color);
-        self.end(m);
-    }
-
-    fn bar_row_raw(&mut self, label: &str, frac: f32, value: &str, color: Color, value_color: Color) {
         let f = self.font(10.5, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let label_w = self.t.s(110.0);
@@ -1754,6 +1731,7 @@ impl Ui<'_> {
         }
         self.c.draw_text(value, self.right() - vw, self.y, f, value_color);
         self.y += h + self.t.s(4.0);
+        self.end(m);
     }
 
     fn chart_box(&mut self, h_dip: f32) -> (i32, i32, i32, i32) {
@@ -1774,14 +1752,10 @@ impl Ui<'_> {
     /// Single 0..1 series.
     fn chart(&mut self, values: &[f32], h_dip: f32, color: Color) {
         let m = self.begin("chart");
-        self.chart_raw(values, h_dip, color);
-        self.end(m);
-    }
-
-    fn chart_raw(&mut self, values: &[f32], h_dip: f32, color: Color) {
         let (x, y, w, h) = self.chart_box(h_dip);
         let lw = (1.5 * self.t.scale).max(1.0);
         self.c.area_chart(x, y, w, h, values, color, color.alpha(0.4), lw, false);
+        self.end(m);
     }
 
     /// Two series sharing an automatic scale (bytes/s etc).
@@ -1805,11 +1779,6 @@ impl Ui<'_> {
 
     fn legend(&mut self, items: &[(&str, Color)]) {
         let m = self.begin("legend");
-        self.legend_raw(items);
-        self.end(m);
-    }
-
-    fn legend_raw(&mut self, items: &[(&str, Color)]) {
         let f = self.font(9.5, FW_NORMAL);
         let mut x = self.x0;
         let mut h = 0;
@@ -1823,17 +1792,13 @@ impl Ui<'_> {
             x += tw + self.t.s(12.0);
         }
         self.y += h + self.t.s(4.0);
+        self.end(m);
     }
 
     /// Per-core bars. The two threads of an SMT core sit close together with the virtual one
     /// drawn lighter; hovering a bar names the core and shows its load.
     fn cores(&mut self, cores: &[f32], classes: &[u8], breaks_at: &[bool], smt: &[bool], ids: &[u16]) {
         let m = self.begin("cores");
-        self.cores_raw(cores, classes, breaks_at, smt, ids);
-        self.end(m);
-    }
-
-    fn cores_raw(&mut self, cores: &[f32], classes: &[u8], breaks_at: &[bool], smt: &[bool], ids: &[u16]) {
         let n = cores.len().max(1) as i32;
         let (x, y, w, h) = self.chart_box(56.0);
         let pad = self.t.s(4.0);
@@ -1900,6 +1865,7 @@ impl Ui<'_> {
             self.tips.push(Tip { x: bx, y: y + pad, w: bw, h: max_h as i32, font: f, text: format!("{name}: {}", pct(*v)) });
             bx += bw;
         }
+        self.end(m);
     }
 
     /// Pie chart on the left, colour legend with values on the right. The hovered slice is
@@ -2155,7 +2121,6 @@ fn pct(v: f32) -> String {
     format!("{}%", (v * 100.0).round() as i32)
 }
 
-
 /// "3.9 GHz" or "800 MHz".
 fn clock_text(mhz: u32) -> String {
     if mhz >= 1000 {
@@ -2267,11 +2232,6 @@ impl Ui<'_> {
     /// Label and a value that goes to the clipboard on a click (dotted underline, flashes).
     fn copy_row(&mut self, label: &str, value: &str) {
         let m = self.begin(label);
-        self.copy_row_raw(label, value);
-        self.end(m);
-    }
-
-    fn copy_row_raw(&mut self, label: &str, value: &str) {
         let f = self.font(11.0, FW_NORMAL);
         let (vw, h) = self.c.measure_text(value, f);
         let vx = self.right() - vw;
@@ -2298,17 +2258,14 @@ impl Ui<'_> {
         self.hits.push(Hit { x: vx, y: self.y, w: vw, h, action: Action::Copy(value.to_string()) });
         self.tips.push(Tip { x: vx, y: self.y, w: vw, h, font: ft, text: tip });
         self.y += h + self.t.s(3.0);
+        self.end(m);
     }
 
     /// Label and a small pill button on the right.
     fn pill_row(&mut self, label: &str, button: &str, action: Action) {
         let m = self.begin(label);
-        self.pill_row_raw(label, button, action);
-        self.end(m);
-    }
-
-    fn pill_row_raw(&mut self, label: &str, button: &str, action: Action) {
         self.pill_line(label, button, action, 11.0, 9.5);
+        self.end(m);
     }
 
     /// A dim text with a small button at the right end of the line (sizes in points).
