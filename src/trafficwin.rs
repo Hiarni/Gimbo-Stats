@@ -483,12 +483,13 @@ impl TrafficWin {
         }
     }
 
-    /// Carry out a menu choice; returns what the app must do.
-    pub fn choose(&mut self, menu: Menu, id: usize) -> Outcome {
+    /// Carry out a menu choice (`label`: the entry's text); returns what the app must do.
+    pub fn choose(&mut self, menu: Menu, id: usize, label: &str) -> Outcome {
         let today = traffic::now_local().0;
         let out = match menu {
             Menu::Adapter => {
-                self.adapter = if id >= 10 { traffic::with(|st| st.adapters.get(id - 10).cloned()) } else { None };
+                // by the name shown: the file read late while the menu was open changes the order
+                self.adapter = (id >= 10).then(|| label.to_string());
                 Outcome::None
             }
             Menu::Direction => {

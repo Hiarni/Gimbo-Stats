@@ -3383,7 +3383,8 @@ unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARA
                 Some(trafficwin::Effect::Menu(menu)) => {
                     let Some(items) = with_app(|app| app.traffic.menu_items(menu, &app.cfg)) else { return LRESULT(0) };
                     let Some(id) = trafficwin::run_menu(hwnd, &items) else { return LRESULT(0) };
-                    match with_app(|app| app.traffic.choose(menu, id)) {
+                    let label = items.iter().find(|i| i.id == id).map(|i| i.label.clone()).unwrap_or_default();
+                    match with_app(|app| app.traffic.choose(menu, id, &label)) {
                         Some(trafficwin::Outcome::Cfg(f)) => {
                             with_app(|app| {
                                 f(&mut app.cfg);
