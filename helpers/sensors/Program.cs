@@ -182,15 +182,25 @@ static class Program
             WaitHandle parentWait = null;
             try { if (parentProc != null) parentWait = new ManualResetEvent(false) { SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(parentProc.Handle, false) }; } catch { parentWait = null; }
             var waits = parentWait != null ? new WaitHandle[] { parentWait, Wake } : new WaitHandle[] { Wake };
+            int lastRound = Environment.TickCount;
             while (true)
             {
-                if (storageOpen)
+                // a gap far longer than the interval (sleep, hibernation): the drives' last values
+                // are from before it and must not pass for current ones
+                int roundAt = Environment.TickCount;
+                if (drives != null && unchecked(roundAt - lastRound) > 3 * interval + 10000) foreach (var w in drives) w.Forget();
+                lastRound = roundAt;
+                // the library rescans the drives on its own thread when one comes or goes: the
+                // list taken once per round, a change meanwhile costs only this round's list
+                IHardware[] hardware = null;
+                try { hardware = computer.Hardware.ToArray(); } catch (Exception) { }
+                if (storageOpen && hardware != null)
                 {
                     // the library adds and removes a drive plugged in or out by itself (a new
                     // object each time): every drive it has gets its worker, a gone one's ends
                     try
                     {
-                        var now = computer.Hardware.Where(h => h.HardwareType == HardwareType.Storage).ToList();
+                        var now = hardware.Where(h => h.HardwareType == HardwareType.Storage).ToList();
                         drives = drives ?? new List<DriveWorker>();
                         foreach (var gone in drives.Where(w => !now.Contains(w.Hardware)).ToList()) { gone.Stop(); drives.Remove(gone); }
                         foreach (var h in now) if (!drives.Any(w => w.Hardware == h)) drives.Add(new DriveWorker(h));
@@ -207,7 +217,7 @@ static class Program
                 // the drives read themselves; a busy one keeps its last values
                 if (drives != null && updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
                 output.WriteLine("B");
-                foreach (var hw in computer.Hardware)
+                foreach (var hw in hardware ?? new IHardware[0])
                 {
                     if (!Sent(needs, hw.HardwareType)) continue;
                     // a drive: the readings of its last finished read (its thread may be reading
@@ -713,6 +723,13 @@ sealed class DriveWorker
         if (drive >= 0 && (waiting || (reading && Environment.TickCount - started > HungMs)))
             return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "") };
         return lines;
+    }
+
+    /// Drops the last values (after sleep): the next finished read brings new ones.
+    public void Forget()
+    {
+        sensorLines = "";
+        lines = new string[0];
     }
 
     /// The drive is gone (unplugged): its thread ends at its next turn.
