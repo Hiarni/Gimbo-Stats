@@ -211,7 +211,10 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
             size += copy_retry(&src.join(f), &dir.join(f))?;
         }
     }
-    // a sensor library its own update made newer stays: the installer must not downgrade it
+    // a sensor library its own update made newer stays: the installer must not downgrade it.
+    // Not when run as administrator: its config would be rewritten by running the helper from
+    // this user-writable folder with those rights; the update can be repeated in the settings
+    let keep_newer = !crate::admin::is_elevated();
     let kept = std::cell::Cell::new(false);
     // an unfinished library update is replaced whole: its backup would later put old files back
     let backup = dir.join("sensors").join("lhm-backup");
@@ -220,7 +223,7 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
         let _ = std::fs::remove_dir_all(&backup);
     }
     let newer_there = |from: &Path, to: &Path| {
-        let dll = !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
+        let dll = keep_newer && !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
         let stays = dll && matches!((crate::lhm::product_version(to), crate::lhm::product_version(from)), (Some(a), Some(b)) if crate::lhm::newer(&a, &b));
         kept.set(kept.get() || stays);
         stays
