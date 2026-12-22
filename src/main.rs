@@ -2651,6 +2651,16 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 if matches!(wparam.0, 1 | 2 | 13) {
                     with_app(|app| app.poke_items());
                 }
+                // HSHELL_WINDOWACTIVATED, HSHELL_RUDEAPPACTIVATED: a game going full screen hides a
+                // floating strip now, not at the next reading
+                if matches!(wparam.0, 4 | 0x8004) {
+                    with_app(|app| {
+                        app.check_fullscreen();
+                        for i in 0..app.others.len() {
+                            app.with_strip(i, |a| a.check_fullscreen());
+                        }
+                    });
+                }
                 return LRESULT(0);
             }
             if created != 0 && msg == created {
