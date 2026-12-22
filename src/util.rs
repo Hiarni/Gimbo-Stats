@@ -219,7 +219,11 @@ pub fn local_timestamp() -> String {
 }
 
 pub fn log(msg: &str) {
-    eprintln!("{msg}");
+    // for development only: a program that started this one with its output redirected and ended,
+    // or does not read it, would bring the app down (`eprintln!` panics) or block it
+    if cfg!(debug_assertions) {
+        let _ = writeln!(std::io::stderr(), "{msg}");
+    }
     // unit tests never touch the user's log
     if cfg!(test) {
         return;
