@@ -332,6 +332,8 @@ fn full_screen_app() -> bool {
 
 /// Do not disturb / Focus is on (Windows' notification mode), kept by `watch_do_not_disturb`.
 static DO_NOT_DISTURB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Notifications are off in Windows (all, or for this app), so the own card is shown instead.
+static WINDOWS_REFUSES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Ask Windows for its notification mode every 2 s on a thread of its own: the call goes through
 /// COM, which on the UI thread handles window messages while it waits (paints arriving while
@@ -342,10 +344,11 @@ fn watch_do_not_disturb() {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
         }
-        let Ok(manager) = ToastNotificationManager::GetDefault() else { return };
+        let manager = ToastNotificationManager::GetDefault().ok();
         loop {
-            let quiet = manager.NotificationMode().is_ok_and(|m| m != ToastNotificationMode::Unrestricted);
+            let quiet = manager.as_ref().is_some_and(|m| m.NotificationMode().is_ok_and(|m| m != ToastNotificationMode::Unrestricted));
             DO_NOT_DISTURB.store(quiet, std::sync::atomic::Ordering::Relaxed);
+            WINDOWS_REFUSES.store(winnotify::switched_off(), std::sync::atomic::Ordering::Relaxed);
             std::thread::sleep(std::time::Duration::from_secs(2));
         }
     });
@@ -1226,6 +1229,13 @@ impl App {
         None
     }
 
+    /// A notification has to wait: for a full-screen app, and for the own card also for Do not
+    /// disturb (Windows files its own ones silently then).
+    fn notes_held(&self) -> bool {
+        let by_windows = self.cfg.windows_notifications && !WINDOWS_REFUSES.load(std::sync::atomic::Ordering::Relaxed) && install::has_shortcut();
+        self.fullscreen_hidden || if by_windows { full_screen_app() } else { notifications_quiet() }
+    }
+
     /// Shows a notification: by Windows when Settings > Notifications says so (and Windows
     /// accepts it), otherwise as the own card; `click` is what a click on it does.
     fn notify(&mut self, title: &str, body: &str, click: ClickAction) {
@@ -1379,7 +1389,7 @@ impl App {
         // once per period: during a game, a presentation or Focus the card waits until it can
         // be seen instead of being counted as given
         // (nor over a card still shown: the own card shows one message, a new one replaces it)
-        if self.fullscreen_hidden || notifications_quiet() || self.toast.visible {
+        if self.toast.visible || self.notes_held() {
             return;
         }
         traffic::with(|st| st.warned = (start, level));
@@ -1417,10 +1427,8 @@ impl App {
         let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
         self.alerts_at = now;
         // the card waits during a full-screen game or presentation (a topmost window may cost the
-        // game its fast presentation path) and while a card is shown (it would be replaced).
-        // Windows' own banners don't wait for Do not disturb: Windows files them silently
-        let held = || if self.cfg.windows_notifications && install::has_shortcut() { full_screen_app() } else { notifications_quiet() };
-        let quiet = self.fullscreen_hidden || self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && held());
+        // game its fast presentation path) and while a card is shown (it would be replaced)
+        let quiet = self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && self.notes_held());
         let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
         // one rule fires per sample (the others follow with the next ones): every card is seen
         if let Some(f) = fired.first() {
@@ -1529,7 +1537,7 @@ impl App {
     fn tick_update(&mut self) {
         // (the card waits while a game or presentation runs in full screen, like the other notes,
         // and while an own card is shown: it would replace a warning before it was seen)
-        if self.ticks >= 3 && self.updated_from.is_some() && !self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible {
+        if self.ticks >= 3 && self.updated_from.is_some() && !self.toast.visible && !self.notes_held() {
             if let Some(old) = self.updated_from.take() {
                 let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
                 self.notify(&t("update.done_title"), &body, ClickAction::None);
@@ -1568,7 +1576,7 @@ impl App {
                     log!("update: installing {} automatically", rel.version);
                     update::install();
                 }
-            } else if !self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible {
+            } else if !self.toast.visible && !self.notes_held() {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                 let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
                 self.notify(&t("update.available_title"), &body, ClickAction::Updates);
@@ -1588,7 +1596,7 @@ impl App {
             let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
             self.broken_notice = Some((key, parse_error_detail(&e)));
         }
-        if let Some((key, detail)) = (!self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible).then(|| self.broken_notice.take()).flatten() {
+        if let Some((key, detail)) = (self.broken_notice.is_some() && !self.toast.visible && !self.notes_held()).then(|| self.broken_notice.take()).flatten() {
             self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
         }
         if config::changed_on_disk() {

@@ -58,6 +58,12 @@ fn xml(id: u32, title: &str, body: &str) -> String {
     x
 }
 
+/// Notifications are switched off in Windows, all or for this app: `show` would refuse. A setting
+/// Windows cannot tell (never registered yet) counts as on.
+pub fn switched_off() -> bool {
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)).and_then(|n| n.Setting()).is_ok_and(|s| s != NotificationSetting::Enabled)
+}
+
 /// Shows a notification; `id` comes back with `WM_APP_NOTIFY_CLICK` when it is clicked.
 /// Returns the notification (kept alive by the caller, so its click still arrives from the
 /// notification centre) or None when Windows refused it (the card is shown instead).
