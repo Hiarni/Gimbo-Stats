@@ -1473,8 +1473,9 @@ impl App {
     /// Updates: the card after an update, the daily check, installing what it found when no
     /// window is open (or saying so when installing is left to the user).
     fn tick_update(&mut self) {
-        // (the card waits while a game or presentation runs in full screen, like the other notes)
-        if self.ticks >= 3 && self.updated_from.is_some() && !self.fullscreen_hidden && !notifications_quiet() {
+        // (the card waits while a game or presentation runs in full screen, like the other notes,
+        // and while an own card is shown: it would replace a warning before it was seen)
+        if self.ticks >= 3 && self.updated_from.is_some() && !self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible {
             if let Some(old) = self.updated_from.take() {
                 let body = i18n::tf("update.done_body", &[("old", &old), ("v", util::VERSION)]);
                 self.notify(&t("update.done_title"), &body, ClickAction::None);
@@ -1509,7 +1510,7 @@ impl App {
                     log!("update: installing {} automatically", rel.version);
                     update::install();
                 }
-            } else if !self.fullscreen_hidden && !notifications_quiet() {
+            } else if !self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible {
                 update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                 let body = i18n::tf("update.available_body", &[("v", &rel.version)]);
                 self.notify(&t("update.available_title"), &body, ClickAction::Updates);
@@ -1528,7 +1529,7 @@ impl App {
         if let Some(b) = config::take_broken() {
             self.broken_notice = Some(b);
         }
-        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet()).then(|| self.broken_notice.take()).flatten() {
+        if let Some((e, copied)) = (!self.fullscreen_hidden && !notifications_quiet() && !self.toast.visible).then(|| self.broken_notice.take()).flatten() {
             let key = if copied { "settings.config_error_start_body" } else { "settings.config_error_kept_body" };
             let body = i18n::tf(key, &[("err", &parse_error_detail(&e))]);
             self.notify(&t("settings.config_error_title"), &body, ClickAction::None);
