@@ -487,12 +487,15 @@ mod tests {
         // SMART from Windows and "no answer" end with an empty firmware field (a trailing tab)
         let out = "H\t2.3.5\t1\t0\r\nB\nD\t2\tUnknown\t\t18733\t2964\t\t\t36\t\t\t0\t\r\n\
                    A\t2\t5\tReallocatedSectorsCount\t\t100\t100\t10\t0\n\
-                   D\t3\tNoResponse\t\t\t\t\t\t\t\t\t0\t\nE\n";
+                   D\t3\tNoResponse\t\t\t\t\t\t\t\t\t0\t\n\
+                   D\t4\tNoResponse\t\t\t\t\t\t\t\t\t0\t\tSanDisk Ultra\nE\n";
         let mut smart = Vec::new();
         for l in out.split_inclusive('\n') {
             stream::parse_smart(stream::line_text(l), &mut smart);
         }
-        assert_eq!(smart.len(), 2);
+        assert_eq!(smart.len(), 3);
+        // the drive's name on a "no answer" line: not taken for another drive under that number
+        assert_eq!((smart[2].status, smart[2].model.as_str()), (4, "SanDisk Ultra"));
         assert_eq!((smart[0].index, smart[0].hours, smart[0].temp, smart[0].firmware.as_str()), (2, 18733, Some(36), ""));
         assert_eq!(smart[0].attrs.len(), 1);
         assert_eq!(smart[1].status, 4);

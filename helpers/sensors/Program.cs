@@ -735,7 +735,7 @@ sealed class DriveWorker
         // its last values must not pass for current ones
         bool waiting = Volatile.Read(ref smartWaits) >= 3 && Environment.TickCount - smartAt > 60000;
         if (drive >= 0 && (waiting || (reading && Environment.TickCount - started > HungMs)))
-            return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "") };
+            return new[] { string.Join("\t", "D", drive.ToString(CultureInfo.InvariantCulture), "NoResponse", "", "", "", "", "", "", "", "", "0", "", Program.Clean(Hardware.Name)) };
         return lines;
     }
 
