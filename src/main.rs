@@ -481,7 +481,7 @@ fn main() {
         // go through COM: an apartment for them
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         // single instance; a separate settings home (GIMBO_STATS_HOME, tests) is its own instance
-        let instance = match util::instance_tag() {
+        let instance = match util::single_instance_tag() {
             Some(tag) => format!("Local\\GimboStats-single-instance-{tag}"),
             None => "Local\\GimboStats-single-instance".to_string(),
         };
@@ -1581,6 +1581,10 @@ impl App {
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
+        } else if config::unread() && Config::path().parent().is_some_and(|d| d.is_dir()) && !Config::path().exists() {
+            // the folder was not there at start and has come without a settings file: a first start
+            config::read_ok();
+            self.cfg.save();
         } else if (!self.settings.dragging() && !self.settings.editing() && std::mem::take(&mut self.unsaved_drag)) || (Config::save_pending() && self.ticks % 30 == 0) {
             // typed or dragged in the settings; a save that failed (a held file) tried again now and then
             self.cfg.save();
@@ -1732,7 +1736,8 @@ impl App {
                 // wider than the taskbar (many CPU threads on a narrow one): cut off it would show
                 // part of its values; it waits, as on a horizontal taskbar (a stretched chart fits;
                 // when none fits, one stays cut off: an empty strip has nothing to click)
-                let fits = |j: usize, v: i32| v <= avail || stretched(j);
+                // (a few pixels over are cut, as before: the frame's margin)
+                let fits = |j: usize, v: i32| v <= avail + theme.s(4.0) || stretched(j);
                 if !fits(*i, *w) && visible.iter().any(|&(j, v)| fits(j, v)) {
                     continue;
                 }
@@ -3002,7 +3007,7 @@ fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
     }
     // restoring also offers the copies kept by a restore or reset (.bak) and of a change by hand
     // written over by the app (.bad)
-    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak, *.bad)\0*.toml;*.bak;*.bad\0\0", t("settings.config_file")) };
+    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak, *.bad)\0*.toml;*.bak;config-*.bad\0\0", t("settings.config_file")) };
     let filter: Vec<u16> = filter.encode_utf16().collect();
     let ext = wide("toml");
     let mut ofn = OPENFILENAMEW {

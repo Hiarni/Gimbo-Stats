@@ -151,11 +151,21 @@ pub fn config_dir() -> std::path::PathBuf {
 }
 
 /// A separate settings home (`GIMBO_STATS_HOME`) runs as its own instance: this tag goes into the
-/// single-instance mutex and the hidden window's title. None normally.
+/// hidden window's title, the logon task's and the network trace's names. None normally.
 pub fn instance_tag() -> Option<String> {
     use std::hash::{Hash, Hasher};
+    let home = std::env::var_os("GIMBO_STATS_HOME")?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    home.hash(&mut h);
+    Some(format!("{:016x}", h.finish()))
+}
+
+/// The single-instance mutex's tag: by folder, not by how it is written (the tag above stays as
+/// it was, or an existing logon task would be lost); the usual folder named as a home is the
+/// usual instance.
+pub fn single_instance_tag() -> Option<String> {
+    use std::hash::{Hash, Hasher};
     let home = home_key(std::path::Path::new(&std::env::var_os("GIMBO_STATS_HOME")?));
-    // the usual folder named as a home is the usual instance
     if std::env::var_os("APPDATA").is_some_and(|a| home_key(&std::path::Path::new(&a).join("GimboStats")) == home) {
         return None;
     }
