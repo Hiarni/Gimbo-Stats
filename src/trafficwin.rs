@@ -777,7 +777,9 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             n => tf("traffic.over_days", &[("n", &n.to_string())]),
         };
         let (prx, ptx) = st.sum(from_c, to_c, &keep);
-        let total = if win.adapter.is_some() { st.sum(since, today, &keep) } else { st.total() };
+        // all days counted, as the total without a filter (a day before "since" or ahead of
+        // today after a wrong clock counts there too)
+        let total = if win.adapter.is_some() { st.sum(Day::MIN, Day::MAX, &keep) } else { st.total() };
         let tiles = [
             (t("traffic.tile_today"), st.sum(today, today, &keep), String::new()),
             (t("traffic.tile_month"), st.sum(month, today, &keep), String::new()),
