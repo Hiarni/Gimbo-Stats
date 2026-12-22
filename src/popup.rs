@@ -2483,17 +2483,16 @@ fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
         // load and current clock per core class
         let (pn, en, pl, el) = m.cpu_pe();
         let top = m.cpu_classes.iter().cloned().max().unwrap_or(0);
-        let low = m.cpu_classes.iter().cloned().min().unwrap_or(0);
         // names of their own for "Customise": the labels carry numbers and the language
         ui.name_next("popup.p_cores");
         ui.row_colored(&tf("popup.p_cores", &[("n", &pn.to_string())]), &with_clock(pct(pl), m.cpu_clock(Some(top))), minor);
         ui.name_next("popup.e_cores");
-        ui.row_colored(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock(Some(low))), minor);
+        ui.row_colored(&tf("popup.e_cores", &[("n", &en.to_string())]), &with_clock(pct(el), m.cpu_clock_e()), minor);
         if let Some(mhz) = m.cpu_clock(Some(top)) {
             ui.name_next("popup.clock_p");
             stat_row(ui, &tf("popup.clock_of", &[("what", "P")]), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK_P), ghz_short));
         }
-        if let Some(mhz) = m.cpu_clock(Some(low)) {
+        if let Some(mhz) = m.cpu_clock_e() {
             ui.name_next("popup.clock_e");
             stat_row(ui, &tf("popup.clock_of", &[("what", "E")]), &clock_text(mhz), stat_tag(m.sensor_stats.get(crate::metrics::CPU_CLOCK_E), ghz_short));
         }

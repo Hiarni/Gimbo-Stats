@@ -241,10 +241,21 @@ impl MetricsData {
 
     /// Average current clock in MHz over the displayed cores of `class` (None = all cores).
     pub fn cpu_clock(&self, class: Option<u8>) -> Option<u32> {
+        self.cpu_clock_of(|c| class.is_none_or(|k| c == k))
+    }
+
+    /// Average current clock of the E-cores: every class below the highest, as `cpu_pe` counts
+    /// them (P, E and low-power E cores: both E kinds).
+    pub fn cpu_clock_e(&self) -> Option<u32> {
+        let top = self.cpu_classes.iter().cloned().max().unwrap_or(0);
+        self.cpu_clock_of(|c| c != top)
+    }
+
+    fn cpu_clock_of(&self, class: impl Fn(u8) -> bool) -> Option<u32> {
         let mut sum = 0u64;
         let mut n = 0u64;
         for (i, f) in self.cpu_freq.iter().enumerate() {
-            if *f == 0 || class.is_some_and(|c| self.cpu_classes.get(i).cloned().unwrap_or(0) != c) {
+            if *f == 0 || !class(self.cpu_classes.get(i).cloned().unwrap_or(0)) {
                 continue;
             }
             sum += *f as u64;
@@ -645,11 +656,10 @@ impl Metrics {
             }
             if d.cpu_hybrid() {
                 let top = d.cpu_classes.iter().cloned().max().unwrap_or(0);
-                let low = d.cpu_classes.iter().cloned().min().unwrap_or(0);
                 if let Some(c) = d.cpu_clock(Some(top)) {
                     d.sensor_stats.add(CPU_CLOCK_P, c as f32);
                 }
-                if let Some(c) = d.cpu_clock(Some(low)) {
+                if let Some(c) = d.cpu_clock_e() {
                     d.sensor_stats.add(CPU_CLOCK_E, c as f32);
                 }
             }
@@ -832,6 +842,15 @@ mod tests {
         let (p, e, pl, el) = m.cpu_pe();
         assert_eq!((p, e), (8, 4));
         assert!((pl - 0.5).abs() < 1e-6 && (el - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_e_core_clock_counts_the_same_cores_as_the_e_core_row() {
+        // P-cores, E-cores and low-power E-cores: the row counts both E kinds
+        let m = MetricsData { cpu_classes: vec![2, 2, 1, 1, 0, 0], cpu_freq: vec![5000, 5000, 3000, 3000, 1000, 1000], ..Default::default() };
+        assert_eq!(m.cpu_clock(Some(2)), Some(5000));
+        assert_eq!(m.cpu_clock_e(), Some(2000));
+        assert_eq!(m.cpu_clock(None), Some(3000));
     }
 
     fn disk(temp_c: Option<f32>) -> disks::PhysicalDisk {
