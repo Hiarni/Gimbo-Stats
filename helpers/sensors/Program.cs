@@ -529,6 +529,7 @@ sealed class DriveWorker
     string[] windowsLines;
     int windowsAt;
     bool windowsAsked;
+    bool windowsFailed;
     /// SMART reads asked for since one got its turn, and when that was
     int smartWaits;
     volatile int smartAt = Environment.TickCount;
@@ -802,8 +803,16 @@ sealed class DriveWorker
                     if (win != null)
                     {
                         windowsLines = win;
+                        windowsFailed = false;
                         // an empty answer is final
                         windowsEmpty = win.Length == 0;
+                    }
+                    else if (!kept)
+                    {
+                        // failed twice in a row: the old values are no answer any more (then
+                        // "no response"), once may be a passing timeout
+                        if (windowsFailed) windowsLines = null;
+                        windowsFailed = true;
                     }
                 }
                 if (win != null && (win.Length > 0 || got == null)) got = win;
