@@ -1618,8 +1618,11 @@ impl Ui<'_> {
             self.c.draw_text(sym, bx + (bw - sw) / 2, y + (bw - sh) / 2, f, self.t.text);
             self.hit(r, e);
         }
+        // a font name typed into config.toml can be wider than the field: cut, not over the arrows
+        let pad = self.t.s(4.0);
         let (tw, th) = self.c.measure_text(value, f);
-        self.c.draw_text(value, x + bw + (vw - tw) / 2, y + (bw - th) / 2, f, self.t.text);
+        let tw = tw.min(vw - 2 * pad);
+        self.c.draw_text_clipped(value, x + bw + (vw - tw) / 2, y + (bw - th) / 2, vw - 2 * pad, f, self.t.text);
     }
 
     /// A slider `w_dip` wide at the right end of a row, `right_offset` px further left: a track
