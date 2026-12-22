@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::core::PCWSTR;
@@ -49,26 +49,33 @@ pub fn reg_dword(root: windows::Win32::System::Registry::HKEY, subkey: &str, val
     if r == ERROR_SUCCESS { Some(data) } else { None }
 }
 
-pub fn reg_sz_hklm(subkey: &str, value: &str) -> Option<String> {
+/// A text value of a registry key.
+pub fn reg_sz(root: windows::Win32::System::Registry::HKEY, subkey: &str, value: &str) -> Option<String> {
     let k = wide(subkey);
     let v = wide(value);
-    let mut buf = [0u16; 512];
+    let mut buf = [0u16; 1024];
     let mut size: u32 = (buf.len() * 2) as u32;
-    let r = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            pcwstr(&k),
-            pcwstr(&v),
-            RRF_RT_REG_SZ,
-            None,
-            Some(buf.as_mut_ptr() as *mut _),
-            Some(&mut size),
-        )
-    };
+    let r = unsafe { RegGetValueW(root, pcwstr(&k), pcwstr(&v), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)) };
     if r != ERROR_SUCCESS {
         return None;
     }
-    Some(String::from_utf16_lossy(&buf).trim_end_matches('\0').to_string())
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// Process creation flag: a console program runs without a window.
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Start `exe` with `args`, waiting until this process is gone (`--wait-pid`), detached from it.
+pub fn spawn_after_me<S: AsRef<std::ffi::OsStr>>(exe: &std::path::Path, args: &[S]) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args).arg("--wait-pid").arg(std::process::id().to_string()).args(crate::admin::home_args());
+    if let Some(dir) = exe.parent() {
+        cmd.current_dir(dir);
+    }
+    cmd.creation_flags(DETACHED_PROCESS).spawn().map(drop)
 }
 
 pub fn windows_build() -> u32 {
@@ -445,7 +452,7 @@ pub fn format_duration(secs: u32) -> String {
     }
 }
 
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "GimboStats";
 
 /// True when the HKCU Run entry for Gimbo Stats exists (whichever copy it starts).
@@ -455,7 +462,7 @@ pub fn run_entry_exists() -> bool {
 
 /// The program the HKCU Run entry starts (without its quotes).
 pub fn run_entry_target() -> Option<String> {
-    let s = crate::install::reg_text(RUN_KEY, RUN_VALUE)?;
+    let s = reg_sz(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)?;
     Some(s.trim().trim_matches('"').to_string())
 }
 

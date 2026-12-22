@@ -20,26 +20,10 @@ pub fn install_dir() -> PathBuf {
     base.join("Programs").join("Gimbo Stats")
 }
 
-/// A text value of a key under HKEY_CURRENT_USER.
-pub fn reg_text(key: &str, name: &str) -> Option<String> {
-    let k = wide(key);
-    let n = wide(name);
-    let mut buf = [0u16; 1024];
-    let mut size = (buf.len() * 2) as u32;
-    let found = unsafe {
-        windows::Win32::System::Registry::RegGetValueW(HKEY_CURRENT_USER, pcwstr(&k), pcwstr(&n), windows::Win32::System::Registry::RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size))
-    } == windows::Win32::Foundation::ERROR_SUCCESS;
-    if !found {
-        return None;
-    }
-    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    Some(String::from_utf16_lossy(&buf[..len]))
-}
-
 /// The folder of the installed copy: where the Apps entry says (an old Windows Stats folder
 /// updated in place), else the default one.
 fn installed_dir() -> PathBuf {
-    reg_text(UNINSTALL_KEY, "InstallLocation").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(install_dir)
+    crate::util::reg_sz(HKEY_CURRENT_USER, UNINSTALL_KEY, "InstallLocation").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(install_dir)
 }
 
 /// This copy is the installed one.
@@ -247,12 +231,11 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
 /// The package's helper config names only its own library versions: rewritten for the kept ones.
 fn keep_library_config(sensors: &Path) {
     use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return };
     let ok = crate::sensorhost::dotnet_command(&sensors.join("GimboStats.Sensors.exe"))
         .args(["--lhm-update", &v])
         .current_dir(sensors)
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(crate::util::CREATE_NO_WINDOW)
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.starts_with("OK")));
     crate::log!("install: kept the newer sensor library {v}{}", if ok { "" } else { ", its config could not be written" });
@@ -332,7 +315,7 @@ pub fn refresh_entry() {
     if !installed_here() {
         return;
     }
-    let Some(version) = reg_text(UNINSTALL_KEY, "DisplayVersion") else { return };
+    let Some(version) = crate::util::reg_sz(HKEY_CURRENT_USER, UNINSTALL_KEY, "DisplayVersion") else { return };
     if version != crate::util::VERSION {
         set_sz("DisplayVersion", crate::util::VERSION);
         set_details();
@@ -428,7 +411,6 @@ pub fn uninstall(quiet: bool) {
     // the running executable cannot delete its own folder: a hidden PowerShell does it afterwards
     if dir.exists() {
         use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let script = format!(
             "Wait-Process -Id {} -Timeout 60 -ErrorAction SilentlyContinue; Remove-Item -LiteralPath '{}' -Recurse -Force -ErrorAction SilentlyContinue",
             std::process::id(),
@@ -438,7 +420,7 @@ pub fn uninstall(quiet: bool) {
         let _ = crate::sensorhost::dotnet_command(&ps)
             .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
             .current_dir(std::env::temp_dir())
-            .creation_flags(CREATE_NO_WINDOW)
+            .creation_flags(crate::util::CREATE_NO_WINDOW)
             .spawn();
     }
 }

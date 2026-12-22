@@ -151,7 +151,6 @@ impl SensorHost {
             crate::log!("sensor helper not started: x64 helper on Windows 10 on ARM");
             return None;
         }
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let interval = interval_ms.clamp(1000, 10_000);
         let mut args = vec!["--interval".to_string(), interval.to_string(), "--parent".into(), std::process::id().to_string(), "--needs".into(), needs.to_string()];
         if let Some(at) = after_crash {
@@ -163,7 +162,7 @@ impl SensorHost {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
+            .creation_flags(crate::util::CREATE_NO_WINDOW)
             .current_dir(path.parent().unwrap_or(std::path::Path::new(".")))
             .spawn()
             .map_err(|e| crate::log!("sensor helper failed to start: {e}"))

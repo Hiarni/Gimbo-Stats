@@ -331,12 +331,8 @@ fn old_name(p: &Path) -> PathBuf {
 
 /// Start the new version (it waits until this one has ended) and say so; the caller quits.
 pub fn start_new_version() -> bool {
-    use std::os::windows::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else { return false };
-    let mut cmd = std::process::Command::new(&exe);
-    cmd.arg("--wait-pid").arg(std::process::id().to_string()).args(crate::admin::home_args());
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    match cmd.creation_flags(DETACHED_PROCESS).spawn() {
+    match crate::util::spawn_after_me::<&str>(&exe, &[]) {
         Ok(_) => true,
         Err(e) => {
             crate::log!("update: new version not started: {e}");

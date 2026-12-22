@@ -20,7 +20,6 @@ static TASK: AtomicBool = AtomicBool::new(false);
 
 const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
 const SEE_MASK_NOASYNC: u32 = 0x100;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// True when this process runs with full administrator rights (does not change while it runs).
 pub fn is_elevated() -> bool {
@@ -130,7 +129,7 @@ fn run_schtasks(args: &[&str]) -> bool {
     use std::os::windows::process::CommandExt;
     std::process::Command::new(schtasks())
         .args(args)
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(crate::util::CREATE_NO_WINDOW)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -289,7 +288,7 @@ fn task_command() -> Option<String> {
     use std::os::windows::process::CommandExt;
     let out = std::process::Command::new(schtasks())
         .args(["/Query", "/TN", &task_name(), "/XML"])
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(crate::util::CREATE_NO_WINDOW)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()

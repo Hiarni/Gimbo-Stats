@@ -98,7 +98,7 @@ impl Cpu {
             GetSystemInfo(&mut si);
             si.dwNumberOfProcessors.max(1) as usize
         };
-        let name = crate::util::reg_sz_hklm(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
+        let name = crate::util::reg_sz(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
             .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
             .unwrap_or_default();
         let classes = efficiency_classes(n);

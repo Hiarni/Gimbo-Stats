@@ -179,7 +179,6 @@ pub fn finish_interrupted() {
 /// Run the helper with `args`, handing each output line (split at tabs) to `on_line`.
 pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
     use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // (without .NET 4.8 it would not run, only bring up Windows' offer to download it)
     let Some(path) = crate::sensorhost::helper_path().filter(|_| crate::sensorhost::dotnet48()) else { return };
     let child = crate::sensorhost::dotnet_command(&path)
@@ -188,7 +187,7 @@ pub fn run_helper(args: &[&str], mut on_line: impl FnMut(&[&str])) {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .current_dir(path.parent().unwrap_or(std::path::Path::new(".")))
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(crate::util::CREATE_NO_WINDOW)
         .spawn();
     let mut child = match child {
         Ok(c) => c,

@@ -21,7 +21,7 @@ const OLD_TITLE: &str = "Windows Stats";
 const OLD_RUN_VALUE: &str = "WindowsStats";
 const OLD_TASK: &str = "WindowsStats";
 const OLD_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsStats";
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+use crate::util::RUN_KEY;
 
 const NEW_EXE: &str = "GimboStats.exe";
 
@@ -36,15 +36,8 @@ pub fn bridge(args: &[String]) -> bool {
     if !new.exists() {
         return false;
     }
-    use std::os::windows::process::CommandExt;
-    let mut cmd = std::process::Command::new(&new);
     // the new one waits until this process is gone, so it can delete WindowsStats.exe
-    cmd.args(args).arg("--wait-pid").arg(std::process::id().to_string()).args(crate::admin::home_args());
-    if let Some(dir) = new.parent() {
-        cmd.current_dir(dir);
-    }
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    match cmd.creation_flags(DETACHED_PROCESS).spawn() {
+    match crate::util::spawn_after_me(&new, args) {
         Ok(_) => true,
         Err(e) => {
             crate::log!("moving over: {NEW_EXE} not started: {e}");
@@ -168,7 +161,7 @@ pub fn installed(dir: &Path, exe: &Path) {
 /// The old Run value: gone, and the new one (for `exe`, None: this copy) in its place, so
 /// Windows keeps starting the app at sign-in.
 fn move_run_value(exe: Option<&Path>) {
-    if crate::install::reg_text(RUN_KEY, OLD_RUN_VALUE).is_none() {
+    if crate::util::reg_sz(HKEY_CURRENT_USER, RUN_KEY, OLD_RUN_VALUE).is_none() {
         return;
     }
     let (k, v) = (wide(RUN_KEY), wide(OLD_RUN_VALUE));
@@ -231,7 +224,7 @@ fn adopt_old_install() {
         return;
     }
     let old_lnk = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Start Menu\Programs\Windows Stats.lnk"));
-    let had_entry = crate::install::reg_text(OLD_UNINSTALL_KEY, "UninstallString").is_some();
+    let had_entry = crate::util::reg_sz(HKEY_CURRENT_USER, OLD_UNINSTALL_KEY, "UninstallString").is_some();
     let had_lnk = old_lnk.as_ref().is_some_and(|l| l.exists());
     if !had_entry && !had_lnk {
         return;
