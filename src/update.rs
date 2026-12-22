@@ -158,8 +158,8 @@ pub fn install() {
     }
     let Some(dir) = install_dir() else { return };
     if swap_marker(&dir).exists() {
-        // an unfinished swap waits for its download: a new one would leave a mix of two versions
-        set(State::Failed("access".into()));
+        // an unfinished swap is finished at the next start: a new one would leave a mix of two versions
+        set(State::Failed("restart".into()));
         return;
     }
     set(State::Busy(Step::Stopping));
