@@ -175,6 +175,8 @@ pub struct Popup {
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
     /// window stays open, so it never jumps back and forth
     extra_dip: f32,
+    /// the width (DIP) `extra_dip` was added to: the single drive and the table differ
+    extra_for: f32,
     /// drives listed before the rest is folded away (config `disk_rows`)
     pub disk_rows: u32,
     /// drives not listed at all (config `disks_hidden`, by key)
@@ -262,6 +264,7 @@ impl Popup {
             drag_press: ((0, 0), false),
             col_right: 0,
             extra_dip: 0.0,
+            extra_for: 0.0,
             disk_rows: 6,
             disks_hidden: Vec::new(),
             disks_open: false,
@@ -709,6 +712,10 @@ impl Popup {
         // several drives make the disk window a wide table
         let shown = disks_shown(m, &self.disks_hidden, |d| !self.editing && hidden.contains(&table_row_key(kind.key(), d)));
         let base = if kind == Kind::Disk && shown >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
+        // the table's long models do not widen the single drive, nor the other way round
+        if self.extra_for != base {
+            (self.extra_dip, self.extra_for) = (0.0, base);
+        }
         let max_w = (t.s(base + MAX_EXTRA_DIP)).min(mon.right - mon.left - margin * 2).max(t.s(WIDTH_DIP));
         let mut w = t.s(base + self.extra_dip).min(max_w);
         let copied = self.copy_progress();
