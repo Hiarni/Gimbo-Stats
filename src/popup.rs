@@ -2842,7 +2842,10 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     let shown = disks_shown(m, ui.disks_hidden, |d| ui.hides_in(&heading, &d.key));
     if shown >= 2 {
         ui.group(&t("smart.drives_heading"));
+        // a part of its own like every table: the loose rows above stay in their group
+        let p = ui.begin("table");
         disk_table(ui, m);
+        ui.end(p);
     }
     // one card per drive: its volumes, temperature, rates and SMART
     let cards: Vec<(usize, &crate::metrics::disks::PhysicalDisk)> = m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key) && !ui.hides_in(&heading, &d.key)).collect();
