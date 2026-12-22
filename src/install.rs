@@ -219,9 +219,6 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     // an unfinished library update is replaced whole: its backup would later put old files back
     let backup = dir.join("sensors").join("lhm-backup");
     let unfinished = backup.is_dir() && !backup.join("done").exists();
-    if unfinished {
-        let _ = std::fs::remove_dir_all(&backup);
-    }
     let newer_there = |from: &Path, to: &Path| {
         let dll = keep_newer && !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
         let stays = dll && matches!((crate::lhm::product_version(to), crate::lhm::product_version(from)), (Some(a), Some(b)) if crate::lhm::newer(&a, &b));
@@ -230,6 +227,11 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     };
     if src.join("sensors").is_dir() {
         size += copy_dir_but(&src.join("sensors"), &dir.join("sensors"), &newer_there)?;
+        // only once the package's library is all there: a copy that failed halfway is still
+        // known as unfinished at the next try
+        if unfinished {
+            let _ = std::fs::remove_dir_all(&backup);
+        }
     }
     if src.join("licenses").is_dir() {
         size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
