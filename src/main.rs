@@ -1246,7 +1246,7 @@ impl App {
         // Never automate the user's normal instance. Use an explicit scratch home and dump dir.
         if self.debug_samples == 4
             && std::env::var_os("GIMBO_STATS_HOME").is_some()
-            && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some()
+            && crate::util::debug_dump().is_some()
         {
             self.debug_samples += 1; // consume the one-shot even if another message has no data
             let kind = match std::env::var("GIMBO_STATS_DEBUG_POPUP").as_deref() {
@@ -1490,7 +1490,7 @@ impl App {
         self.ticks += 1;
         // the settings lost the focus while the app was busy (a click opened a panel): their
         // WM_KILLFOCUS went unhandled then, and the field would wait to be saved
-        if self.settings.editing() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } != self.settings.hwnd {
+        if self.settings.editing() && crate::util::debug_dump().is_none() && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } != self.settings.hwnd {
             self.settings.end_edit();
         }
         // taken at once (it also allows saving again), shown when no game or Do not disturb is on
@@ -1802,7 +1802,7 @@ impl App {
             }
         }
         // GIMBO_STATS_DEBUG_DUMP=<dir>: the strip as drawn, for checking the rendering
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
+        if let Some(dir) = crate::util::debug_dump() {
             let name = match self.strip_index {
                 Some(i) => format!("strip-{}.bmp", i + 2),
                 None => "strip.bmp".to_string(),
@@ -3187,7 +3187,7 @@ unsafe extern "system" fn settings_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
         }
         WM_KILLFOCUS => {
             // (screenshots of a field being edited run in the background: kept there)
-            if std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_none() {
+            if crate::util::debug_dump().is_none() {
                 with_app(|app| app.settings.end_edit());
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)

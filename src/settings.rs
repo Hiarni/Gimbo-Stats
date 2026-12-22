@@ -500,7 +500,7 @@ impl Settings {
                 // title bar is off the screen
                 let w = ((W_DIP * s) as i32).min(work.right - work.left);
                 // screenshots of a whole page: GIMBO_STATS_SETTINGS_H=<DIP> (with the debug dump)
-                let tall = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").and(std::env::var("GIMBO_STATS_SETTINGS_H").ok()).and_then(|v| v.parse::<f32>().ok());
+                let tall = crate::util::debug_dump().and(std::env::var("GIMBO_STATS_SETTINGS_H").ok()).and_then(|v| v.parse::<f32>().ok());
                 let h = match tall {
                     Some(dip) => (dip * s) as i32,
                     None => ((H_DIP * s) as i32).min(work.bottom - work.top),
@@ -998,7 +998,7 @@ impl Settings {
         crate::lhm::set_window(self.hwnd);
         crate::update::set_window(self.hwnd);
         // screenshots of a field being edited: GIMBO_STATS_SETTINGS_EDIT=cpu|gpu (with the dump)
-        if self.edit.is_none() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+        if self.edit.is_none() && crate::util::debug_dump().is_some() {
             if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_EDIT") {
                 let field = if v == "gpu" { Field::GpuName } else { Field::CpuName };
                 let text: Vec<char> = if field == Field::GpuName { cfg.gpu_name.chars().collect() } else { cfg.cpu_name.chars().collect() };
@@ -1009,21 +1009,21 @@ impl Settings {
         }
         // screenshots of the end of a long page: GIMBO_STATS_SETTINGS_SCROLL=<px> (with the dump),
         // once the page has been measured
-        if present && self.content_h > 0 && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+        if present && self.content_h > 0 && crate::util::debug_dump().is_some() {
             if let Some(px) = std::env::var("GIMBO_STATS_SETTINGS_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
                 self.scroll = px;
                 std::env::remove_var("GIMBO_STATS_SETTINGS_SCROLL");
             }
         }
         // screenshots of the changelog opened: GIMBO_STATS_SETTINGS_FOLDS=cl:<version>,cl:earlier
-        if std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+        if crate::util::debug_dump().is_some() {
             if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_FOLDS") {
                 self.folds = v.split(',').map(str::to_string).collect();
                 std::env::remove_var("GIMBO_STATS_SETTINGS_FOLDS");
             }
         }
         // screenshots of the colour picker: GIMBO_STATS_SETTINGS_PICKER=accent|cpu|text|rx
-        if self.picker.is_none() && std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+        if self.picker.is_none() && crate::util::debug_dump().is_some() {
             if let Ok(v) = std::env::var("GIMBO_STATS_SETTINGS_PICKER") {
                 let target = match v.as_str() {
                     "cpu" => ColorTarget::Module("cpu"),
@@ -1139,7 +1139,7 @@ impl Settings {
             self.hits.push(Hit { rect: r, effect: Effect::Open(url), keep_picker: false });
         }
 
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
+        if let Some(dir) = crate::util::debug_dump() {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("settings-{}.bmp", self.page)));
         }
         unsafe {

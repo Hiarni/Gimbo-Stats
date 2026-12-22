@@ -425,7 +425,7 @@ impl TrafficWin {
         self.page.bar.draw(&mut f.canvas, f.th.scale, f.th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         self.hits = hits;
         self.chart = chart;
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| present) {
+        if let Some(dir) = crate::util::debug_dump().filter(|_| present) {
             let _ = f.canvas.save_bmp(&std::path::Path::new(&dir).join("traffic.bmp"));
         }
         self.page.finish(f, end, present);

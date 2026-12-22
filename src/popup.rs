@@ -253,7 +253,7 @@ impl Popup {
             class: class.to_string(),
             animate: false,
             // captures show the "Customise" mode: GIMBO_STATS_POPUP_EDIT=1
-            editing: std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
+            editing: crate::util::debug_dump().is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
             layout: Layout::default(),
             bands: Vec::new(),
             drag: None,
@@ -867,7 +867,7 @@ impl Popup {
         let mouse = self.mouse.map(|(mx, my)| (mx + sh + pad, my + sh + pad));
         self.bar.draw(&mut self.canvas, t.scale, t.text, sh + w, sh + pad, h - pad * 2, content_h, self.scroll, mouse);
         // Export only our rendered pixels; no desktop or other windows are captured.
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
+        if let Some(dir) = crate::util::debug_dump() {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join(format!("popup-{}.bmp", kind.key())));
         }
 

@@ -10,6 +10,13 @@ use windows::core::PCWSTR;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Null-terminated UTF-16 buffer.
+/// GIMBO_STATS_DEBUG_DUMP=<dir>: windows saved as pictures there and test states (screenshots).
+/// Never with administrator rights: any program of the user can set the variable (HKCU), and
+/// the folder can be redirected onto any file.
+pub fn debug_dump() -> Option<std::ffi::OsString> {
+    std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| !crate::admin::is_elevated())
+}
+
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -281,7 +288,7 @@ pub fn place_saved(hwnd: windows::Win32::Foundation::HWND, saved: &[i32], min_di
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect};
     use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
     let [x, y, w, h] = saved else { return false };
-    if *w <= 0 || *h <= 0 || std::env::var_os("GIMBO_STATS_DEBUG_DUMP").is_some() {
+    if *w <= 0 || *h <= 0 || crate::util::debug_dump().is_some() {
         return false;
     }
     unsafe {

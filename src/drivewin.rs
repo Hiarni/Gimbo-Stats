@@ -302,7 +302,7 @@ impl DriveWin {
         }
         self.hits = hits;
         self.tips = tips;
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP").filter(|_| present) {
+        if let Some(dir) = crate::util::debug_dump().filter(|_| present) {
             // the whole page, however tall (the window stops at the screen edge)
             let full = end + pad;
             let mut page = Canvas::new();

@@ -66,7 +66,7 @@ impl Toast {
             self.canvas.draw_text(l, x, y, bf, t.dim);
             y += lh;
         }
-        if let Some(dir) = std::env::var_os("GIMBO_STATS_DEBUG_DUMP") {
+        if let Some(dir) = crate::util::debug_dump() {
             let _ = self.canvas.save_bmp(&std::path::Path::new(&dir).join("toast.bmp"));
         }
         unsafe {
