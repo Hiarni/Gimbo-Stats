@@ -3221,12 +3221,15 @@ fn draw_battery(ui: &mut Ui, m: &MetricsData) {
     // the figure next to the level: until full, time left, or why nothing moves
     let full_mwh = if det.max_mwh > 0 { det.max_mwh } else { packs.iter().map(|p| p.full_mwh).sum() };
     let now = crate::util::local_minutes();
-    let side = if b.charging || (b.on_ac && rate > 0.0) {
+    // full on AC is full, even while the firmware still reports a trickle charge
+    let side = if b.on_ac && b.level >= 0.995 {
+        t("popup.charged_full")
+    } else if b.charging || (b.on_ac && rate > 0.0) {
         battery::time_to_full(det.remaining_mwh, full_mwh, rate)
             .map(|s| tf("popup.full_in", &[("t", &format_duration(s)), ("clock", &crate::util::clock_text(now + (s + 30) / 60))]))
             .unwrap_or_default()
     } else if b.on_ac {
-        if b.level >= 0.995 { t("popup.charged_full") } else { t("popup.on_ac_idle") }
+        t("popup.on_ac_idle")
     } else {
         battery::time_left(b.remaining_secs, det.remaining_mwh, rate)
             .map(|s| {
