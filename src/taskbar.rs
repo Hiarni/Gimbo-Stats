@@ -435,9 +435,9 @@ pub fn fit(widths: &[i32], edges: (i32, i32), gap: i32, spans: [(i32, i32); 2], 
 }
 
 /// Length of the strip without a widget: its margins, but never over Explorer's buttons (the
-/// strip takes clicks although nothing is to be seen).
-pub fn empty_len(edges: (i32, i32), span: Option<(i32, i32)>) -> i32 {
-    (edges.0 + edges.1).min(span.map_or(i32::MAX, |s| (s.1 - s.0).max(0)))
+/// strip takes clicks although nothing is to be seen). `offset` moves it away from its anchor.
+pub fn empty_len(edges: (i32, i32), offset: i32, span: Option<(i32, i32)>) -> i32 {
+    (edges.0 + edges.1).min(span.map_or(i32::MAX, |s| (s.1 - s.0 - offset.max(0)).max(0)))
 }
 
 #[cfg(test)]
@@ -446,10 +446,12 @@ mod tests {
 
     #[test]
     fn a_strip_without_room_covers_no_button() {
-        assert_eq!(empty_len((8, 12), Some((1523, 1523))), 0);
-        assert_eq!(empty_len((8, 12), Some((1523, 1510))), 0);
-        assert_eq!(empty_len((8, 12), Some((1000, 1523))), 20);
-        assert_eq!(empty_len((8, 12), None), 20);
+        assert_eq!(empty_len((8, 12), 0, Some((1523, 1523))), 0);
+        assert_eq!(empty_len((8, 12), 0, Some((1523, 1510))), 0);
+        assert_eq!(empty_len((8, 12), 0, Some((1000, 1523))), 20);
+        assert_eq!(empty_len((8, 12), -5, Some((1503, 1523))), 20);
+        assert_eq!(empty_len((8, 12), 100, Some((1503, 1523))), 0);
+        assert_eq!(empty_len((8, 12), 100, None), 20);
     }
 
     use crate::taskbar_uia::Occupied;
