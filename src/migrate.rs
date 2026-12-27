@@ -198,14 +198,18 @@ fn move_run_value(exe: Option<&Path>) {
         return;
     }
     crate::util::delete_reg_value(RUN_KEY, OLD_RUN_VALUE);
-    // with the administrator option, the logon task starts the app instead (moved by the
-    // elevated copy); a Run value would start a second, unelevated one. Without a task (its
-    // prompt was always declined) the value is all there is
-    let by_task = || crate::config::Config::load_readonly().run_as_admin && (crate::admin::task_exists(OLD_TASK) || crate::admin::task_exists(&crate::admin::task_name()));
-    if !crate::util::run_entry_exists() && !by_task() {
+    let task = || crate::admin::task_exists(OLD_TASK) || crate::admin::task_exists(&crate::admin::task_name());
+    if needs_run_value(crate::util::run_entry_exists(), crate::config::Config::load_readonly().run_as_admin, task) {
         crate::util::set_run_entry(exe, true);
     }
     crate::log!("moving over: start with Windows now through the value \"GimboStats\"");
+}
+
+/// With the administrator option, the logon task starts the app instead (moved by the elevated
+/// copy); a Run value would start a second, unelevated one. Without a task (its prompt was
+/// always declined) the value is all there is.
+fn needs_run_value(there: bool, run_as_admin: bool, task: impl Fn() -> bool) -> bool {
+    !there && !(run_as_admin && task())
 }
 
 /// The logon task "WindowsStats" → "GimboStats" for this copy (with administrator rights).
@@ -295,6 +299,15 @@ fn remove_old_install(new_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starting_with_windows_survives_the_move() {
+        assert!(needs_run_value(false, false, || true));
+        assert!(!needs_run_value(false, true, || true));
+        // the option is on, but no task was ever made
+        assert!(needs_run_value(false, true, || false));
+        assert!(!needs_run_value(true, false, || false));
+    }
 
     #[test]
     fn only_the_old_file_name_is_a_bridge() {

@@ -150,7 +150,26 @@ pub fn refresh_task() {
 
 /// Whether the logon task starts `exe` itself (false when unsure: no task, unreadable command).
 pub fn task_starts(exe: &Path) -> bool {
-    task_command().is_some_and(|c| c.eq_ignore_ascii_case(&oem_text(&oem_bytes(&exe.to_string_lossy()))))
+    task_command().is_some_and(|c| same_command(&c, &exe.to_string_lossy()))
+}
+
+/// `cmd`, read back from schtasks, is `exe`.
+fn same_command(cmd: &str, exe: &str) -> bool {
+    cmd.eq_ignore_ascii_case(&oem_text(&oem_bytes(exe)))
+}
+
+/// The logon task that starts this copy gives way to the Run entry: it is elevated, and the
+/// option is off (`unread`: the settings are only the defaults, so nobody turned it off) or
+/// any program can change this folder.
+pub fn task_gives_way(elevated: bool, run_as_admin: bool, unread: bool, unsafe_portable: bool) -> bool {
+    elevated && ((!run_as_admin && !unread) || unsafe_portable)
+}
+
+/// The Run entry for starting without administrator rights. With the logon task still there
+/// (`left`: its prompt declined) and starting this copy, that one start replaces it by the Run
+/// entry itself (main.rs); both together would start it twice.
+fn wants_run_entry(on: bool, left: bool, task_starts_this: bool) -> bool {
+    on && !(left && task_starts_this)
 }
 
 /// Start the logon task now (it runs with administrator rights without asking); false when
@@ -520,9 +539,7 @@ pub fn set_autostart(on: bool, admin: bool, exe: Option<&Path>, hwnd: HWND) -> b
         if left {
             crate::log!("autostart: the logon task could not be removed");
         }
-        // the prompt declined: the task starts this copy once more, which then has the rights to
-        // replace it by the Run entry (main.rs); both together would start it twice
-        crate::util::set_run_entry(Some(&exe), on && !(left && task_starts(&exe)))
+        crate::util::set_run_entry(Some(&exe), wants_run_entry(on, left, left && task_starts(&exe)))
     };
     if admin && ok {
         TASK.store(on, Ordering::Relaxed);
@@ -592,6 +609,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_logon_task_goes_only_when_the_option_is_off_for_sure() {
+        // (elevated, run_as_admin, unread, unsafe_portable)
+        assert!(task_gives_way(true, false, false, false));
+        // the settings could not be read: the task the user wanted stays
+        assert!(!task_gives_way(true, false, true, false));
+        assert!(!task_gives_way(true, true, false, false));
+        assert!(task_gives_way(true, true, false, true));
+        assert!(!task_gives_way(false, false, false, true));
+    }
+
+    #[test]
+    fn without_rights_it_starts_once_and_not_never() {
+        assert!(wants_run_entry(true, false, false));
+        // the task stayed and starts this copy: it does the start
+        assert!(!wants_run_entry(true, true, true));
+        // it starts another copy
+        assert!(wants_run_entry(true, true, false));
+        assert!(!wants_run_entry(false, true, false));
+    }
+
+    #[test]
     fn protected_folders_come_from_windows() {
         let pf = protected_dirs();
         assert!(pf.len() >= 2, "{pf:?}");
@@ -633,6 +671,11 @@ mod oem_tests {
         assert_eq!(seen(r"C:\Users\a\x.exe"), r"C:\Users\a\x.exe");
         assert_eq!(seen(&seen("C:\\Users\\\u{0141}ukasz \u{65E5}\\x.exe")), seen("C:\\Users\\\u{0141}ukasz \u{65E5}\\x.exe"));
         assert_eq!(seen(""), "");
+        // the task of a user whose name the code page cannot write
+        let exe = "C:\\Users\\\u{65E5}\u{672C}\\x.exe";
+        assert!(super::same_command(&seen(exe), exe));
+        assert!(super::same_command(r"c:\users\a\X.EXE", r"C:\Users\a\x.exe"));
+        assert!(!super::same_command(r"C:\Users\b\x.exe", r"C:\Users\a\x.exe"));
         assert!(super::read_for_sure(r"C:\Users\Jürgen\x.exe"));
         assert!(!super::read_for_sure(r"C:\Users\J?rgen\x.exe"));
         assert!(!super::read_for_sure(""));
