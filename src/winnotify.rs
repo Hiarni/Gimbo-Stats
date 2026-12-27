@@ -26,9 +26,8 @@ const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png", "notify-icon-v2.png"];
 fn register() {
     let dir = crate::util::config_dir();
     let icon = dir.join(NOTIFY_ICON);
-    if !icon.exists() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(&icon, include_bytes!("../docs/icon.png"));
+    if let Err(e) = write_whole(&icon, include_bytes!("../docs/icon.png")) {
+        crate::log!("notification icon not written: {e}");
     }
     // Windows keeps showing the picture it once read from a path: a new icon gets a new file
     // name, and the files of the older icons go
@@ -37,6 +36,17 @@ fn register() {
     }
     set_sz("DisplayName", "Gimbo Stats");
     set_sz("IconUri", &icon.display().to_string());
+}
+
+/// Writes `bytes` to `path` unless they are there; a half written file (a full disk) is written anew.
+fn write_whole(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() == bytes.len() as u64) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, bytes)
 }
 
 fn set_sz(name: &str, value: &str) {
@@ -112,6 +122,17 @@ pub fn show(hidden: HWND, id: u32, title: &str, body: &str) -> Option<ToastNotif
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_half_written_icon_is_written_anew() {
+        let dir = std::env::temp_dir().join(format!("gimbo-notify-{}", std::process::id()));
+        let file = dir.join("icon.png");
+        write_whole(&file, b"whole").unwrap();
+        std::fs::write(&file, b"wh").unwrap();
+        write_whole(&file, b"whole").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"whole");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_xml_escapes_text_and_keeps_two_lines() {
