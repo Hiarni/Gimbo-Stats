@@ -863,7 +863,7 @@ impl Widget for TempWidget {
                 ColorMode::Mono => t.text,
                 ColorMode::Fixed(f) => f,
                 // a drive standing in for the CPU and GPU: the drive limits, as in its windows
-                _ if src == "SSD" => disk_temp_color(v, t.text),
+                _ if src == "SSD" || src == "HDD" => disk_temp_color(v, t.text),
                 _ => temp_color(v, t.text),
             };
             c.draw_text(&text, cx + (w - vw) / 2, vy, vf, col);
@@ -942,6 +942,8 @@ pub(crate) mod tests {
         assert!(cols(&m).is_empty());
         m.disks = vec![disk(Some(52.0)), disk(Some(58.0)), disk(None)];
         assert_eq!(cols(&m), vec![("SSD", Some(58.0))]);
+        m.disks[1].ssd = Some(false);
+        assert_eq!(cols(&m), vec![("HDD", Some(58.0))]);
         m.gpu_temp = Some(41.0);
         assert_eq!(cols(&m), vec![("GPU", Some(41.0))]);
         (m.cpu_temp, m.gpu_temp) = (Some(48.0), None);

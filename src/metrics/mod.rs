@@ -188,7 +188,8 @@ impl MetricsData {
         if let Some(t) = self.gpu_temp {
             return Some(("GPU", t));
         }
-        self.hottest_disk().map(|t| ("SSD", t))
+        let (hot, t) = self.disks.iter().filter_map(|d| Some((d, self.disk_temp(d)?))).max_by(|a, b| a.1.total_cmp(&b.1))?;
+        Some((if hot.ssd == Some(false) { "HDD" } else { "SSD" }, t))
     }
 
     /// The temperature of the hottest drive.
