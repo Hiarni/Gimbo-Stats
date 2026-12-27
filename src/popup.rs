@@ -734,7 +734,7 @@ impl Popup {
 
         // the window grows (up to MAX_EXTRA_DIP and the screen width) instead of cutting text off
         // several drives make the disk window a wide table
-        let shown = disks_shown(m, &self.disks_hidden, |d| !self.editing && hidden.contains(&table_row_key(kind.key(), d)));
+        let shown = disks_listed(m, &self.disks_hidden, |d| !self.editing && hidden.contains(&table_row_key(kind.key(), d))).len();
         let base = if kind == Kind::Disk && shown >= 2 { DISK_TABLE_DIP } else { WIDTH_DIP };
         // the table's long models do not widen the single drive, nor the other way round
         if self.extra_for != base {
@@ -1171,6 +1171,8 @@ struct Mark {
     /// where drawing goes on after a hidden part that was drawn far away (y, delta)
     park: Option<(i32, i32)>,
     y: i32,
+    /// how far it is moved from its place in drawing order
+    delta: i32,
     /// where its check box goes (its first line)
     check_y: i32,
     hits: usize,
@@ -1314,7 +1316,7 @@ impl Ui<'_> {
     }
 
     fn mark(&mut self, key: String) -> Mark {
-        let mut m = Mark { key, park: None, y: self.y, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some(), overflow: self.overflow };
+        let mut m = Mark { key, park: None, y: self.y, delta: self.delta, check_y: self.y, hits: self.hits.len(), tips: self.tips.len(), groups: self.groups.len(), pie: self.pie.is_some(), overflow: self.overflow };
         if self.layout.is_some() && !self.editing && self.is_hidden(&m.key) {
             m.park = Some((self.y, self.delta));
             (self.y, m.y, m.check_y) = (PARK, PARK, PARK);
@@ -1439,6 +1441,12 @@ impl Ui<'_> {
         if let Some(m) = self.block.take() {
             let (groups, key, y0) = (m.groups, m.key.clone(), m.y);
             let kids = std::mem::take(&mut self.kids);
+            // after its last part the rows count as the next block's already, which may have been
+            // moved elsewhere: this one ends where its own rows do
+            if m.park.is_none() {
+                self.y += m.delta - self.delta;
+                self.delta = m.delta;
+            }
             if self.finish(m) {
                 let b = self.band(key, y0);
                 self.placed.push(b.clone());
@@ -2845,7 +2853,9 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
     // several drives: one table row each; a single drive keeps its card
     // (rows hidden while customising count too: one left keeps its card)
     let heading = t("smart.drives_heading");
-    let shown = disks_shown(m, ui.disks_hidden, |d| ui.hides_in(&heading, &d.key));
+    let listed = disks_listed(m, ui.disks_hidden, |d| ui.hides_in(&heading, &d.key));
+    let shown = listed.len();
+    let lists = |d: &crate::metrics::disks::PhysicalDisk| listed.iter().any(|l| l.key == d.key);
     if shown >= 2 {
         ui.group(&t("smart.drives_heading"));
         // a part of its own like every table: the loose rows above stay in their group
@@ -2854,12 +2864,12 @@ fn draw_disk(ui: &mut Ui, m: &MetricsData) {
         ui.end(p);
     }
     // one card per drive: its volumes, temperature, rates and SMART
-    let cards: Vec<(usize, &crate::metrics::disks::PhysicalDisk)> = m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && !ui.disks_hidden.contains(&d.key) && !ui.hides_in(&heading, &d.key)).collect();
+    let cards: Vec<(usize, &crate::metrics::disks::PhysicalDisk)> = m.disks.iter().enumerate().filter(|(_, d)| shown < 2 && lists(d)).collect();
     for (n, d) in cards {
         let dc = ui.on_off(ui.t.dim, d.enabled);
         ui.group_r(&d.model, &d.model, &crate::drivewin::disk_kind(d), dc);
         let start = ui.here();
-        for v in volume_cells(m, n, d, &|x| !ui.disks_hidden.contains(&x.key) && !ui.hides_in(&heading, &x.key)) {
+        for v in volume_cells(m, n, d, &lists) {
             match v.frac {
                 _ if v.faded => ui.row_lv(&v.label, &v.value, dc, dc),
                 None => ui.row(&v.label, &v.value),
@@ -3549,8 +3559,13 @@ pub fn helper_status(m: &MetricsData, on: bool) -> String {
 }
 
 /// Drives the disk window lists: not hidden in the settings nor (`row_hidden`) as a table row.
-fn disks_shown(m: &MetricsData, disks_hidden: &[String], row_hidden: impl Fn(&crate::metrics::disks::PhysicalDisk) -> bool) -> usize {
-    m.disks.iter().filter(|d| !disks_hidden.contains(&d.key) && !row_hidden(d)).count()
+fn disks_listed<'a>(m: &'a MetricsData, disks_hidden: &[String], row_hidden: impl Fn(&crate::metrics::disks::PhysicalDisk) -> bool) -> Vec<&'a crate::metrics::disks::PhysicalDisk> {
+    let mut on: Vec<_> = m.disks.iter().filter(|d| !disks_hidden.contains(&d.key)).collect();
+    // the only one there has no row but its card, with a check box of its own
+    if on.len() > 1 {
+        on.retain(|d| !row_hidden(d));
+    }
+    on
 }
 
 /// The key of a drive's row in the disk window's table (as `Ui::hides_in` builds it: the
@@ -3580,6 +3595,105 @@ mod tests {
         assert_eq!(s(6_500_000), "6.5 Mbit/s");
         assert_eq!(s(100_000_000), "100 Mbit/s");
         assert_eq!(s(2_500_000_000), "2.5 Gbit/s");
+    }
+
+    #[test]
+    fn the_only_drive_left_shows_although_its_row_was_hidden() {
+        use crate::metrics::{disks::PhysicalDisk, MetricsData};
+        let of = |keys: &[&str]| MetricsData { disks: keys.iter().map(|k| PhysicalDisk { key: k.to_string(), ..Default::default() }).collect(), ..Default::default() };
+        let listed = |m: &MetricsData, off: &[String]| super::disks_listed(m, off, |d| d.key == "A").iter().map(|d| d.key.clone()).collect::<Vec<_>>();
+        assert_eq!(listed(&of(&["A", "B"]), &[]), ["B"]);
+        assert_eq!(listed(&of(&["A"]), &[]), ["A"]);
+        // the other one is off in the settings
+        assert_eq!(listed(&of(&["A", "B"]), &["B".to_string()]), ["A"]);
+    }
+
+    /// Draws three blocks (the middle one ends with its last row) as `render` does: measured,
+    /// then in `order`. The rows of every block in both passes.
+    fn blocks(order: &[String]) -> (Vec<Band>, Vec<Band>) {
+        let theme = crate::widgets::tests::theme();
+        let mut canvas = crate::canvas::Canvas::new();
+        canvas.resize(400, 600);
+        let (mut icons, mut locks, mut frozen, mut disk_order) = (Default::default(), Vec::new(), None, Vec::new());
+        let mut layout: Option<Layout> = None;
+        let mut passes = Vec::new();
+        for _ in 0..2 {
+            let mut ui = super::Ui {
+                c: &mut canvas,
+                t: &theme,
+                w: 340,
+                full_w: 400,
+                x0: 0,
+                group_top: None,
+                groups: Vec::new(),
+                y: 0,
+                hover: None,
+                pie: None,
+                tips: Vec::new(),
+                hits: Vec::new(),
+                icons: &mut icons,
+                indent: 0,
+                locks: &mut locks,
+                measuring: layout.is_none(),
+                frozen: &mut frozen,
+                disk_order: &mut disk_order,
+                hold_disks: false,
+                mouse: None,
+                copied: None,
+                kind: "t",
+                hidden: &[],
+                disk_rows: 0,
+                disks_hidden: &[],
+                disks_open: false,
+                editing: true,
+                edit_w: 60,
+                scope: String::new(),
+                seen: Default::default(),
+                depth: 0,
+                block: None,
+                next_part: None,
+                overflow: 0,
+                layout: layout.as_ref(),
+                order,
+                delta: 0,
+                scroll: 0,
+                kids: Vec::new(),
+                root: Vec::new(),
+                placed: Vec::new(),
+                has_order: true,
+            };
+            ui.group("a");
+            ui.row("a1", "1");
+            ui.row("a2", "2");
+            ui.section_k("b", "b");
+            ui.row("b1", "1");
+            ui.group("c");
+            ui.row("c1", "1");
+            ui.row("c2", "2");
+            ui.row("c3", "3");
+            ui.close_block();
+            let mut top: Vec<Band> = ui.root.iter().map(|r| r.0.clone()).collect();
+            top.sort_by_key(|b| b.key.clone());
+            let next = Layout::new(&ui.root, order);
+            passes.push(top);
+            layout = Some(next);
+        }
+        let shown = passes.pop().unwrap();
+        (passes.pop().unwrap(), shown)
+    }
+
+    #[test]
+    fn a_moved_block_ends_with_its_own_rows() {
+        for order in [["t/b", "t/a", "t/c"], ["t/a", "t/c", "t/b"], ["t/c", "t/b", "t/a"]] {
+            let (natural, mut shown) = blocks(&keys(&order));
+            assert_eq!(natural.iter().map(|b| b.key.as_str()).collect::<Vec<_>>(), ["t/a", "t/b", "t/c"]);
+            for (n, s) in natural.iter().zip(&shown) {
+                assert_eq!(n.y1 - n.y0, s.y1 - s.y0, "{order:?} {}", n.key);
+            }
+            shown.sort_by_key(|b| b.y0);
+            assert_eq!(shown.iter().map(|b| b.key.as_str()).collect::<Vec<_>>(), order);
+            assert!(shown.windows(2).all(|w| w[0].y1 <= w[1].y0), "{shown:?}");
+        }
     }
 
     #[test]

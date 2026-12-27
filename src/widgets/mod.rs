@@ -873,10 +873,10 @@ impl Widget for TempWidget {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn theme() -> Theme {
+    pub(crate) fn theme() -> Theme {
         Theme {
             text: Color::rgb(240, 240, 240),
             dim: Color::rgb(150, 150, 150),
