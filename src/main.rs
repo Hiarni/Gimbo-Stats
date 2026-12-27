@@ -1534,6 +1534,8 @@ impl App {
             };
             if let Some(kind) = kind {
                 self.click_widget(kind);
+                // the "Customise" mode in a picture; the next sample draws it
+                self.popup.editing = std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some();
             }
         }
     }

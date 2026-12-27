@@ -270,8 +270,7 @@ impl Popup {
             hinstance: HINSTANCE::default(),
             class: String::new(),
             animate: false,
-            // captures show the "Customise" mode: GIMBO_STATS_POPUP_EDIT=1
-            editing: crate::util::debug_dump().is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
+            editing: false,
             layout: Layout::default(),
             bands: Vec::new(),
             drag: None,
