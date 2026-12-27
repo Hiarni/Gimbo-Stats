@@ -194,4 +194,13 @@ mod tests {
             }
         }
     }
+
+    /// Uninstalling with "yes" deletes the settings folder: the question names all that is in it.
+    #[test]
+    fn the_uninstall_question_names_everything_it_deletes() {
+        for (code, words) in [("de", ["Einstellungen", "statistik", "Protokoll"]), ("en", ["settings", "statistics", "log"])] {
+            let text = &parse(code)["install.remove_settings"];
+            assert!(words.iter().all(|w| text.contains(w)), "{code}: {text}");
+        }
+    }
 }
