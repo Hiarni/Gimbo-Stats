@@ -151,16 +151,32 @@ pub(crate) fn replace_retry(new: &Path, to: &Path) -> std::io::Result<Option<Pat
 
 /// Removes what was unpacked into `dir`, a folder that holds other things too.
 pub fn remove_from(dir: &Path) {
-    if !dir.join("sensors").join(STAMP).is_file() {
+    remove_files(FILES, dir);
+}
+
+fn remove_files(files: &[(&str, &[u8])], dir: &Path) {
+    let sensors = dir.join("sensors");
+    if !sensors.join(STAMP).is_file() {
         return;
     }
-    for (name, data) in FILES.iter().filter(|(n, _)| !n.contains('/')) {
-        if std::fs::read(dir.join(name)).is_ok_and(|d| d == *data) {
-            let _ = std::fs::remove_file(dir.join(name));
+    for (name, data) in files {
+        let p = dir.join(name);
+        // (a licence text of that name at the top may be another program's)
+        if name.contains('/') || std::fs::read(&p).is_ok_and(|d| d == *data) {
+            let _ = std::fs::remove_file(&p);
         }
     }
+    // beside them in the helper's folder: libraries its own update added, what it left behind
+    let _ = std::fs::remove_dir_all(sensors.join(crate::lhm::BACKUP));
+    for e in std::fs::read_dir(&sensors).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        if name == STAMP || name == "sensors.log" || name.starts_with("gimbostats.sensors.") || [".dll", ".old", ".new"].iter().any(|x| name.ends_with(x)) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    // only when nothing else is in them
     for sub in ["sensors", "licenses"] {
-        let _ = std::fs::remove_dir_all(dir.join(sub));
+        let _ = std::fs::remove_dir(dir.join(sub));
     }
 }
 
@@ -238,6 +254,21 @@ mod tests {
         put(V2, "2", &d, true, true).unwrap();
         release.join().unwrap();
         assert!(complete(V2, "2", &d));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_what_was_unpacked_is_removed_again() {
+        const FILES: &[(&str, &[u8])] = &[("sensors/a.dll", b"1"), ("licenses/x.txt", b"MIT"), ("LICENSE.txt", b"GPL"), ("NOTES.txt", b"n")];
+        let d = std::env::temp_dir().join(format!("gs-pack-remove-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        put(FILES, "1", &d, false, true).unwrap();
+        for (f, text) in [("licenses/mine.txt", "x"), ("LICENSE.txt", "of another program"), ("sensors/added.dll", "x"), ("sensors/sensors.log", "x"), ("sensors/a.dll.old", "x")] {
+            std::fs::write(d.join(f), text).unwrap();
+        }
+        remove_files(FILES, &d);
+        assert!(d.join("licenses/mine.txt").exists() && d.join("LICENSE.txt").exists());
+        assert!(!d.join("licenses/x.txt").exists() && !d.join("NOTES.txt").exists() && !d.join("sensors").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

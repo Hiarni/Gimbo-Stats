@@ -257,7 +257,9 @@ fn remove_settings(dir: &Path, chosen: bool) {
         let kept_aside = name.starts_with("config-2") && (name.ends_with(".bak") || name.ends_with(".bad"));
         let ours = ["config.toml", "config.toml.bad", "config.toml.tmp", "gimbostats.log", "gimbostats.log.old"].contains(&name.as_str())
             || ["traffic.csv", "traffic.csv.tmp", "traffic.csv.bak", "traffic.csv.bad"].contains(&name.as_str())
-            || name.starts_with("notify-icon") && name.ends_with(".png");
+            || name.starts_with("notify-icon") && name.ends_with(".png")
+            // the sensor helper's log and markers (without administrator rights they are here)
+            || name == "sensors.log" || name.starts_with("gimbostats.sensors.drive") || name.starts_with("gimbostats.sensors.opening");
         if ours || kept_aside {
             let _ = std::fs::remove_file(e.path());
         }
@@ -542,7 +544,15 @@ mod redirect_tests {
         let (from, to) = (d.join("new.exe"), d.join(crate::util::EXE));
         std::fs::write(&to, "old").unwrap();
         let names = || std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
-        // the copy breaks off: nothing to read there
+        // the copy breaks off while reading (a locked file): the target is open for writing by then
+        std::fs::write(&from, "program").unwrap();
+        let held = std::fs::File::open(&from).unwrap();
+        held.lock().unwrap();
+        assert!(super::put_program(&from, &to).is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "old");
+        drop(held);
+        std::fs::remove_file(&from).unwrap();
+        // nothing to read there
         assert!(super::put_program(&from, &to).is_err());
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "old");
         assert_eq!(names(), [crate::util::EXE]);
@@ -559,7 +569,7 @@ mod redirect_tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("sensors")).unwrap();
         let foreign = ["Brief.docx", "config.json", "config-alt.bak", "LICENSE.txt", "sensors/plan.txt"];
-        let ours = ["config.toml", "config.toml.bad", "config-20261227-101500.bak", "traffic.csv", "traffic.csv.bak", "GimboStats.log", "GimboStats.log.old", "notify-icon-v3.png"];
+        let ours = ["config.toml", "config.toml.bad", "config-20261227-101500.bak", "traffic.csv", "traffic.csv.bak", "GimboStats.log", "GimboStats.log.old", "notify-icon-v3.png", "sensors.log", "GimboStats.Sensors.drive0.suspect", "GimboStats.Sensors.opening"];
         for f in foreign.iter().chain(&ours) {
             std::fs::write(d.join(f), "x").unwrap();
         }
