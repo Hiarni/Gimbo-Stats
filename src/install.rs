@@ -254,7 +254,10 @@ fn remove_settings(dir: &Path, chosen: bool) {
     crate::pack::remove_from(dir);
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_lowercase();
-        let kept_aside = name.starts_with("config-2") && (name.ends_with(".bak") || name.ends_with(".bad"));
+        // config-20261227-101500.bak (`config::kept_copy`), nothing that only looks like it
+        let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+        let stamp = name.strip_prefix("config-").and_then(|n| n.strip_suffix(".bak").or(n.strip_suffix(".bad")));
+        let kept_aside = stamp.and_then(|s| s.split_once('-')).is_some_and(|(day, time)| digits(day, 8) && digits(time, 6));
         let ours = ["config.toml", "config.toml.bad", "config.toml.tmp", "gimbostats.log", "gimbostats.log.old"].contains(&name.as_str())
             || ["traffic.csv", "traffic.csv.tmp", "traffic.csv.bak", "traffic.csv.bad"].contains(&name.as_str())
             || name.starts_with("notify-icon") && name.ends_with(".png")
@@ -568,7 +571,7 @@ mod redirect_tests {
         let d = std::env::temp_dir().join(format!("gs-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("sensors")).unwrap();
-        let foreign = ["Brief.docx", "config.json", "config-alt.bak", "LICENSE.txt", "sensors/plan.txt"];
+        let foreign = ["Brief.docx", "config.json", "config-alt.bak", "config-2.bak", "config-2025-server.bak", "LICENSE.txt", "sensors/plan.txt"];
         let ours = ["config.toml", "config.toml.bad", "config-20261227-101500.bak", "traffic.csv", "traffic.csv.bak", "GimboStats.log", "GimboStats.log.old", "notify-icon-v3.png", "sensors.log", "GimboStats.Sensors.drive0.suspect", "GimboStats.Sensors.opening"];
         for f in foreign.iter().chain(&ours) {
             std::fs::write(d.join(f), "x").unwrap();

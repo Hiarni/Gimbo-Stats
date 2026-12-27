@@ -170,7 +170,12 @@ fn remove_files(files: &[(&str, &[u8])], dir: &Path) {
     let _ = std::fs::remove_dir_all(sensors.join(crate::lhm::BACKUP));
     for e in std::fs::read_dir(&sensors).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_lowercase();
-        if name == STAMP || name == "sensors.log" || name.starts_with("gimbostats.sensors.") || [".dll", ".old", ".new"].iter().any(|x| name.ends_with(x)) {
+        // ("a.dll.old", "a.dll.new" too, not "values.old")
+        let mut root = name.as_str();
+        while let Some(r) = root.strip_suffix(".old").or(root.strip_suffix(".new")) {
+            root = r;
+        }
+        if name == STAMP || name == "sensors.log" || name.starts_with("gimbostats.sensors.") || root.ends_with(".dll") {
             let _ = std::fs::remove_file(e.path());
         }
     }
@@ -269,6 +274,10 @@ mod tests {
         remove_files(FILES, &d);
         assert!(d.join("licenses/mine.txt").exists() && d.join("LICENSE.txt").exists());
         assert!(!d.join("licenses/x.txt").exists() && !d.join("NOTES.txt").exists() && !d.join("sensors").exists());
+        put(FILES, "1", &d, false, true).unwrap();
+        std::fs::write(d.join("sensors/values.old"), "x").unwrap();
+        remove_files(FILES, &d);
+        assert!(d.join("sensors/values.old").exists() && !d.join("sensors/a.dll").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
