@@ -296,8 +296,9 @@ enum Front {
     Elsewhere,
 }
 
-/// `covers`: it is full screen there; `nothing`: no window to speak of (none, the desktop, or an
-/// invisible one, the owner of an open menu, whose place says nothing); `other_monitor`.
+/// `covers`: it is full screen there; `nothing`: no window to speak of (none, the desktop, the
+/// task view, or an invisible one, the owner of an open menu, whose place says nothing);
+/// `other_monitor`.
 fn front_of(covers: bool, nothing: bool, other_monitor: bool) -> Front {
     if covers {
         Front::Covers
@@ -334,12 +335,12 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut Option<HWND>) -> (bool, b
         let fg = GetForegroundWindow();
         let front = front_of(
             covers_monitor(fg, own, screen),
-            fg.0.is_null() || !IsWindowVisible(fg).as_bool() || matches!(window_class(fg).as_str(), "Progman" | "WorkerW"),
+            fg.0.is_null() || !IsWindowVisible(fg).as_bool() || see_through(&window_class(fg)),
             screen.is_some_and(|s| MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != s),
         );
         let covers = covers_monitor(*last, own, screen);
         let there = full_screen_there(front, covers && nothing_over(*last));
-        // Start, search or Alt+Tab in front for a moment (topmost windows of the shell, some of
+        // Start or search in front for a moment (topmost windows of the shell, some of
         // them over the whole monitor) do not make it forget the video behind them
         if front == Front::Covers && !(covers && GetWindowLongW(fg, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0) {
             *last = fg;
@@ -418,12 +419,19 @@ fn window_class(h: HWND) -> String {
     String::from_utf16_lossy(&cls[..n])
 }
 
+/// The desktop, or the task view and Alt+Tab (Windows 11, Windows 10) over the whole monitor:
+/// in front they say nothing, what lies behind them counts.
+fn see_through(class: &str) -> bool {
+    matches!(class, "Progman" | "WorkerW" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame")
+}
+
 /// `h` is another program's window over the whole monitor `screen` (None: the one it is on).
 unsafe fn covers_monitor(h: HWND, own: HWND, screen: Option<windows::Win32::Graphics::Gdi::HMONITOR>) -> bool {
     if h.0.is_null() || h == own || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
         return false;
     }
-    if matches!(window_class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | CLASS_POPUP) {
+    let class = window_class(h);
+    if see_through(&class) || matches!(class.as_str(), "Shell_TrayWnd" | CLASS_POPUP) {
         return false;
     }
     if cloaked(h) {
@@ -4081,6 +4089,17 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_task_view_neither_hides_the_strip_nor_shows_it() {
+        for class in ["XamlExplorerHostIslandWindow", "MultitaskingViewFrame"] {
+            assert!(super::see_through(class), "{class}");
+        }
+        assert!(!super::see_through("UnrealWindow"));
+        // over the desktop or windows: the strip stays; over a full-screen video: it stays hidden
+        assert!(!full_screen_there(front_of(false, true, false), false));
+        assert!(full_screen_there(front_of(false, true, false), true));
+    }
+
     #[test]
     #[ignore = "asks Windows; run by hand"]
     fn notification_mode_can_be_read() {
