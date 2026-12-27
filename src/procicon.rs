@@ -34,6 +34,17 @@ pub struct IconCache {
     wow64: HashMap<u32, bool>,
     /// pid -> a handle with terminate rights could be opened
     killable: HashMap<u32, bool>,
+    /// icons being read from a network drive, by their key in `by_path`
+    loading: HashMap<String, std::sync::mpsc::Receiver<Option<Image>>>,
+}
+
+/// The file is on a disk of this PC. A share whose server is gone answers only after many
+/// seconds: its icons are not read while drawing.
+fn on_this_pc(path: &str) -> bool {
+    // DRIVE_REMOVABLE, DRIVE_FIXED, DRIVE_CDROM, DRIVE_RAMDISK
+    let Some(root) = path.get(..3).filter(|r| r.ends_with(":\\")) else { return false };
+    let root = crate::util::wide(root);
+    matches!(unsafe { windows::Win32::Storage::FileSystem::GetDriveTypeW(pcwstr(&root)) }, 2 | 3 | 5 | 6)
 }
 
 impl IconCache {
@@ -56,7 +67,30 @@ impl IconCache {
         if self.by_path.len() >= MAX {
             self.by_path.clear();
         }
-        let img = load_icon(&path, want > 16).map(std::rc::Rc::new);
+        let large = want > 16;
+        let img = if on_this_pc(&path) {
+            load_icon(&path, large)
+        } else {
+            // on its own thread; the icon comes with the first drawing after it is there
+            let rx = self.loading.entry(key.clone()).or_insert_with(|| {
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    unsafe {
+                        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+                    }
+                    let _ = tx.send(load_icon(&path, large));
+                });
+                rx
+            });
+            match rx.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+                answer => {
+                    self.loading.remove(&key);
+                    answer.ok().flatten()
+                }
+            }
+        }
+        .map(std::rc::Rc::new);
         self.by_path.insert(key, (img.clone(), std::time::Instant::now()));
         img
     }
@@ -199,4 +233,27 @@ unsafe fn icon_to_image(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -
         }
     }
     Some(Image { w, h, px })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_on_a_share_are_not_read_while_drawing() {
+        assert!(on_this_pc(&std::env::current_exe().unwrap().display().to_string()));
+        for path in ["\\\\nas\\tools\\x.exe", "\\\\?\\UNC\\nas\\x.exe", "", "ä", "\\Device\\Mup\\nas\\x.exe"] {
+            assert!(!on_this_pc(path), "{path}");
+        }
+        // asked again and again meanwhile: nothing until the thread answers, then no new try
+        let mut cache = IconCache::default();
+        cache.by_pid.insert(1, Some("\\\\?\\no such file.exe".into()));
+        let t = std::time::Instant::now();
+        while cache.by_path.is_empty() && t.elapsed().as_secs() < 20 {
+            assert!(cache.get(1, 16).is_none());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(cache.loading.is_empty() && cache.by_path.len() == 1);
+        assert!(cache.get(1, 16).is_none() && cache.loading.is_empty());
+    }
 }
