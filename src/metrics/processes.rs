@@ -69,11 +69,17 @@ fn query(buf: &mut Vec<u8>) -> bool {
         if status.is_ok() {
             return true;
         }
-        // STATUS_INFO_LENGTH_MISMATCH: grow and retry
-        let want = (ret as usize).max(buf.len() * 2);
-        buf.resize(want + 64 * 1024, 0);
+        let Some(size) = next_size(status.0, ret as usize, buf.len()) else { return false };
+        buf.resize(size, 0);
     }
     false
+}
+
+/// The size to try next; None when the buffer was not the problem (out of memory: a larger one
+/// would only make it worse).
+fn next_size(status: i32, needed: usize, len: usize) -> Option<usize> {
+    const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+    (status == STATUS_INFO_LENGTH_MISMATCH).then(|| needed.max(len * 2) + 64 * 1024)
 }
 
 /// The records of a filled `buf`, one per process, with its image name (None for the idle
@@ -233,13 +239,19 @@ impl Processes {
         }
         let n = self.top_n;
         let mut v: Vec<ProcInfo> = merged.into_values().collect();
-        v.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
+        sort_steady(&mut v, |a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
         self.top_cpu = v.iter().take(n).cloned().collect();
-        v.sort_by(|a, b| b.mem.cmp(&a.mem));
+        sort_steady(&mut v, |a, b| b.mem.cmp(&a.mem));
         self.top_mem = v.iter().take(n).cloned().collect();
         self.top_io = top_active(&v, &mut self.io_seen, now, n, |p| p.io);
         self.top_net = net.map(|_| top_active(&v, &mut self.net_seen, now, n, |p| p.rx + p.tx));
     }
+}
+
+/// Sorted by `by`, equal ones by name: they come out of a hash map in another order each time and
+/// would swap places in the list with every sample.
+fn sort_steady(v: &mut [ProcInfo], by: impl Fn(&ProcInfo, &ProcInfo) -> std::cmp::Ordering) {
+    v.sort_by(|a, b| by(a, b).then_with(|| a.name.cmp(&b.name)));
 }
 
 /// The busiest apps on the disks or the network (`rate`): those busy now, by rate, then those that
@@ -282,6 +294,24 @@ mod tests {
 
     fn p(name: &str, io: f64) -> ProcInfo {
         ProcInfo { pid: name.len() as u32, name: name.to_string(), io, ..Default::default() }
+    }
+
+    #[test]
+    fn equal_apps_keep_their_places() {
+        let by = |a: &ProcInfo, b: &ProcInfo| b.io.partial_cmp(&a.io).unwrap();
+        for order in [["c", "a", "top", "b"], ["b", "top", "c", "a"]] {
+            let mut v: Vec<ProcInfo> = order.iter().map(|n| p(n, if *n == "top" { 5.0 } else { 0.0 })).collect();
+            sort_steady(&mut v, by);
+            assert_eq!(v.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["top", "a", "b", "c"]);
+        }
+    }
+
+    #[test]
+    fn the_buffer_grows_only_when_it_is_too_small() {
+        assert_eq!(next_size(0xC000_0004_u32 as i32, 900_000, 100_000), Some(900_000 + 64 * 1024));
+        assert_eq!(next_size(0xC000_0004_u32 as i32, 0, 100_000), Some(200_000 + 64 * 1024));
+        // STATUS_INSUFFICIENT_RESOURCES
+        assert_eq!(next_size(0xC000_009A_u32 as i32, 0, 100_000), None);
     }
 
     #[test]
