@@ -62,7 +62,7 @@ fn is_link(p: &Path) -> bool {
 
 /// The first junction or link among `dir`, the folders above it up to `base` (a profile moved to
 /// another drive as a whole is fine) and what is in it.
-fn link_within(base: &Path, dir: &Path) -> Option<PathBuf> {
+pub(crate) fn link_within(base: &Path, dir: &Path) -> Option<PathBuf> {
     fn inside(d: &Path) -> Option<PathBuf> {
         std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).find_map(|p| if is_link(&p) { Some(p) } else if p.is_dir() { inside(&p) } else { None })
     }
@@ -76,20 +76,13 @@ fn message(text: &str, flags: windows::Win32::UI::WindowsAndMessaging::MESSAGEBO
 }
 
 pub(crate) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
-    copy_dir_but(from, to, &|_, _| false)
-}
-
-/// `copy_dir`, leaving the files out for which `keep(source, target)` says the target stays.
-fn copy_dir_but(from: &Path, to: &Path, keep: &dyn Fn(&Path, &Path) -> bool) -> std::io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut size = 0;
     for e in std::fs::read_dir(from)? {
         let e = e?;
         let target = to.join(e.file_name());
         if e.file_type()?.is_dir() {
-            size += copy_dir_but(&e.path(), &target, keep)?;
-        } else if keep(&e.path(), &target) {
-            continue;
+            size += copy_dir(&e.path(), &target)?;
         } else {
             // the old sensor helper may still hold its libraries for a moment after the app ended
             size += copy_retry(&e.path(), &target)?;
@@ -208,9 +201,8 @@ fn copy_retry(from: &Path, to: &Path) -> std::io::Result<u64> {
     last
 }
 
-/// Copy the program next to `exe` (with the helper, licences and notices) into `dir`.
+/// Copy the program `exe` into `dir`, with what it carries (helper, licences and notices).
 fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
-    let src = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut size: u64 = 0;
     // the folder belongs to the user: a junction there would let an elevated setup write over the
     // files of another program
@@ -221,45 +213,17 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
         }
     }
     std::fs::create_dir_all(dir)?;
-    for f in ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.md", "README.en.md"] {
-        if src.join(f).exists() {
-            size += copy_retry(&src.join(f), &dir.join(f))?;
-        }
-    }
     // a sensor library its own update made newer stays: the installer must not downgrade it.
     // Not when run as administrator: its config would be rewritten by running the helper from
     // this user-writable folder with those rights; the update can be repeated in the settings
-    let keep_newer = !crate::admin::is_elevated();
-    let kept = std::cell::Cell::new(false);
-    // an unfinished library update is replaced whole: its backup would later put old files back
-    let unfinished = crate::lhm::unfinished_backup(&dir.join("sensors"));
-    let newer_there = |from: &Path, to: &Path| {
-        let dll = keep_newer && !unfinished && from.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"));
-        let stays = dll && matches!((crate::lhm::file_version(to), crate::lhm::file_version(from)), (Some(a), Some(b)) if a > b);
-        kept.set(kept.get() || stays);
-        stays
-    };
-    if src.join("sensors").is_dir() {
-        size += copy_dir_but(&src.join("sensors"), &dir.join("sensors"), &newer_there)?;
-        // only once the package's library is all there: a copy that failed halfway is still
-        // known as unfinished at the next try
-        if unfinished {
-            let _ = std::fs::remove_dir_all(dir.join("sensors").join(crate::lhm::BACKUP));
-        }
-    }
-    if src.join("licenses").is_dir() {
-        size += copy_dir(&src.join("licenses"), &dir.join("licenses"))?;
-    }
+    size += crate::pack::install_into(dir, !crate::admin::is_elevated())?;
     // the program last: a failed copy keeps the old one, not a new program with an old helper
     size += copy_retry(exe, &dir.join(crate::util::EXE))?;
-    if kept.get() {
-        keep_library_config(&dir.join("sensors"));
-    }
     Ok(size)
 }
 
 /// The package's helper config names only its own library versions: rewritten for the kept ones.
-fn keep_library_config(sensors: &Path) {
+pub(crate) fn keep_library_config(sensors: &Path) {
     use std::os::windows::process::CommandExt;
     let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return };
     let ok = crate::sensorhost::dotnet_command(&sensors.join("GimboStats.Sensors.exe"))
@@ -437,6 +401,10 @@ pub fn uninstall(quiet: bool) {
     crate::util::delete_reg_tree(UNINSTALL_KEY);
     // the app id of the Windows notifications
     crate::winnotify::unregister();
+    // the sensor helper a portable copy unpacked (it does so again when it is used on)
+    if let Some(l) = std::env::var_os("LOCALAPPDATA").filter(|_| !crate::admin::is_elevated()) {
+        let _ = std::fs::remove_dir_all(PathBuf::from(l).join("GimboStats"));
+    }
     // logged before: the log lives in the settings folder and would bring it back
     crate::log!("uninstalled");
     if !quiet && message(&t("install.remove_settings"), MB_YESNO | MB_ICONQUESTION) == IDYES {
@@ -499,6 +467,23 @@ mod ps_quote_tests {
 
 #[cfg(test)]
 mod redirect_tests {
+    #[test]
+    fn an_installation_gets_the_program_and_all_it_carries() {
+        let d = std::env::temp_dir().join(format!("gs-install-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let exe = d.join("downloaded.exe");
+        std::fs::write(&exe, "program").unwrap();
+        let to = d.join("app");
+        super::copy_files(&exe, &to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join(crate::util::EXE)).unwrap(), "program");
+        // (scripts/build.ps1 tests with the helper inside, cargo alone without)
+        for (name, data) in crate::pack::FILES {
+            assert!(std::fs::read(to.join(name)).is_ok_and(|f| f == *data), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_folder_is_the_same_in_any_case() {
         use std::path::Path;

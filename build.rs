@@ -16,6 +16,7 @@ const LANG: u16 = 0;
 const CODEPAGE: u16 = 0x04B0;
 
 fn main() {
+    pack();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -48,6 +49,42 @@ fn main() {
     }
     // only the executable carries the resources, test binaries have no use for them
     println!("cargo:rustc-link-arg-bins={}", out.display());
+}
+
+/// What `src/pack.rs` carries: the sensor helper built before (folder in GIMBO_STATS_SENSORS, set by
+/// scripts/build.ps1) and the licence texts; nothing without it (cargo alone).
+fn pack() {
+    println!("cargo:rerun-if-env-changed=GIMBO_STATS_SENSORS");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+    if let Some(dir) = std::env::var_os("GIMBO_STATS_SENSORS").filter(|d| !d.is_empty()) {
+        let list = |dir: &Path, to: &str, kinds: &[&str]| -> Vec<(String, std::path::PathBuf)> {
+            let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            let paths = entries.map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| kinds.iter().any(|k| x == *k)));
+            paths.map(|p| (format!("{to}/{}", p.file_name().unwrap().to_str().unwrap()), p.clone())).collect()
+        };
+        files.extend(list(&root.join(dir), "sensors", &["exe", "dll", "config"]));
+        files.extend(list(&root.join("licenses"), "licenses", &["txt"]));
+        files.push(("LICENSE.txt".into(), root.join("LICENSE")));
+        files.push(("THIRD-PARTY-NOTICES.txt".into(), root.join("THIRD-PARTY-NOTICES.md")));
+        files.sort();
+        for need in ["sensors/GimboStats.Sensors.exe", "sensors/LibreHardwareMonitorLib.dll"] {
+            assert!(files.iter().any(|f| f.0 == need), "{need} missing in GIMBO_STATS_SENSORS");
+        }
+    }
+    // FNV-1a over names and contents: another helper is another pack, whatever the version says
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut code = String::from("pub static FILES: &[(&str, &[u8])] = &[");
+    for (name, path) in &files {
+        println!("cargo:rerun-if-changed={}", path.display());
+        let data = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for b in name.bytes().chain(data) {
+            hash = (hash ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        code.push_str(&format!("({name:?}, include_bytes!({:?})),", path.display().to_string()));
+    }
+    code.push_str(&format!("];\npub const ID: &str = \"{} {hash:016x}\";\n", env!("CARGO_PKG_VERSION")));
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("pack.rs"), code).unwrap();
 }
 
 /// COFF machine and the "address relative to the image base, 32 bit" relocation type.

@@ -5,8 +5,7 @@
 //   --app-check                       prints  L <version> <zip url> <sha256> <release page>,
 //                                     then N <line> for each line of the release notes
 //   --app-download <url> <sha256> <dir>  downloads the zip, checks its SHA-256 and unpacks it into
-//                                     <dir> (emptied first); drops files that would downgrade a
-//                                     newer LibreHardwareMonitor installed by its own update
+//                                     <dir> (emptied first)
 //
 // Output lines (tab-separated): L ..., P <step>, OK, ERR <code> <detail>
 // Codes: net (GitHub not reachable or no release), hash (the download does not match the SHA-256
@@ -112,49 +111,12 @@ static class AppUpdate
                 }
             }
             if (!File.Exists(Path.Combine(full, "GimboStats.exe"))) throw new Fail("other", "no GimboStats.exe in the zip");
-            KeepNewerLibraries(full);
             Line("OK");
             return 0;
         }
         catch (Fail f) { Line("ERR", f.Code, f.Message); }
         catch (Exception e) { Line("ERR", Code(e), e.Message); }
         return 1;
-    }
-
-    /// A library its own update made newer than the zip's stays (the staged copy is dropped). The
-    /// helper config is written anew for the libraries that will be there, or one asking for the
-    /// older version would no longer load and the helper would fail at every start.
-    static void KeepNewerLibraries(string staging)
-    {
-        string staged = Path.Combine(staging, "sensors");
-        if (!Directory.Exists(staged)) return;
-        // a library update whose test never passed (the PC went off) is undone first: kept as
-        // "newer", its backup would later put old libraries over the new version's
-        string backup = Path.Combine(Dir, "lhm-backup");
-        if (Directory.Exists(backup) && !File.Exists(Path.Combine(backup, LhmUpdate.Done)))
-        {
-            LhmUpdate.Restore(backup);
-            // not undone (a file in use): the new version would find the backup at its start and
-            // put these old libraries over its own
-            if (File.Exists(Path.Combine(backup, LhmUpdate.Root + ".dll"))) throw new Fail("access", "an earlier library update could not be undone");
-        }
-        var kept = new List<string>();
-        foreach (string file in Directory.GetFiles(staged, "*.dll"))
-        {
-            string current = Path.Combine(Dir, Path.GetFileName(file));
-            if (!File.Exists(current)) continue;
-            if (FileVersion(current) > FileVersion(file))
-            {
-                File.Delete(file);
-                kept.Add(current);
-            }
-        }
-        // libraries only a library update brought stay in the folder: they need their redirects too
-        var inZip = new HashSet<string>(Directory.GetFiles(staged, "*.dll").Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
-        kept.AddRange(Directory.GetFiles(Dir, "*.dll").Where(f => !inZip.Contains(Path.GetFileName(f)) && !kept.Contains(f)));
-        string config = Path.Combine(staged, "GimboStats.Sensors.exe.config");
-        if (kept.Count > 0 && File.Exists(config))
-            LhmUpdate.WriteConfig(Directory.GetFiles(staged, "*.dll").Concat(kept), config);
     }
 
     /// The checksum counts only for a package of this very release and with the Gimbo signature over it.

@@ -59,15 +59,24 @@ jobs:
           $zip = "dist\GimboStats-$env:VERSION-x64.zip"
           $dir = Join-Path $env:RUNNER_TEMP 'pkg'
           Expand-Archive $zip $dir
-          foreach ($f in 'GimboStats.exe', 'Install.cmd', 'README.md', 'README.en.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
+          # portable means one EXE: nothing beside it but the licence
+          $names = (Get-ChildItem $dir -Recurse -Force -Name | Sort-Object) -join ', '
+          if ($names -ne 'GimboStats.exe, LICENSE.txt') { throw "in the package: $names" }
+          # installed: the program unpacks the helper and the licence texts it carries
+          $setup = "dist\GimboStats-Setup-$env:VERSION-x64.exe"
+          if (-not (Test-Path $setup)) { throw "no installer: $setup" }
+          $p = Start-Process $setup -ArgumentList '--quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer: exit code $($p.ExitCode)" }
+          $inst = Join-Path $env:LOCALAPPDATA 'Programs\Gimbo Stats'
+          foreach ($f in 'GimboStats.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'licenses\MPL-2.0.txt', 'sensors\pack.id',
                          'sensors\GimboStats.Sensors.exe', 'sensors\LibreHardwareMonitorLib.dll') {
-            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing in the package: $f" }
+            if (-not (Test-Path (Join-Path $inst $f))) { throw "not installed: $f" }
           }
-          $self = & (Join-Path $dir 'sensors\GimboStats.Sensors.exe') --app-selftest | Out-String
+          $self = & (Join-Path $inst 'sensors\GimboStats.Sensors.exe') --app-selftest | Out-String
           if ($LASTEXITCODE -ne 0 -or $self.Trim() -ne 'OK') { throw "signature self-test: $self" }
           # the sensor library with all its dependencies: a header and one full batch
           $readings = Join-Path $env:RUNNER_TEMP 'sensors.txt'
-          $helper = Start-Process (Join-Path $dir 'sensors\GimboStats.Sensors.exe') -ArgumentList '--interval', '500', '--parent', $PID -RedirectStandardOutput $readings -NoNewWindow -PassThru
+          $helper = Start-Process (Join-Path $inst 'sensors\GimboStats.Sensors.exe') -ArgumentList '--interval', '500', '--parent', $PID -RedirectStandardOutput $readings -NoNewWindow -PassThru
           $text = ''
           for ($i = 0; $i -lt 90 -and -not $helper.HasExited; $i++) {
             Start-Sleep 1
@@ -82,8 +91,6 @@ jobs:
           $out = & $exe --dump 2 500 | Out-String
           if ($out -notmatch '"cpu":' -or $out -notmatch '"summary"') { throw "no samples: $out" }
           Write-Host "Package $env:VERSION ok ($([math]::Round((Get-Item $zip).Length / 1KB)) KB)"
-          $setup = "dist\GimboStats-Setup-$env:VERSION-x64.exe"
-          if (-not (Test-Path $setup)) { throw "no installer: $setup" }
           $sv = (Get-Item $setup).VersionInfo.ProductVersion
           if ($sv -notlike "$env:VERSION*") { throw "installer reports $sv, Cargo.toml $env:VERSION" }
           if ((Get-Item $setup).Length -lt (Get-Item $zip).Length) { throw "installer smaller than the package" }

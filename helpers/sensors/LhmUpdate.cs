@@ -382,16 +382,10 @@ static class LhmUpdate
     /// so libraries built against older versions of them load the ones that are here.
     static void WriteConfig()
     {
-        WriteConfig(Directory.GetFiles(Dir, "*.dll"), Assembly.GetEntryAssembly().Location + ".config");
-    }
-
-    /// The helper's config with a binding redirect to each strong-named library of `dlls` (the
-    /// versions that will be in the folder) at `path`.
-    internal static void WriteConfig(IEnumerable<string> dlls, string path)
-    {
+        string path = Assembly.GetEntryAssembly().Location + ".config";
         XNamespace asm = "urn:schemas-microsoft-com:asm.v1";
         var binding = new XElement(asm + "assemblyBinding");
-        foreach (var f in dlls.OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase))
+        foreach (var f in Directory.GetFiles(Dir, "*.dll").OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase))
         {
             AssemblyName n;
             try { n = AssemblyName.GetAssemblyName(f); } catch { continue; }

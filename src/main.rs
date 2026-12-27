@@ -21,6 +21,7 @@ mod metrics;
 mod migrate;
 mod alerts;
 mod backdrop;
+mod pack;
 mod popup;
 mod sensorhost;
 mod settings;

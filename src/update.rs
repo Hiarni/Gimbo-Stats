@@ -308,29 +308,35 @@ fn swap_into(from: &Path, to: &Path, done: &mut Vec<(PathBuf, PathBuf, Option<Pa
         if portable && !program_file(&dst) && dst.exists() {
             continue;
         }
-        let old = if dst.exists() {
-            // a ".old" still in use (this copy runs as one after a failed restart): one more ".old"
-            let mut old = old_name(&dst);
-            while std::fs::remove_file(&old).is_err() && old.exists() && old.as_os_str().len() < 400 {
-                old = old_name(&old);
-            }
-            std::fs::rename(&dst, &old)?;
-            Some(old)
-        } else {
-            None
-        };
-        if let Err(e) = std::fs::rename(&src, &dst) {
-            if let Some(old) = &old {
-                // a copy when it cannot move back: a program file must never be missing
-                if std::fs::rename(old, &dst).is_err() {
-                    let _ = std::fs::copy(old, &dst);
-                }
-            }
-            return Err(e);
-        }
+        let old = replace(&src, &dst)?;
         done.push((src, dst, old));
     }
     Ok(())
+}
+
+/// `src` moved to `dst`; a file there before is renamed (one in use can be) to the returned ".old".
+pub(crate) fn replace(src: &Path, dst: &Path) -> std::io::Result<Option<PathBuf>> {
+    let old = if dst.exists() {
+        // a ".old" still in use (this copy runs as one after a failed restart): one more ".old"
+        let mut old = old_name(dst);
+        while std::fs::remove_file(&old).is_err() && old.exists() && old.as_os_str().len() < 400 {
+            old = old_name(&old);
+        }
+        std::fs::rename(dst, &old)?;
+        Some(old)
+    } else {
+        None
+    };
+    if let Err(e) = std::fs::rename(src, dst) {
+        if let Some(old) = &old {
+            // a copy when it cannot move back: a program file must never be missing
+            if std::fs::rename(old, dst).is_err() {
+                let _ = std::fs::copy(old, dst);
+            }
+        }
+        return Err(e);
+    }
+    Ok(old)
 }
 
 /// A file only the program has (beside a portable copy, other files may be anyone's).

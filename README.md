@@ -21,7 +21,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 
 ## Schnellstart
 
-1. [Installer](../../releases/latest) `GimboStats-Setup-…-x64.exe` laden und starten. Er installiert für dein Konto, ohne Adminrechte (`--quiet` ohne Rückfragen). Portable: das ZIP entpacken und `GimboStats.exe` starten.
+1. [Installer](../../releases/latest) `GimboStats-Setup-…-x64.exe` laden und starten. Er installiert für dein Konto, ohne Adminrechte (`--quiet` ohne Rückfragen). Portable: das ZIP entpacken und `GimboStats.exe` starten; mehr als diese eine Datei braucht es nicht (das Sensor-Hilfsprogramm legt sie unter `%LOCALAPPDATA%\GimboStats` ab).
 2. Die Leiste erscheint in der Taskleiste. **Linksklick** auf ein Widget öffnet sein Detailfenster, **Rechtsklick** das Menü mit den Einstellungen, **Ziehen** sortiert die Widgets um.
 3. Für CPU-Temperatur, Lüfter und SMART fragt Windows beim Start nach Adminrechten (**Als Administrator starten**, ab Werk an). Ein Nein lässt Gimbo Stats ohne sie laufen.
 

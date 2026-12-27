@@ -21,7 +21,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 
 ## Quick start
 
-1. Download and run the [installer](../../releases/latest) `GimboStats-Setup-…-x64.exe`. It installs for your account without admin rights (`--quiet` asks nothing). Portable: unzip the ZIP and run `GimboStats.exe`.
+1. Download and run the [installer](../../releases/latest) `GimboStats-Setup-…-x64.exe`. It installs for your account without admin rights (`--quiet` asks nothing). Portable: unzip the ZIP and run `GimboStats.exe`; this one file is all it needs (it unpacks the sensor helper to `%LOCALAPPDATA%\GimboStats`).
 2. The strip appears in the taskbar. **Left-click** a widget for its detail panel, **right-click** for the menu with the settings, **drag** to reorder the widgets.
 3. For the CPU temperature, fans and SMART, Windows asks for admin rights at start (**Run as administrator**, on by default). Saying no runs Gimbo Stats without them.
 

@@ -82,6 +82,8 @@ parts of libgcc that come with the Rust toolchain are linked statically into the
 ## 6. Optional sensor helper (GimboStats.Sensors.exe)
 
 Advanced sensors (on by default, can be switched off) are read by a separate process, `sensors\GimboStats.Sensors.exe`.
+`GimboStats.exe` carries it and unpacks it at the first start: next to itself when installed, under
+`%LOCALAPPDATA%\GimboStats` for a portable copy.
 It uses the libraries below **unmodified**. The source code of the MPL-2.0 files, in the versions
 listed, is available at the addresses given (MPL-2.0 §3.2). Gimbo Stats' own code is not covered
 by the MPL; together with these libraries it forms a "Larger Work" (MPL-2.0 §3.3).
@@ -99,7 +101,7 @@ by the MPL; together with these libraries it forms a "Larger Work" (MPL-2.0 §3.
 The versions above are the ones shipped. After an update in Settings > Measuring and sensors the files in the
 `sensors` folder can be newer releases of the same packages, under the same licences.
 
-The licence texts are shipped in the `licenses\` folder: `MPL-2.0.txt`, `LGPL-2.1.txt`,
+The licence texts are unpacked with it into the `licenses\` folder: `MPL-2.0.txt`, `LGPL-2.1.txt`,
 `Apache-2.0-HidSharp.txt`, `MIT-dotnet.txt`.
 
 **Driver:** the PawnIO kernel driver (GPL-2.0) is **not** distributed with Gimbo Stats and is never

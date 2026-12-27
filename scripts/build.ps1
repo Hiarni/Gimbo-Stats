@@ -29,6 +29,23 @@ if (Test-Path (Join-Path $tc 'cargo\bin\cargo.exe')) {
     Write-Error 'cargo not found. Install Rust as described in README.md > "Build".'
 }
 
+$version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+
+# the sensor helper (LibreHardwareMonitorLib, needs the .NET SDK) first: GimboStats.exe carries it
+$env:GIMBO_STATS_SENSORS = ''
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+if ($dotnet) {
+    # built afresh: files of an older build stay out of the package
+    $helperOut = Join-Path $root 'target\sensors\bin\Release'
+    if (Test-Path $helperOut) { Remove-Item -Recurse -Force $helperOut }
+    # the helper carries the release version, so both executables report the same product version
+    & dotnet build (Join-Path $root 'helpers\sensors\GimboStats.Sensors.csproj') -c Release --nologo -v quiet "-p:Version=$version"
+    if ($LASTEXITCODE -ne 0) { throw "sensor helper build failed ($LASTEXITCODE)" }
+    $env:GIMBO_STATS_SENSORS = Join-Path $helperOut 'net48'
+} else {
+    Write-Warning 'dotnet not found: built without the sensor helper'
+}
+
 & cargo build --release
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
 if ($Test) {
@@ -38,7 +55,6 @@ if ($Test) {
 
 $exe = Join-Path $root 'target\release\GimboStats.exe'
 if (-not (Test-Path $exe)) { throw "no output: $exe" }
-$version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 Write-Host "Built: $exe ($version, $([math]::Round((Get-Item $exe).Length / 1KB)) KB)"
 
 if (-not $NoPackage) {
@@ -46,38 +62,14 @@ if (-not $NoPackage) {
     if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     Copy-Item $exe $dist
+    # one EXE and the licence: the helper and the other licence texts are inside it (src\pack.rs)
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dist 'LICENSE.txt')
-    Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') (Join-Path $dist 'THIRD-PARTY-NOTICES.txt')
-    Copy-Item (Join-Path $root 'README.md') (Join-Path $dist 'README.md')
-    Copy-Item (Join-Path $root 'README.en.md') (Join-Path $dist 'README.en.md')
-    Copy-Item -Recurse (Join-Path $root 'licenses') (Join-Path $dist 'licenses')
-    Copy-Item (Join-Path $root 'scripts\Install.cmd') (Join-Path $dist 'Install.cmd')
-    # optional sensor helper (LibreHardwareMonitorLib): needs the .NET SDK to build
-    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-        # built afresh: files of an older build stay out of the package
-        $helperOut = Join-Path $root 'target\sensors\bin\Release'
-        if (Test-Path $helperOut) { Remove-Item -Recurse -Force $helperOut }
-        # the helper carries the release version, so both executables report the same product version
-        & dotnet build (Join-Path $root 'helpers\sensors\GimboStats.Sensors.csproj') -c Release --nologo -v quiet "-p:Version=$version"
-        if ($LASTEXITCODE -ne 0) { throw "sensor helper build failed ($LASTEXITCODE)" }
-        $helper = Join-Path $root 'target\sensors\bin\Release\net48'
-        $sdir = Join-Path $dist 'sensors'
-        New-Item -ItemType Directory -Force -Path $sdir | Out-Null
-        # -Force: NuGet caches can hand out hidden files, which would otherwise be left out
-        Get-ChildItem $helper -Include '*.exe', '*.dll', '*.config' -File -Recurse -Force | Copy-Item -Destination $sdir -Force
-        Get-ChildItem $sdir -File -Force | ForEach-Object { $_.Attributes = 'Normal' }
-        foreach ($need in 'GimboStats.Sensors.exe', 'LibreHardwareMonitorLib.dll') {
-            if (-not (Test-Path (Join-Path $sdir $need))) { throw "sensor helper incomplete: $need missing" }
-        }
-    } else {
-        Write-Warning 'dotnet not found: package built without the sensor helper'
-    }
     $zip = Join-Path $root "dist\GimboStats-$version-x64.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
     Write-Host "Package: $zip"
     # the installer: the same package inside one exe (helpers\setup)
-    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+    if ($dotnet) {
         $setupOut = Join-Path $root 'target\setup\bin\Release'
         if (Test-Path $setupOut) { Remove-Item -Recurse -Force $setupOut }
         & dotnet build (Join-Path $root 'helpers\setup\GimboStats.Setup.csproj') -c Release --nologo -v quiet "-p:Version=$version" "-p:Payload=$zip"

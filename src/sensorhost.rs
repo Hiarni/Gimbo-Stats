@@ -83,9 +83,8 @@ pub fn dotnet48() -> bool {
 
 /// Production builds use only the packaged helper. Development builds can also use the
 /// separate sensor build output. Never search parent or sibling paths in a release.
-fn helper_candidates(exe: &std::path::Path, development: bool) -> Vec<std::path::PathBuf> {
-    let Some(dir) = exe.parent() else { return Vec::new() };
-    let mut candidates = vec![dir.join("sensors").join("GimboStats.Sensors.exe")];
+fn helper_candidates(dir: &std::path::Path, development: bool) -> Vec<std::path::PathBuf> {
+    let mut candidates = vec![dir.join("sensors").join(crate::pack::HELPER)];
     if development {
         candidates.push(dir.join("..").join("sensors").join("bin").join("Release").join("net48").join("GimboStats.Sensors.exe"));
     }
@@ -93,8 +92,7 @@ fn helper_candidates(exe: &std::path::Path, development: bool) -> Vec<std::path:
 }
 
 pub fn helper_path() -> Option<std::path::PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    helper_candidates(&exe, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
+    helper_candidates(crate::pack::base()?, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
 }
 
 fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<Shared>>) {
@@ -516,10 +514,10 @@ mod tests {
 
     #[test]
     fn release_only_uses_packaged_sensor_helper() {
-        let exe = std::path::Path::new(r"C:\Gimbo Stats\GimboStats.exe");
-        let expected = exe.parent().unwrap().join("sensors").join("GimboStats.Sensors.exe");
-        assert_eq!(helper_candidates(exe, false), vec![expected.clone()]);
-        let debug = helper_candidates(exe, true);
+        let dir = std::path::Path::new(r"C:\Gimbo Stats");
+        let expected = dir.join("sensors").join("GimboStats.Sensors.exe");
+        assert_eq!(helper_candidates(dir, false), vec![expected.clone()]);
+        let debug = helper_candidates(dir, true);
         assert_eq!(debug[0], expected);
         assert_eq!(debug.len(), 2);
         assert!(debug[1].ends_with(std::path::Path::new(r"sensors\bin\Release\net48\GimboStats.Sensors.exe")));
