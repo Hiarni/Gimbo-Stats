@@ -1,4 +1,4 @@
-name: Bug report / Hata bildirimi
+name: Bug report / Fehlerbericht
 description: Report a reproducible problem with Gimbo Stats.
 title: "[Bug]: "
 labels: [bug]
@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Gimbo Stats version
-      placeholder: "e.g. 1.0.0-beta (Settings, bottom left)"
+      placeholder: "e.g. 3.7.1 (Settings, bottom left)"
     validations:
       required: true
   - type: input
@@ -40,7 +40,7 @@ body:
     id: sensors
     attributes:
       label: Sensor setup (if relevant)
-      description: Hardware model, helper enabled and PawnIO version (if installed). State whether you used the standard release as a normal user; administrator launch is intentionally unavailable in the unsigned release. Never include serial numbers.
+      description: Hardware model, helper enabled and PawnIO version (if installed). State whether "Run as administrator" is on in the settings. Never include serial numbers.
   - type: textarea
     id: log
     attributes:
