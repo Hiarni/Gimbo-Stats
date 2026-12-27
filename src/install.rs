@@ -223,9 +223,9 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
 }
 
 /// The package's helper config names only its own library versions: rewritten for the kept ones.
-pub(crate) fn keep_library_config(sensors: &Path) {
+pub(crate) fn keep_library_config(sensors: &Path) -> bool {
     use std::os::windows::process::CommandExt;
-    let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return };
+    let Some(v) = crate::lhm::product_version(&sensors.join("LibreHardwareMonitorLib.dll")) else { return false };
     let ok = crate::sensorhost::dotnet_command(&sensors.join("GimboStats.Sensors.exe"))
         .args(["--lhm-update", &v])
         .current_dir(sensors)
@@ -233,6 +233,7 @@ pub(crate) fn keep_library_config(sensors: &Path) {
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.starts_with("OK")));
     crate::log!("install: kept the newer sensor library {v}{}", if ok { "" } else { ", its config could not be written" });
+    ok
 }
 
 /// Install for this user; false when the files could not be copied (exit code for scripts).

@@ -2,7 +2,8 @@
 //! portable ZIP holds nothing else) and put into a folder at the first start of a version.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 // FILES: (name with '/', content), empty in a build without GIMBO_STATS_SENSORS; ID: version and hash
 include!(concat!(env!("OUT_DIR"), "/pack.rs"));
@@ -16,45 +17,55 @@ const STAMP: &str = "pack.id";
 /// An installed copy, and any with administrator rights, has them beside the program: what an
 /// elevated process loads lies no less safe than the program itself. A portable copy keeps them
 /// in the user's profile, unless an older version left its `sensors` beside it.
-pub fn base() -> Option<&'static Path> {
-    static BASE: OnceLock<Option<PathBuf>> = OnceLock::new();
-    BASE.get_or_init(|| {
-        let here = std::env::current_exe().ok()?.parent()?.to_path_buf();
-        if FILES.is_empty() {
-            return Some(here);
-        }
-        let installed = crate::install::installed_here();
-        let there = here.join("sensors").join(HELPER).is_file();
-        for (dir, own) in places(here, profile_dir(), installed, crate::admin::is_elevated(), there) {
-            if complete(FILES, ID, &dir) {
-                return Some(dir);
-            }
-            match put(FILES, ID, &dir, own, true) {
-                Ok(_) => {
-                    crate::log!("sensor helper: {ID} put into {}", dir.display());
-                    return Some(dir);
-                }
-                Err(e) => crate::log!("sensor helper: not put into {}: {e}", dir.display()),
-            }
-        }
-        None
-    })
-    .as_deref()
+pub fn base() -> Option<PathBuf> {
+    /// the folder once it is found, or the last try that failed (a file in use: tried again)
+    static BASE: Mutex<(Option<PathBuf>, Option<Instant>)> = Mutex::new((None, None));
+    let mut g = BASE.lock().unwrap_or_else(|e| e.into_inner());
+    if g.0.is_none() && g.1.is_none_or(|t| t.elapsed() > RETRY) {
+        *g = (find(), Some(Instant::now()));
+    }
+    g.0.clone()
 }
 
-/// Where a portable copy keeps the files (`GIMBO_STATS_HOME`: with the settings).
-pub fn profile_dir() -> Option<PathBuf> {
+/// The settings ask for the folder with every drawing: not a new try each time.
+const RETRY: Duration = Duration::from_secs(60);
+
+fn find() -> Option<PathBuf> {
+    let here = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if FILES.is_empty() {
+        return Some(here);
+    }
+    let installed = crate::install::installed_here();
+    let there = here.join("sensors").join(HELPER).is_file();
+    for (dir, own) in places(here, profile_dir(), installed, crate::admin::is_elevated(), there) {
+        if complete(FILES, ID, &dir) {
+            return Some(dir);
+        }
+        match put(FILES, ID, &dir, own, true) {
+            Ok(_) => {
+                crate::log!("sensor helper: {ID} put into {}", dir.display());
+                return Some(dir);
+            }
+            Err(e) => crate::log!("sensor helper: not put into {}: {e}", dir.display()),
+        }
+    }
+    None
+}
+
+/// Where a portable copy keeps the files, with "all files in it are ours" (`GIMBO_STATS_HOME`: with
+/// the settings, in a folder the user chose).
+fn profile_dir() -> Option<(PathBuf, bool)> {
     match std::env::var_os("GIMBO_STATS_HOME") {
-        Some(home) => Some(PathBuf::from(home)),
-        None => std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("GimboStats")),
+        Some(home) => Some((PathBuf::from(home), false)),
+        None => std::env::var_os("LOCALAPPDATA").map(|l| (PathBuf::from(l).join("GimboStats"), true)),
     }
 }
 
 /// The folders to try in turn, each with "all files in it are ours".
-fn places(here: PathBuf, profile: Option<PathBuf>, installed: bool, elevated: bool, there: bool) -> Vec<(PathBuf, bool)> {
+fn places(here: PathBuf, profile: Option<(PathBuf, bool)>, installed: bool, elevated: bool, there: bool) -> Vec<(PathBuf, bool)> {
     let beside = (installed || elevated || there).then_some((here, installed));
     // (the profile is open to every program of the user: nothing an elevated copy may run)
-    let profile = profile.filter(|_| !elevated).map(|p| (p, true));
+    let profile = profile.filter(|_| !elevated);
     beside.into_iter().chain(profile).collect()
 }
 
@@ -107,8 +118,8 @@ fn put(files: &[(&str, &[u8])], id: &str, dir: &Path, own: bool, keep_newer: boo
             std::fs::remove_file(&new)?;
             continue;
         }
-        match crate::update::replace(&new, &to) {
-            // (one still in use goes with the next start's cleanup)
+        match replace_retry(&new, &to) {
+            // (one still in use stays until the file is replaced again)
             Ok(old) => drop(old.map(std::fs::remove_file)),
             Err(e) => {
                 let _ = std::fs::remove_file(&new);
@@ -119,11 +130,23 @@ fn put(files: &[(&str, &[u8])], id: &str, dir: &Path, own: bool, keep_newer: boo
     if unfinished {
         std::fs::remove_dir_all(sensors.join(crate::lhm::BACKUP))?;
     }
-    if kept {
-        crate::install::keep_library_config(&sensors);
+    // (without its config the helper may not load the kept libraries: no stamp, tried again)
+    if !kept || crate::install::keep_library_config(&sensors) {
+        write_through(&stamp, id.as_bytes())?;
     }
-    write_through(&stamp, id.as_bytes())?;
     Ok(size)
+}
+
+/// `update::replace`, tried again for a moment while a virus scanner looks at the file.
+fn replace_retry(new: &Path, to: &Path) -> std::io::Result<Option<PathBuf>> {
+    for _ in 0..4 {
+        match crate::update::replace(new, to) {
+            // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => std::thread::sleep(Duration::from_millis(250)),
+            done => return done,
+        }
+    }
+    crate::update::replace(new, to)
 }
 
 /// Written to the disk itself: a power cut must not leave a file full of zeros behind the stamp.
@@ -149,7 +172,7 @@ mod tests {
 
     #[test]
     fn an_elevated_copy_never_uses_the_profile() {
-        let (here, profile) = (PathBuf::from("here"), Some(PathBuf::from("profile")));
+        let (here, profile) = (PathBuf::from("here"), Some((PathBuf::from("profile"), true)));
         let of = |installed, elevated, there| places(here.clone(), profile.clone(), installed, elevated, there).into_iter().map(|(d, own)| (d.display().to_string(), own)).collect::<Vec<_>>();
         // portable: nothing beside the program
         assert_eq!(of(false, false, false), [("profile".to_string(), true)]);
@@ -191,7 +214,14 @@ mod tests {
         assert!(put(V2, "2", &d, true, true).is_err());
         drop(held);
         assert!(!complete(V1, "1", &d) && !complete(V2, "2", &d));
+        // held only for a moment: the same try succeeds
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::OpenOptions::new().read(true), 0).open(d.join("sensors/a.dll")).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
         put(V2, "2", &d, true, true).unwrap();
+        release.join().unwrap();
         assert!(complete(V2, "2", &d));
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -208,6 +238,8 @@ mod tests {
         put(V1, "1", &d, false, true).unwrap();
         assert_eq!(std::fs::read(d.join("LICENSE.txt")).unwrap(), b"theirs");
         assert_eq!(std::fs::read(d.join("sensors/a.dll")).unwrap(), real);
+        // its config could not be written (no helper that runs here): not complete, tried again
+        assert!(!complete(V1, "1", &d));
         // cut off in the middle of a library update: replaced whole, the backup goes
         std::fs::create_dir_all(d.join("sensors").join(crate::lhm::BACKUP)).unwrap();
         put(V1, "1", &d, false, true).unwrap();

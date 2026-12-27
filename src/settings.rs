@@ -1975,11 +1975,11 @@ fn page_updates(ui: &mut Ui, cfg: &Config) {
 
     ui.group_with(&t("settings.about"), &tf("settings.about_text", &[("v", crate::util::VERSION)]));
     let dir = crate::pack::base();
-    if let Some(license) = dir.map(|d| d.join("LICENSE.txt")).filter(|p| p.is_file()) {
+    if let Some(license) = dir.as_ref().map(|d| d.join("LICENSE.txt")).filter(|p| p.is_file()) {
         let r = ui.row(&t("settings.license"), "");
         ui.button(Some(r), &t("settings.open"), Effect::OpenText(license.display().to_string()));
     }
-    if let Some(notices) = dir.map(|d| d.join("THIRD-PARTY-NOTICES.txt")).filter(|p| p.is_file()) {
+    if let Some(notices) = dir.as_ref().map(|d| d.join("THIRD-PARTY-NOTICES.txt")).filter(|p| p.is_file()) {
         let r = ui.row(&t("settings.licenses"), "");
         ui.button(Some(r), &t("settings.open"), Effect::OpenText(notices.display().to_string()));
     }

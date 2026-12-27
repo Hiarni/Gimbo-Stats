@@ -92,7 +92,7 @@ fn helper_candidates(dir: &std::path::Path, development: bool) -> Vec<std::path:
 }
 
 pub fn helper_path() -> Option<std::path::PathBuf> {
-    helper_candidates(crate::pack::base()?, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
+    helper_candidates(&crate::pack::base()?, cfg!(debug_assertions)).into_iter().find(|p| p.is_file())
 }
 
 fn spawn_reader(reader: impl std::io::Read + Send + 'static, shared: Arc<Mutex<Shared>>) {
