@@ -234,10 +234,13 @@ pub fn main_gpu<'a>(cards: &[&'a str], m: &MetricsData) -> Option<&'a str> {
 
 /// Integrated graphics by name alone ("Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics",
 /// "AMD Radeon(TM) RX Vega 11 Graphics"); a "Radeon RX 7800 XT", a "Radeon (TM) Pro WX 7100
-/// Graphics" and an "Iris(R) Xe MAX" are cards of their own.
+/// Graphics" and an "Iris(R) Xe MAX" are cards of their own. Some drivers name only the model:
+/// "AMD Radeon(TM) 780M" (three digits and an M right after Radeon; not "RX 6800M", "HD 8670M").
 fn integrated_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.contains("intel") && !n.contains("arc") && !n.contains("xe max")) || (n.contains("radeon") && n.contains("graphics") && !n.contains(" pro w") && (!n.contains(" rx") || n.contains(" rx vega")))
+    let after = n.split_once("radeon").and_then(|(_, r)| r.trim_start_matches("(tm)").trim_start().trim_start_matches("(tm)").split_whitespace().next());
+    let model = after.and_then(|w| w.strip_suffix('m')).is_some_and(|d| d.len() == 3 && d.bytes().all(|b| b.is_ascii_digit()));
+    model || (n.contains("intel") && !n.contains("arc") && !n.contains("xe max")) || (n.contains("radeon") && n.contains("graphics") && !n.contains(" pro w") && (!n.contains(" rx") || n.contains(" rx vega")))
 }
 
 fn gpu_maker(name: &str) -> Option<&'static str> {
@@ -419,7 +422,11 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
             cycles(v("tRAS")?, tck)
         ))
     };
-    let temp = |rs: &[&Reading]| rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value)).map(|r| r.value);
+    // (DDR5 modules also report the probe's resolution and limits as temperatures)
+    let limit = |n: &str| ["Resolution", "Limit", "Critical"].iter().any(|w| n.contains(w));
+    let temp = |rs: &[&Reading]| rs.iter().find(|r| r.kind == "Temperature" && temp_ok(r.value) && !limit(&r.name)).map(|r| r.value);
+    // without the helper at full rights nobody knows whether there is a probe
+    let read = m.helper.running && m.helper.elevated && m.helper.pawnio && !m.helper.waiting;
 
     let mut rows = Vec::new();
     // every chip belongs to one module: two identical modules (the same part number, as in
@@ -489,7 +496,8 @@ fn memory_rows(m: &MetricsData) -> Vec<Row> {
         }
         match chip.and_then(|c| temp(&c.1)) {
             Some(v) => rows.push(Row::new(format!("{key}|temp"), t("popup.temperature"), Value::Temp(v), Track::AvgPeak)),
-            None => rows.push(Row::new(format!("{key}|temp"), t("popup.temperature"), Value::Text(t("popup.no_sensor")), Track::None)),
+            None if read => rows.push(Row::new(format!("{key}|temp"), t("popup.temperature"), Value::Text(t("popup.no_sensor")), Track::None)),
+            None => {}
         }
     }
     rows
@@ -700,6 +708,8 @@ mod tests {
         let igpu = |t: &str, n: &str| integrated_gpu(&r(t, n, "Power", "GPU Package", 5.0), n);
         assert!(igpu("GpuAmd", "AMD Radeon(TM) Graphics"));
         assert!(igpu("GpuAmd", "AMD Radeon(TM) RX Vega 11 Graphics"));
+        assert!(igpu("GpuAmd", "AMD Radeon(TM) 610M") && igpu("GpuAmd", "AMD Radeon (TM) 780M") && igpu("GpuAmd", "AMD Radeon 890M"));
+        assert!(!igpu("GpuAmd", "AMD Radeon RX 6800M") && !igpu("GpuAmd", "AMD Radeon HD 8670M") && !igpu("GpuAmd", "AMD Radeon R9 380M") && !igpu("GpuAmd", "Radeon"));
         assert!(igpu("GpuIntel", "Intel(R) UHD Graphics 770"));
         assert!(!igpu("GpuAmd", "AMD Radeon RX 7800 XT Graphics"));
         assert!(!igpu("GpuIntel", "Intel(R) Arc(TM) A770 Graphics"));
@@ -973,6 +983,13 @@ mod tests {
         assert_eq!(texts[2], (format!("{}\t1T", t("popup.timings_active")), "CL16 \u{00B7} 18-18-38".into()));
         assert_eq!(texts[3], (t("popup.timings_jedec"), "3200 \u{00B7} CL22 \u{00B7} 22-22-52".into()));
         assert_eq!(texts[4], (t("popup.temperature"), t("popup.no_sensor")));
+        // the probe's resolution is no temperature
+        m.ext_sensors.push(r("Memory", spd, "Temperature", "Temperature Sensor Resolution", 0.25));
+        let temps = |m: &MetricsData| build(m).into_iter().flat_map(|g| g.rows).filter(|r| r.key.starts_with("memory|") && r.key.ends_with("|temp")).map(|r| r.value).collect::<Vec<_>>();
+        assert!(temps(&m).iter().all(|v| matches!(v, Value::Text(_))));
+        // not read (the helper is off or limited): no word about a sensor
+        m.helper.pawnio = false;
+        assert!(temps(&m).is_empty());
         // the second module: no SPD chip of its own in the readings, the controller still runs it
         assert_eq!(texts[5].0, "DIMM 1 \u{00B7} 32 GB");
         assert!(texts.iter().skip(5).any(|(_, v)| v == "CL16 \u{00B7} 18-18-38"));
