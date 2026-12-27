@@ -316,6 +316,12 @@ fn full_screen_there(front: Front, last_seen: bool) -> bool {
     front == Front::Covers || (front == Front::Elsewhere && last_seen)
 }
 
+/// The full-screen window is what the user looks at (notifications wait): in front, or with only
+/// the task view or Alt+Tab over it for a moment.
+fn holds_front(front: Front, there: bool, task_view: bool) -> bool {
+    front == Front::Covers || (there && task_view)
+}
+
 /// A full-screen Direct3D game or a presentation is in front: the shell says so, or the
 /// foreground window (not ours, not the desktop) covers the whole monitor of the taskbar
 /// (`tray`), taskbar included. Full screen on another monitor leaves the strip alone. `last`:
@@ -333,9 +339,10 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut Option<HWND>) -> (bool, b
         let screen = (!tray.0.is_null()).then(|| MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST));
         let last = last.get_or_insert_with(|| screen.map_or(HWND::default(), |s| full_screen_window(own, s)));
         let fg = GetForegroundWindow();
+        let class = window_class(fg);
         let front = front_of(
             covers_monitor(fg, own, screen),
-            fg.0.is_null() || !IsWindowVisible(fg).as_bool() || see_through(&window_class(fg)),
+            fg.0.is_null() || !IsWindowVisible(fg).as_bool() || see_through(&class),
             screen.is_some_and(|s| MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != s),
         );
         let covers = covers_monitor(*last, own, screen);
@@ -347,7 +354,7 @@ fn fullscreen_active(own: HWND, tray: HWND, last: &mut Option<HWND>) -> (bool, b
         } else if !covers {
             *last = HWND::default();
         }
-        (there, front == Front::Covers)
+        (there, holds_front(front, there, task_view(&class)))
     }
 }
 
@@ -419,10 +426,14 @@ fn window_class(h: HWND) -> String {
     String::from_utf16_lossy(&cls[..n])
 }
 
-/// The desktop, or the task view and Alt+Tab (Windows 11, Windows 10) over the whole monitor:
-/// in front they say nothing, what lies behind them counts.
+/// The task view and Alt+Tab (Windows 11, Windows 10), over the whole monitor.
+fn task_view(class: &str) -> bool {
+    matches!(class, "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame")
+}
+
+/// The desktop or the task view: in front they say nothing, what lies behind them counts.
 fn see_through(class: &str) -> bool {
-    matches!(class, "Progman" | "WorkerW" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame")
+    matches!(class, "Progman" | "WorkerW") || task_view(class)
 }
 
 /// `h` is another program's window over the whole monitor `screen` (None: the one it is on).
@@ -4098,6 +4109,11 @@ mod tests {
         // over the desktop or windows: the strip stays; over a full-screen video: it stays hidden
         assert!(!full_screen_there(front_of(false, true, false), false));
         assert!(full_screen_there(front_of(false, true, false), true));
+        // notifications wait while it is open over the video, not while the desktop of another
+        // monitor is in front, nor without a video
+        assert!(holds_front(Front::Elsewhere, true, true));
+        assert!(!holds_front(Front::Elsewhere, true, false));
+        assert!(!holds_front(Front::Elsewhere, false, true));
     }
 
     #[test]
