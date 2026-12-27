@@ -152,14 +152,12 @@ pub fn install() {
         return;
     }
     if !crate::admin::writable(&dir) {
-        // known before the download, and before the sensors are stopped for it
+        // known before the download
         set(State::Failed("access".into()));
         return;
     }
-    set(State::Busy(Step::Stopping));
+    set(State::Busy(Step::Download));
     spawn(move || {
-        // the sensor helper keeps its files open: stopped for the swap
-        crate::sensorhost::pause_and_wait();
         let staging = dir.join(STAGING);
         let mut result: Result<(), String> = Err("other".into());
         crate::lhm::run_helper(&["--app-download", &rel.url, &rel.sha256, &staging.to_string_lossy()], |parts| match parts {
@@ -173,6 +171,9 @@ pub fn install() {
             _ => {}
         });
         if result.is_ok() {
+            // the sensor helper keeps its files open: stopped for the swap, not for a slow download
+            set(State::Busy(Step::Stopping));
+            crate::sensorhost::pause_and_wait();
             set(State::Busy(Step::Install));
             // a portable copy only: an installed one is GimboStats.exe, and one still running under
             // the old name hands over to GimboStats.exe at its next start

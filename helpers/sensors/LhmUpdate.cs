@@ -546,8 +546,12 @@ static class LhmUpdate
                 if (resp.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Fail("net", "redirect to " + resp.ResponseUri.Scheme);
                 var buf = new byte[81920];
                 int n;
+                // the timeouts above are per read: a server that sends a few bytes a minute would
+                // keep the update busy for hours
+                var since = Stopwatch.StartNew();
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)
                 {
+                    if (since.Elapsed.TotalMinutes > 15) throw new Fail("net", "download too slow: " + url);
                     ms.Write(buf, 0, n);
                     if (ms.Length > max) throw new Fail("other", "download too large: " + url);
                 }
