@@ -2013,7 +2013,7 @@ impl App {
                 cells.push((*i, x, 0, *w));
                 x += w + gap;
             }
-            if cells.is_empty() { edge_l + edge_r } else { x - gap + edge_r }
+            if cells.is_empty() { taskbar::empty_len((edge_l, edge_r), fit_span.map(|f| f.1)) } else { x - gap + edge_r }
         };
 
         let (cw, ch) = if vertical { (thick.max(1), total.max(1)) } else { (total.max(1), h.max(1)) };
