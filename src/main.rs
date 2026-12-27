@@ -210,7 +210,7 @@ struct App {
     hover: Option<usize>,
     /// WM_MOUSELEAVE requested for the strip
     hover_tracked: bool,
-    /// Settings > General > "Show on all taskbars": the strips on the other displays' taskbars.
+    /// Settings > Taskbar > "Show on all taskbars": the strips on the other displays' taskbars.
     /// Each is swapped into the fields above while it is drawn or handles the mouse (`with_strip`)
     others: Vec<Strip>,
     /// which of `others` is swapped in right now (None: the main strip)
@@ -2982,7 +2982,7 @@ unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
     }
 }
 
-/// What Settings > Sensors shows about the helper.
+/// What Settings > Measuring and sensors shows about the helper.
 fn helper_state(m: &MetricsData) -> (bool, bool, bool, bool, bool) {
     (m.helper_enabled, m.helper_restarting, m.helper.running, m.helper.elevated, m.helper.pawnio)
 }
@@ -3250,7 +3250,7 @@ fn settings_message(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGE
     unsafe { MessageBoxW(owner, pcwstr(&text), pcwstr(&title), flags) }
 }
 
-/// Settings > Updates and info > Back up: the settings as they are into a file of the user's.
+/// Settings > General > Back up: the settings as they are into a file of the user's.
 fn config_export(owner: HWND) {
     let Some(path) = config_dialog(owner, true) else { return };
     let Some(doc) = with_app(|app| app.cfg.to_document().ok()).flatten() else { return };
@@ -3263,7 +3263,7 @@ fn config_export(owner: HWND) {
     }
 }
 
-/// Settings > Updates and info > Restore: a backup taken over (the old file kept as .bak). The
+/// Settings > General > Restore: a backup taken over (the old file kept as .bak). The
 /// administrator option stays as it is: it belongs to the logon task, not to the file.
 fn config_import(owner: HWND) {
     let Some(path) = config_dialog(owner, false) else { return };
@@ -3316,7 +3316,7 @@ fn told_when_locked(owner: HWND, done: Option<bool>) {
     }
 }
 
-/// Settings > Updates and info > Factory settings, after asking. Language, the administrator
+/// Settings > General > Factory settings, after asking. Language, the administrator
 /// option, window sizes and the update bookkeeping stay.
 fn config_reset(owner: HWND) {
     if settings_message(owner, &t("settings.reset_confirm"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES {

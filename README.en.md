@@ -93,11 +93,11 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 
 ![Taskbar](docs/images/en/settings-1.png)
 ![Widgets](docs/images/en/settings-2.png)
-![Detail panels](docs/images/en/settings-3.png)
-![Appearance with the colour picker open](docs/images/en/settings-4.png)
-![Sensors](docs/images/en/settings-5.png)
-![Notifications](docs/images/en/settings-6.png)
-![Privacy](docs/images/en/settings-7.png)
+![Detail windows](docs/images/en/settings-3.png)
+![Appearance](docs/images/en/settings-4.png)
+![Colours with the colour picker open](docs/images/en/settings-5.png)
+![Measuring and sensors](docs/images/en/settings-6.png)
+![Notifications](docs/images/en/settings-7.png)
 ![Updates and info](docs/images/en/settings-8.png)
 
 </details>

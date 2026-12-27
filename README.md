@@ -94,10 +94,10 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 ![Taskleiste](docs/images/de/settings-1.png)
 ![Widgets](docs/images/de/settings-2.png)
 ![Detailfenster](docs/images/de/settings-3.png)
-![Darstellung mit offenem Farbwähler](docs/images/de/settings-4.png)
-![Sensoren](docs/images/de/settings-5.png)
-![Benachrichtigungen](docs/images/de/settings-6.png)
-![Datenschutz](docs/images/de/settings-7.png)
+![Darstellung](docs/images/de/settings-4.png)
+![Farben mit offenem Farbwähler](docs/images/de/settings-5.png)
+![Messung und Sensoren](docs/images/de/settings-6.png)
+![Benachrichtigungen](docs/images/de/settings-7.png)
 ![Updates und Info](docs/images/de/settings-8.png)
 
 </details>

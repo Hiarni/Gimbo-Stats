@@ -96,7 +96,7 @@ by the MPL; together with these libraries it forms a "Larger Work" (MPL-2.0 §3.
 | HidSharp | 2.6.4 | Apache-2.0, Copyright 2010-2025 James F. Bellinger | https://www.zer7.com/software/hidsharp |
 | System.Memory, System.Buffers, System.CodeDom, System.Numerics.Vectors, System.Runtime.CompilerServices.Unsafe, System.Security.AccessControl, System.Security.Principal.Windows, System.Threading.AccessControl | 4.x–10.x | MIT, .NET Foundation | https://github.com/dotnet/runtime |
 
-The versions above are the ones shipped. After an update in Settings > Sensors the files in the
+The versions above are the ones shipped. After an update in Settings > Measuring and sensors the files in the
 `sensors` folder can be newer releases of the same packages, under the same licences.
 
 The licence texts are shipped in the `licenses\` folder: `MPL-2.0.txt`, `LGPL-2.1.txt`,

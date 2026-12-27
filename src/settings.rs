@@ -24,7 +24,7 @@ const PICKER_DIP: f32 = 146.0;
 /// Smallest window size in DIP: narrower, the alert rows overlap their labels; lower, the
 /// navigation column on the left and its links do not fit.
 pub const MIN_W_DIP: i32 = 820;
-pub const MIN_H_DIP: i32 = 530;
+pub const MIN_H_DIP: i32 = 560;
 
 pub enum Effect {
     Page(usize),
@@ -430,11 +430,16 @@ pub const PAGES: &[&str] = &[
     "settings.page_widgets",
     "settings.page_popups",
     "settings.page_appearance",
+    "settings.page_colors",
     "settings.page_sensors",
     "settings.page_alerts",
-    "settings.page_privacy",
     "settings.page_updates",
 ];
+/// Pages with a thin line above them in the navigation: the strip and its windows, the look,
+/// measuring and alerts, updates.
+const NAV_BREAKS: &[usize] = &[1, 4, 6, 8];
+/// Room a line in the navigation takes, in DIP.
+const NAV_BREAK_DIP: f32 = 9.0;
 /// The page of the widgets (the taskbar menu opens it).
 pub const PAGE_WIDGETS: usize = 2;
 /// The page of the app updates (a click on the update notification opens it).
@@ -1067,9 +1072,9 @@ impl Settings {
             2 => page_widgets(&mut ui, cfg, m),
             3 => page_popups(&mut ui, cfg, m),
             4 => page_appearance(&mut ui, cfg),
-            5 => page_sensors(&mut ui, cfg, m),
-            6 => page_alerts(&mut ui, cfg, m),
-            7 => page_privacy(&mut ui, cfg),
+            5 => page_colors(&mut ui, cfg),
+            6 => page_sensors(&mut ui, cfg, m),
+            7 => page_alerts(&mut ui, cfg, m),
             _ => page_updates(&mut ui, cfg),
         }
         ui.end_group();
@@ -1089,7 +1094,7 @@ impl Settings {
         }
         self.bar.draw(&mut self.canvas, th.scale, th.text, w, 0, h, self.content_h + bottom, self.scroll, hover);
         // never shorter than the navigation with the links under it (a short page like Updates)
-        let nav_h = th.s(64.0 + PAGES.len() as f32 * 38.0 + 80.0);
+        let nav_h = th.s(64.0 + PAGES.len() as f32 * 38.0 + NAV_BREAKS.len() as f32 * NAV_BREAK_DIP + 80.0);
         self.fit.apply(self.hwnd, (self.content_h + bottom).max(nav_h), h);
         if !present {
             return;
@@ -1103,6 +1108,10 @@ impl Settings {
         let mut y = th.s(64.0);
         let item_h = th.s(36.0);
         for (i, key) in PAGES.iter().enumerate() {
+            if NAV_BREAKS.contains(&i) {
+                self.canvas.fill_rect(th.s(22.0), y + th.s(3.0), nav - th.s(44.0), th.s(1.0).max(1), th.text.alpha(0.12));
+                y += th.s(NAV_BREAK_DIP);
+            }
             let r = RECT { left: th.s(8.0), top: y, right: nav - th.s(8.0), bottom: y + item_h };
             let hovered = hover.is_some_and(|(mx, my)| mx >= r.left && mx < r.right && my >= r.top && my < r.bottom);
             if i == self.page || hovered {
@@ -1852,6 +1861,7 @@ fn cfg_fx(f: impl Fn(&mut Config) + 'static) -> Effect {
     Effect::Cfg(Box::new(f))
 }
 
+/// Start, language, the backup of the settings and their files.
 fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     ui.heading(&t("settings.page_general"));
     ui.group(&t("settings.start"));
@@ -1877,16 +1887,22 @@ fn page_general(ui: &mut Ui, cfg: &Config, autostart: bool) {
     let current = if cfg.language == "auto" { t("menu.lang_system") } else { crate::i18n::LOCALES.iter().find(|l| l.0 == cfg.language).map(|l| l.1.to_string()).unwrap_or_default() };
     ui.button(Some(r), &format!("{current}  \u{25BE}"), Effect::LanguageMenu);
 
-    ui.group(&t("settings.measuring"));
-    let r = ui.row(&t("menu.update_interval"), &t("settings.interval_desc"));
-    let sel = crate::config::INTERVALS.iter().position(|v| *v == cfg.update_ms);
-    ui.segmented(r, &crate::config::INTERVALS.iter().map(|ms| crate::interval_title(*ms)).collect::<Vec<_>>(), sel, crate::config::INTERVALS.iter().map(|ms| {
-        let v = *ms;
-        cfg_fx(move |c| c.update_ms = v)
-    }).collect());
-    let r = ui.row(&t("settings.cpu_utility"), &t("settings.cpu_utility_desc"));
-    let on = cfg.cpu_utility;
-    ui.toggle(r, on, cfg_fx(move |c| c.cpu_utility = !on));
+    ui.group(&t("settings.backup_group"));
+    let r = ui.row(&t("settings.backup"), &t("settings.backup_desc"));
+    ui.button(Some(r), &t("settings.backup_button"), Effect::ConfigExport);
+    let r = ui.row(&t("settings.restore"), &t("settings.restore_desc"));
+    ui.button(Some(r), &t("settings.restore_button"), Effect::ConfigImport);
+    let r = ui.row(&t("settings.reset"), &t("settings.reset_desc"));
+    ui.button(Some(r), &t("settings.reset_button"), Effect::ConfigReset);
+
+    ui.group(&t("settings.files"));
+    let r = ui.row(&t("settings.config_edit"), &t("settings.config_file_desc"));
+    ui.button(Some(r), &t("settings.open"), Effect::OpenText(Config::path().display().to_string()));
+    let dir = crate::util::config_dir();
+    let r = ui.row(&t("settings.config_folder"), &dir.display().to_string());
+    ui.button(Some(r), &t("settings.open"), Effect::Open(dir.display().to_string()));
+    let r = ui.row(&t("settings.log"), &t("settings.log_desc"));
+    ui.button(Some(r), &t("settings.open"), Effect::OpenText(crate::util::log_path().display().to_string()));
 }
 
 /// Where the strip sits, how its widgets look and the room around them.
@@ -1934,8 +1950,7 @@ fn page_taskbar(ui: &mut Ui, cfg: &Config) {
     gap_row(ui, &t("settings.edge_right"), &t("settings.edge_right_desc"), cfg.edge_right, crate::config::EDGE_MAX, |c| &mut c.edge_right);
 }
 
-/// Updates of Gimbo Stats, its settings file (open, back up, restore, reset), the folder and
-/// log, and the licences.
+/// Updates of Gimbo Stats, what changed, every connection it makes, and the licences.
 fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_updates"));
     ui.group(&t("settings.updates"));
@@ -1953,23 +1968,10 @@ fn page_updates(ui: &mut Ui, cfg: &Config) {
     ui.disabled = false;
     changelog(ui);
 
-    ui.group(&t("settings.config_file"));
-    let path = Config::path();
-    let r = ui.row(&t("settings.config_edit"), &t("settings.config_file_desc"));
-    ui.button(Some(r), &t("settings.open"), Effect::OpenText(path.display().to_string()));
-    let r = ui.row(&t("settings.backup"), &t("settings.backup_desc"));
-    ui.button(Some(r), &t("settings.backup_button"), Effect::ConfigExport);
-    let r = ui.row(&t("settings.restore"), &t("settings.restore_desc"));
-    ui.button(Some(r), &t("settings.restore_button"), Effect::ConfigImport);
-    let r = ui.row(&t("settings.reset"), &t("settings.reset_desc"));
-    ui.button(Some(r), &t("settings.reset_button"), Effect::ConfigReset);
-
-    ui.group(&t("settings.folders"));
-    let dir = crate::util::config_dir();
-    let r = ui.row(&t("settings.config_folder"), &dir.display().to_string());
-    ui.button(Some(r), &t("settings.open"), Effect::Open(dir.display().to_string()));
-    let r = ui.row(&t("settings.log"), &t("settings.log_desc"));
-    ui.button(Some(r), &t("settings.open"), Effect::OpenText(crate::util::log_path().display().to_string()));
+    ui.group_with(&t("settings.privacy"), &t("settings.privacy_desc"));
+    for (title, desc) in [("settings.net_updates", "settings.net_updates_desc"), ("settings.net_lhm", "settings.net_lhm_desc"), ("settings.net_ip", "settings.net_ip_desc"), ("settings.net_ping", "settings.net_ping_desc")] {
+        ui.row_ex(&t(title), &t(desc), 0, 0);
+    }
 
     ui.group_with(&t("settings.about"), &tf("settings.about_text", &[("v", crate::util::VERSION)]));
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
@@ -2133,6 +2135,7 @@ fn gap_row(ui: &mut Ui, title: &str, desc: &str, value: u32, max: u32, field: fn
     slider_row(ui, title, desc, &format!("{value} px"), value, 0, max, field);
 }
 
+/// Theme, animations, the font and the text sizes.
 fn page_appearance(ui: &mut Ui, cfg: &Config) {
     ui.heading(&t("settings.page_appearance"));
     ui.group(&t("settings.design"));
@@ -2144,17 +2147,12 @@ fn page_appearance(ui: &mut Ui, cfg: &Config) {
         cfg_fx(move |c| c.theme = v.clone())
     }).collect());
 
-    let sw = ui.swatches_w();
-    let r = ui.color_row(&t("menu.accent_colour"), "", ColorTarget::Accent, sw);
-    ui.swatches(r, &cfg.accent);
-
     // Windows' own switch wins: say so instead of showing a setting that does nothing
     let desc = if crate::anim::system_enabled() { t("settings.animations_desc") } else { format!("{} {}", t("settings.animations_desc"), t("settings.animations_windows_off")) };
     let r = ui.row(&t("settings.animations"), &desc);
     let on = cfg.animations;
     ui.toggle(r, on, cfg_fx(move |c| c.animations = !on));
 
-    // text: the family, then every area on its own, titles and small print on top of that
     ui.group(&t("settings.font"));
     // installed families of the list, plus a family set in config.toml
     let mut families: Vec<String> = crate::FONT_FAMILIES.iter().filter(|f| f.is_empty() || crate::canvas::font_installed(f)).map(|f| f.to_string()).collect();
@@ -2169,6 +2167,8 @@ fn page_appearance(ui: &mut Ui, cfg: &Config) {
     let shown = if cfg.font_family.is_empty() { t("settings.font_default") } else { cfg.font_family.clone() };
     let r = ui.row(&t("settings.font_family"), "");
     ui.stepper_w(r, 0, 150.0, ("\u{2039}", "\u{203A}"), &shown, pick(cur + families.len() - 1), pick(cur + 1));
+    // every area on its own, titles and small print on top of that
+    ui.group(&t("settings.font_sizes"));
     size_row(ui, &t("settings.size_taskbar"), &t("settings.font_size_desc"), cfg.font_scale, 2.0, |c| &mut c.font_scale);
     size_row(ui, &t("settings.size_popup"), &t("settings.size_popup_desc"), cfg.popup_font_scale, 2.0, |c| &mut c.popup_font_scale);
     size_row(ui, &t("settings.size_traffic"), &t("settings.size_traffic_desc"), cfg.traffic_font_scale, 2.0, |c| &mut c.traffic_font_scale);
@@ -2176,23 +2176,9 @@ fn page_appearance(ui: &mut Ui, cfg: &Config) {
     size_row(ui, &t("settings.size_titles"), &t("settings.size_titles_desc"), cfg.title_font_scale, 1.5, |c| &mut c.title_font_scale);
     size_row(ui, &t("settings.size_small"), &t("settings.size_small_desc"), cfg.small_font_scale, 1.5, |c| &mut c.small_font_scale);
 
-    // own text colours: automatic follows the light or dark taskbar
-    ui.group(&t("settings.text_colors"));
-    let auto = vec![t("settings.color_auto")];
-    for (title, desc, target, value, start) in [
-        (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
-        // the picker starts at what "Automatic" shows: values in the text colour, averages grey
-        (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, ui.t.text),
-        (t("settings.color_stats"), t("settings.color_stats_desc"), ColorTarget::Stats, &cfg.stats_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
-    ] {
-        let own = Color::from_hex(value);
-        let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));
-        ui.color_choice(r, &auto, own.is_none().then_some(0), own, target, start, vec![cfg_fx(move |c| target.reset(c))]);
-    }
 }
 
-/// The windows that open from the strip: their look, the process lists, own names, the CPU
-/// cores and the drives of the disk window.
+/// The windows that open from the strip: what all of them share, then one group per window.
 fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_popups"));
     ui.group(&t("settings.window"));
@@ -2213,7 +2199,7 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     }
 
     // own short names in the titles; empty = what Windows reports (shown as the placeholder)
-    ui.group_with(&t("settings.names"), &t("settings.names_desc"));
+    ui.group_with(&t("settings.cpu_gpu"), &t("settings.names_desc"));
     let r = ui.row(&t("settings.name_cpu"), "");
     let cpu = if m.cpu_name.is_empty() { t("popup.cpu") } else { m.cpu_name.clone() };
     ui.text_field(r, Field::CpuName, &cfg.cpu_name, &cpu);
@@ -2223,7 +2209,6 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
 
     // only where the cores fall into groups (P/E cores, several sockets): else they do nothing
     if m.cpu_breaks().contains(&true) {
-        ui.group(&t("module.cpu"));
         let hybrid = m.cpu_hybrid();
         let r = ui.row(&t(if hybrid { "menu.show_pe_splitter" } else { "menu.show_splitter" }), "");
         let on = cfg.split_pe_cores;
@@ -2234,6 +2219,19 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             ui.toggle(r, on, cfg_fx(move |c| c.group_pe_cores = !on));
         }
     }
+
+    // both connect to the internet, and only while the network window is open
+    ui.group(&t("module.network"));
+    let r = ui.row(&t("settings.ping"), &t("settings.ping_desc"));
+    let hosts = ["", "1.1.1.1", "8.8.8.8"];
+    let sel = hosts.iter().position(|h| *h == cfg.ping_host);
+    ui.segmented(r, &[t("settings.off"), "1.1.1.1".into(), "8.8.8.8".into()], sel, hosts.iter().map(|h| {
+        let v = h.to_string();
+        cfg_fx(move |c| c.ping_host = v.clone())
+    }).collect());
+    let r = ui.row(&t("settings.external_ip"), &t("settings.external_ip_desc"));
+    let on = cfg.external_ip;
+    ui.toggle(r, on, cfg_fx(move |c| c.external_ip = !on));
 
     // the disk window: how many drives it lists before folding, and which ones
     ui.group(&t("module.disk"));
@@ -2259,7 +2257,7 @@ fn page_popups(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.note(&t("settings.disks_shown_note"));
 }
 
-/// How many processes the lists of the detail panels show.
+/// How many processes the lists of the detail windows show.
 fn top_rows_row(ui: &mut Ui, value: u32) {
     slider_row(ui, &t("menu.top_processes"), &t("settings.top_desc"), &value.to_string(), value, 1, crate::config::TOP_MAX, |c| &mut c.top_processes);
 }
@@ -2270,6 +2268,7 @@ fn disk_rows_row(ui: &mut Ui, value: u32) {
     slider_row(ui, &t("settings.disk_rows"), &t("settings.disk_rows_desc"), &label, value, 1, crate::config::DISK_ROWS_MAX, |c| &mut c.disk_rows);
 }
 
+/// Which widgets the strip shows, and their order.
 fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_widgets"));
     ui.note(&t("settings.widgets_desc"));
@@ -2335,6 +2334,10 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             x -= bw + ui.t.s(6.0);
         }
     }
+    if vertical {
+        ui.end_group();
+        ui.note(&t("settings.stretch_note"));
+    }
     if crate::widgets::CATALOG.iter().any(|(_, name, _)| !cfg.widgets.iter().any(|w| w == name)) {
         ui.group(&t("settings.available"));
     }
@@ -2354,7 +2357,17 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
             ui.button(Some(r), &t("settings.add"), cfg_fx(move |c| crate::widgets::toggle_widget(&mut c.widgets, &nm)));
         }
     }
-    ui.group(&t("settings.colors"));
+}
+
+/// Every colour: the accent, the widgets and charts by module, the text.
+fn page_colors(ui: &mut Ui, cfg: &Config) {
+    ui.heading(&t("settings.page_colors"));
+    ui.group(&t("menu.accent"));
+    let sw = ui.swatches_w();
+    let r = ui.color_row(&t("menu.accent_colour"), "", ColorTarget::Accent, sw);
+    ui.swatches(r, &cfg.accent);
+
+    ui.group(&t("settings.widget_colors"));
     for k in crate::widgets::MODULES {
         if *k == Kind::Battery {
             continue;
@@ -2408,9 +2421,41 @@ fn page_widgets(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         ui.hit_keep(rr, Effect::OpenPickerShown(target, col));
         x -= ui.t.s(8.0);
     }
-    if vertical {
-        ui.end_group();
-        ui.note(&t("settings.stretch_note"));
+
+    // own text colours: automatic follows the light or dark taskbar
+    ui.group(&t("settings.text_colors"));
+    let auto = vec![t("settings.color_auto")];
+    for (title, desc, target, value, start) in [
+        (t("settings.color_values"), t("settings.color_values_desc"), ColorTarget::Text, &cfg.text_color, ui.t.text),
+        // the picker starts at what "Automatic" shows: values in the text colour, averages grey
+        (t("settings.color_small"), t("settings.color_small_desc"), ColorTarget::Small, &cfg.small_text_color, ui.t.text),
+        (t("settings.color_stats"), t("settings.color_stats_desc"), ColorTarget::Stats, &cfg.stats_text_color, if ui.t.light { Color::rgb(0x6B, 0x6B, 0x6B) } else { Color::rgb(0xA0, 0xA0, 0xA0) }),
+    ] {
+        let own = Color::from_hex(value);
+        let r = ui.color_row(&title, &desc, target, ui.t.s(260.0));
+        ui.color_choice(r, &auto, own.is_none().then_some(0), own, target, start, vec![cfg_fx(move |c| target.reset(c))]);
+    }
+}
+
+/// Group and place of a rule on the page of the notifications.
+fn alert_place(metric: Metric) -> (&'static str, u8) {
+    const LOAD: &str = "settings.alerts_load";
+    const STORAGE: &str = "settings.alerts_storage";
+    const BATTERY: &str = "settings.alerts_battery";
+    const CAPTURE: &str = "settings.alerts_capture";
+    match metric {
+        Metric::CpuLoad => (LOAD, 0),
+        Metric::CpuTemp => (LOAD, 1),
+        Metric::GpuLoad => (LOAD, 2),
+        Metric::GpuTemp => (LOAD, 3),
+        Metric::MemUsage => (STORAGE, 4),
+        Metric::MemGrowth => (STORAGE, 5),
+        Metric::DiskTemp => (STORAGE, 6),
+        Metric::DiskFree => (STORAGE, 7),
+        Metric::BatteryLevel => (BATTERY, 8),
+        Metric::BatteryCharged => (BATTERY, 9),
+        Metric::MicInUse => (CAPTURE, 10),
+        Metric::CameraInUse => (CAPTURE, 11),
     }
 }
 
@@ -2422,8 +2467,16 @@ fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     let r = ui.row(&t("settings.windows_notifications"), &desc);
     let on = cfg.windows_notifications;
     ui.toggle(r, on, cfg_fx(move |c| c.windows_notifications = !on));
-    ui.group(&t("settings.rules"));
-    for (i, rule) in cfg.alerts.iter().enumerate() {
+    // by subject, whatever the order in the file; `i` stays the index there
+    let mut rules: Vec<_> = cfg.alerts.iter().enumerate().collect();
+    rules.sort_by_key(|(_, rule)| alert_place(rule.metric).1);
+    let mut shown = "";
+    for (i, rule) in rules {
+        let group = alert_place(rule.metric).0;
+        if group != shown {
+            ui.group(&t(group));
+            shown = group;
+        }
         // "not measured" only where the machine cannot give the value: drive temperatures are
         // read only while the rule is on, and "charged" counts only while plugged in
         let measured = match rule.metric {
@@ -2541,26 +2594,21 @@ fn lhm_update(ui: &mut Ui) {
     }
 }
 
-fn page_privacy(ui: &mut Ui, cfg: &Config) {
-    ui.heading(&t("settings.page_privacy"));
-    ui.note(&t("settings.privacy_desc"));
-    ui.group(&t("settings.connections"));
-    let r = ui.row(&t("settings.ping"), &t("settings.ping_desc"));
-    let hosts = ["", "1.1.1.1", "8.8.8.8"];
-    let sel = hosts.iter().position(|h| *h == cfg.ping_host);
-    ui.segmented(r, &[t("settings.off"), "1.1.1.1".into(), "8.8.8.8".into()], sel, hosts.iter().map(|h| {
-        let v = h.to_string();
-        cfg_fx(move |c| c.ping_host = v.clone())
-    }).collect());
-    let r = ui.row(&t("settings.external_ip"), &t("settings.external_ip_desc"));
-    let on = cfg.external_ip;
-    ui.toggle(r, on, cfg_fx(move |c| c.external_ip = !on));
-}
-
+/// How the values are measured, the sensor helper, and what missing values need.
 fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     ui.heading(&t("settings.page_sensors"));
-    ui.note(&t("settings.sensors_desc"));
-    ui.group(&t("settings.helper"));
+    ui.group(&t("settings.measuring"));
+    let r = ui.row(&t("menu.update_interval"), &t("settings.interval_desc"));
+    let sel = crate::config::INTERVALS.iter().position(|v| *v == cfg.update_ms);
+    ui.segmented(r, &crate::config::INTERVALS.iter().map(|ms| crate::interval_title(*ms)).collect::<Vec<_>>(), sel, crate::config::INTERVALS.iter().map(|ms| {
+        let v = *ms;
+        cfg_fx(move |c| c.update_ms = v)
+    }).collect());
+    let r = ui.row(&t("settings.cpu_utility"), &t("settings.cpu_utility_desc"));
+    let on = cfg.cpu_utility;
+    ui.toggle(r, on, cfg_fx(move |c| c.cpu_utility = !on));
+
+    ui.group_with(&t("settings.helper"), &t("settings.sensors_desc"));
     let available = crate::sensorhost::helper_path().is_some();
     let desc = if available { t("settings.lhm_desc") } else { format!("{} {}", t("settings.lhm_desc"), t("settings.helper_missing")) };
     let r = ui.row(&t("settings.lhm"), &desc);
@@ -2578,10 +2626,6 @@ fn page_sensors(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
     };
     ui.row(&t("settings.status"), &text);
     lhm_update(ui);
-    ui.end_group();
-    if on {
-        ui.note(&t("settings.lhm_admin_disabled"));
-    }
     ui.group_with(&t("popup.why_missing"), &t("settings.pawnio_long"));
     let r = ui.row("PawnIO", &t("settings.pawnio_what"));
     ui.button(Some(r), &t("settings.open_site"), Effect::Open("https://pawnio.eu".to_string()));
