@@ -144,7 +144,7 @@ impl Net {
                 let alias = String::from_utf16_lossy(&r.Alias).trim_end_matches('\0').to_string();
                 let description = String::from_utf16_lossy(&r.Description).trim_end_matches('\0').to_string();
                 let len = (r.PhysicalAddressLength as usize).min(r.PhysicalAddress.len());
-                let mac = r.PhysicalAddress[..len].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":");
+                let mac = mac_text(&r.PhysicalAddress[..len]);
                 let up = r.OperStatus == IfOperStatusUp;
                 // (u64::MAX: the driver does not know, Bluetooth or some tethering)
                 let speed = if up && r.TransmitLinkSpeed != u64::MAX { r.TransmitLinkSpeed } else { 0 };
@@ -269,9 +269,7 @@ impl Net {
         let ips = ipv4_table();
         let wifi = wifi_info();
         for i in &mut self.ifaces {
-            let (ip, gw) = ips.get(&i.luid).cloned().unwrap_or_default();
-            i.ip = ip;
-            i.gateway = gw;
+            (i.ip, i.gateway) = address_of(&ips, i.luid, &i.mac);
             let w = if i.kind == "Wi-Fi" { wifi.get(&i.guid).cloned().unwrap_or_default() } else { WifiInfo::default() };
             i.ssid = w.ssid;
             // "802.11ax, 5 GHz"
@@ -280,7 +278,8 @@ impl Net {
         match &self.busiest {
             Some((luid, alias)) => {
                 self.iface_name = alias.clone();
-                (self.iface_ip, self.iface_gateway) = ips.get(luid).cloned().unwrap_or_default();
+                let mac = self.ifaces.iter().find(|i| i.luid == *luid).map_or("", |i| i.mac.as_str());
+                (self.iface_ip, self.iface_gateway) = address_of(&ips, *luid, mac);
             }
             None => {
                 self.iface_name.clear();
@@ -291,9 +290,31 @@ impl Net {
     }
 }
 
-/// luid -> (the IPv4 addresses of every adapter, comma separated; its IPv4 default gateway).
-pub fn ipv4_table() -> HashMap<u64, (String, String)> {
-    let mut out: HashMap<u64, (String, String)> = HashMap::new();
+/// "AA:BB:CC:DD:EE:FF"
+fn mac_text(b: &[u8]) -> String {
+    b.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+}
+
+/// The IPv4 configuration of an adapter.
+#[derive(Default)]
+struct Ipv4 {
+    mac: String,
+    /// comma separated
+    ip: String,
+    gateway: String,
+}
+
+/// IP and gateway of the card `luid`. Behind an external Hyper-V switch the card itself has none:
+/// they are on the virtual adapter that took over its MAC address.
+fn address_of(table: &HashMap<u64, Ipv4>, luid: u64, mac: &str) -> (String, String) {
+    let own = table.get(&luid).filter(|a| !a.ip.is_empty());
+    let found = own.or_else(|| table.values().find(|a| !mac.is_empty() && a.mac == mac && !a.ip.is_empty()));
+    found.map(|a| (a.ip.clone(), a.gateway.clone())).unwrap_or_default()
+}
+
+/// luid -> the IPv4 configuration of every adapter.
+fn ipv4_table() -> HashMap<u64, Ipv4> {
+    let mut out: HashMap<u64, Ipv4> = HashMap::new();
     unsafe {
         let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS;
         let mut size = 16 * 1024u32;
@@ -309,13 +330,16 @@ pub fn ipv4_table() -> HashMap<u64, (String, String)> {
         let mut p = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
         while !p.is_null() {
             let a = &*p;
+            let len = (a.PhysicalAddressLength as usize).min(a.PhysicalAddress.len());
+            let entry = out.entry(a.Luid.Value).or_default();
+            entry.mac = mac_text(&a.PhysicalAddress[..len]);
             let mut u = a.FirstUnicastAddress;
             while !u.is_null() {
                 let sa = (*u).Address.lpSockaddr;
                 if !sa.is_null() && (*sa).sa_family == AF_INET {
                     let sin = &*(sa as *const SOCKADDR_IN);
                     let b = sin.sin_addr.S_un.S_un_b;
-                    let e: &mut String = &mut out.entry(a.Luid.Value).or_default().0;
+                    let e = &mut entry.ip;
                     if !e.is_empty() {
                         e.push_str(", ");
                     }
@@ -329,7 +353,7 @@ pub fn ipv4_table() -> HashMap<u64, (String, String)> {
                 let sa = (*g).Address.lpSockaddr;
                 if !sa.is_null() && (*sa).sa_family == AF_INET {
                     let b = (*(sa as *const SOCKADDR_IN)).sin_addr.S_un.S_un_b;
-                    out.entry(a.Luid.Value).or_default().1 = format!("{}.{}.{}.{}", b.s_b1, b.s_b2, b.s_b3, b.s_b4);
+                    entry.gateway = format!("{}.{}.{}.{}", b.s_b1, b.s_b2, b.s_b3, b.s_b4);
                     break;
                 }
                 g = (*g).Next;
@@ -456,6 +480,23 @@ pub fn watch(hwnd: HWND) {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_card_behind_a_virtual_switch_shows_the_address_of_its_twin() {
+        let of = |mac: &str, ip: &str, gateway: &str| Ipv4 { mac: mac.into(), ip: ip.into(), gateway: gateway.into() };
+        let table = HashMap::from([(1, of("AA:01", "", "")), (2, of("AA:01", "10.0.0.2/24", "10.0.0.1")), (3, of("BB:02", "172.16.0.1/20", "")), (4, of("", "10.8.0.2/24", ""))]);
+        assert_eq!(address_of(&table, 1, "AA:01"), ("10.0.0.2/24".to_string(), "10.0.0.1".to_string()));
+        // its own address first; no address of an adapter that has nothing to do with it
+        assert_eq!(address_of(&table, 3, "BB:02").0, "172.16.0.1/20");
+        assert_eq!(address_of(&table, 5, "CC:03"), Default::default());
+        assert_eq!(address_of(&table, 5, ""), Default::default());
+    }
+
+    #[test]
+    fn this_pc_has_an_address() {
+        // (a build machine without a network has none; the loopback address is always there)
+        assert!(ipv4_table().values().any(|a| a.ip.starts_with("127.0.0.1")));
+    }
 
     fn one(rx: u64) -> HashMap<u64, IfaceSample> {
         let s = IfaceSample { guid: GUID::zeroed(), alias: "eth".into(), description: "NIC".into(), kind: "Ethernet", up: true, rx, tx: 0, mac: String::new(), speed: 0 };
