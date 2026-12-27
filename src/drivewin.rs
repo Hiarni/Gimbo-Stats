@@ -211,11 +211,12 @@ pub struct DriveWin {
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
     tips: Vec<(RECT, String)>,
-    /// since when the first SMART values are awaited (None: some were there)
+    /// since when the window waits for SMART values (None: opened anew, or the helper starts)
     awaited: Option<std::time::Instant>,
 }
 
-/// Why there are no SMART values to show for a drive. `awaited`: the first reading is under way.
+/// Why there are no SMART values to show for a drive. `awaited`: the drives are being read, one
+/// after the other (a sleeping one answers long after the first).
 fn no_values(m: &MetricsData, awaited: bool) -> String {
     if !m.helper_enabled || crate::popup::helper_failing(m) {
         crate::popup::helper_status(m, m.helper_enabled)
@@ -223,7 +224,7 @@ fn no_values(m: &MetricsData, awaited: bool) -> String {
         t("popup.collecting")
     } else if !m.helper.elevated {
         t("drives.needs_admin")
-    } else if awaited && m.smart.is_empty() {
+    } else if awaited {
         t("popup.collecting")
     } else {
         t("drives.no_smart")
@@ -280,6 +281,9 @@ impl DriveWin {
             self.selected = select;
             self.selected_model = None;
         }
+        if !self.page.visible {
+            self.awaited = None;
+        }
         if self.page.open(&t("drives.title"), light, cfg.traffic_font_scale, &cfg.drives_window) {
             self.render(base, cfg, m, false);
         }
@@ -331,7 +335,7 @@ impl DriveWin {
             self.selected = None;
         }
         // the helper reads the drives only once this window is open: that can take half a minute
-        let awaited = if !m.smart.is_empty() || crate::popup::sensors_pending(m) {
+        let awaited = if crate::popup::sensors_pending(m) {
             self.awaited = None;
             true
         } else {
@@ -770,9 +774,11 @@ mod tests {
         assert_eq!(no_values(&m(true, HelperInfo::default(), 0), true), t("popup.collecting"));
         assert_eq!(no_values(&m(true, HelperInfo { elevated: false, ..full() }, 0), true), t("drives.needs_admin"));
         assert_eq!(no_values(&m(true, full(), 0), true), t("popup.collecting"));
-        // nothing for a minute, or values of other drives only: this one has none
+        // others have answered: this one may still be waking up
+        assert_eq!(no_values(&m(true, full(), 1), true), t("popup.collecting"));
+        // nothing for a minute: it has none
         assert_eq!(no_values(&m(true, full(), 0), false), t("drives.no_smart"));
-        assert_eq!(no_values(&m(true, full(), 1), true), t("drives.no_smart"));
+        assert_eq!(no_values(&m(true, full(), 1), false), t("drives.no_smart"));
     }
 
     #[test]
