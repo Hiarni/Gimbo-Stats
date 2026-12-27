@@ -138,7 +138,7 @@ fn put(files: &[(&str, &[u8])], id: &str, dir: &Path, own: bool, keep_newer: boo
 }
 
 /// `update::replace`, tried again for a moment while a virus scanner looks at the file.
-fn replace_retry(new: &Path, to: &Path) -> std::io::Result<Option<PathBuf>> {
+pub(crate) fn replace_retry(new: &Path, to: &Path) -> std::io::Result<Option<PathBuf>> {
     for _ in 0..4 {
         match crate::update::replace(new, to) {
             // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
@@ -147,6 +147,21 @@ fn replace_retry(new: &Path, to: &Path) -> std::io::Result<Option<PathBuf>> {
         }
     }
     crate::update::replace(new, to)
+}
+
+/// Removes what was unpacked into `dir`, a folder that holds other things too.
+pub fn remove_from(dir: &Path) {
+    if !dir.join("sensors").join(STAMP).is_file() {
+        return;
+    }
+    for (name, data) in FILES.iter().filter(|(n, _)| !n.contains('/')) {
+        if std::fs::read(dir.join(name)).is_ok_and(|d| d == *data) {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+    }
+    for sub in ["sensors", "licenses"] {
+        let _ = std::fs::remove_dir_all(dir.join(sub));
+    }
 }
 
 /// Written to the disk itself: a power cut must not leave a file full of zeros behind the stamp.

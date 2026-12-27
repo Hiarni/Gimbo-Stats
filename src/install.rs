@@ -218,8 +218,52 @@ fn copy_files(exe: &Path, dir: &Path) -> std::io::Result<u64> {
     // this user-writable folder with those rights; the update can be repeated in the settings
     size += crate::pack::install_into(dir, !crate::admin::is_elevated())?;
     // the program last: a failed copy keeps the old one, not a new program with an old helper
-    size += copy_retry(exe, &dir.join(crate::util::EXE))?;
+    size += put_program(exe, &dir.join(crate::util::EXE))?;
     Ok(size)
+}
+
+/// Copied beside `to` first and then renamed: a full disk or a power cut leaves the old program whole.
+fn put_program(exe: &Path, to: &Path) -> std::io::Result<u64> {
+    let new = to.with_extension("exe.new");
+    let done = copy_retry(exe, &new).and_then(|size| crate::pack::replace_retry(&new, to).map(|old| (size, old)));
+    match done {
+        Ok((size, old)) => {
+            // (one still in use goes with the cleanup of the next start)
+            drop(old.map(std::fs::remove_file));
+            Ok(size)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&new);
+            Err(e)
+        }
+    }
+}
+
+/// The Run entry starts another copy that is still there (a portable one): not this one's to remove.
+fn autostart_of_other(target: &Path, installed: &Path) -> bool {
+    target.is_file() && !target.parent().is_some_and(|p| same_dir(p, installed))
+}
+
+/// The user agreed to lose settings, log and statistics. `chosen`: the folder is one the user
+/// picked (`GIMBO_STATS_HOME`), which may hold anything else: only our files go.
+fn remove_settings(dir: &Path, chosen: bool) {
+    if !chosen {
+        let _ = std::fs::remove_dir_all(dir);
+        return;
+    }
+    crate::pack::remove_from(dir);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        let kept_aside = name.starts_with("config-2") && (name.ends_with(".bak") || name.ends_with(".bad"));
+        let ours = ["config.toml", "config.toml.bad", "config.toml.tmp", "gimbostats.log", "gimbostats.log.old"].contains(&name.as_str())
+            || ["traffic.csv", "traffic.csv.tmp", "traffic.csv.bak", "traffic.csv.bad"].contains(&name.as_str())
+            || name.starts_with("notify-icon") && name.ends_with(".png");
+        if ours || kept_aside {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    // only when nothing else is in it
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// The package's helper config names only its own library versions: rewritten for the kept ones.
@@ -380,6 +424,7 @@ pub fn uninstall(quiet: bool) {
         return;
     }
     close_running();
+    let other = crate::util::run_entry_target().map(PathBuf::from).filter(|p| autostart_of_other(p, &installed_dir()));
     // the Run entry, and the logon task of the administrator option (Windows asks once)
     crate::admin::refresh_task();
     // the logon task of another copy in Program Files is that copy's, not this one's
@@ -388,6 +433,10 @@ pub fn uninstall(quiet: bool) {
         crate::util::set_run_entry(None, false);
     } else {
         crate::admin::set_autostart(false, crate::config::Config::load_readonly().run_as_admin, None, windows::Win32::Foundation::HWND::default());
+    }
+    if let Some(exe) = other {
+        crate::log!("uninstall: {} keeps starting with Windows", exe.display());
+        crate::util::set_run_entry(Some(&exe), true);
     }
     // prompt declined: the task would start whatever is put at this path later, elevated
     if !keep_task && crate::admin::task_present() {
@@ -409,7 +458,7 @@ pub fn uninstall(quiet: bool) {
     // logged before: the log lives in the settings folder and would bring it back
     crate::log!("uninstalled");
     if !quiet && message(&t("install.remove_settings"), MB_YESNO | MB_ICONQUESTION) == IDYES {
-        let _ = std::fs::remove_dir_all(crate::util::config_dir());
+        remove_settings(&crate::util::config_dir(), std::env::var_os("GIMBO_STATS_HOME").is_some());
     }
     if !quiet {
         message(&t("install.removed"), MB_OK | MB_ICONINFORMATION);
@@ -482,6 +531,59 @@ mod redirect_tests {
         for (name, data) in crate::pack::FILES {
             assert!(std::fs::read(to.join(name)).is_ok_and(|f| f == *data), "{name}");
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_copied_leaves_the_old_one() {
+        let d = std::env::temp_dir().join(format!("gs-program-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (from, to) = (d.join("new.exe"), d.join(crate::util::EXE));
+        std::fs::write(&to, "old").unwrap();
+        let names = || std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        // the copy breaks off: nothing to read there
+        assert!(super::put_program(&from, &to).is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "old");
+        assert_eq!(names(), [crate::util::EXE]);
+        std::fs::write(&from, "program").unwrap();
+        assert_eq!(super::put_program(&from, &to).unwrap(), 7);
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "program");
+        assert_eq!(names().len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_our_files_leave_a_folder_the_user_chose() {
+        let d = std::env::temp_dir().join(format!("gs-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sensors")).unwrap();
+        let foreign = ["Brief.docx", "config.json", "config-alt.bak", "LICENSE.txt", "sensors/plan.txt"];
+        let ours = ["config.toml", "config.toml.bad", "config-20261227-101500.bak", "traffic.csv", "traffic.csv.bak", "GimboStats.log", "GimboStats.log.old", "notify-icon-v3.png"];
+        for f in foreign.iter().chain(&ours) {
+            std::fs::write(d.join(f), "x").unwrap();
+        }
+        super::remove_settings(&d, true);
+        for f in foreign {
+            assert!(d.join(f).exists(), "{f}");
+        }
+        for f in ours {
+            assert!(!d.join(f).exists(), "{f}");
+        }
+        // the own folder goes with everything
+        super::remove_settings(&d, false);
+        assert!(!d.exists());
+    }
+
+    #[test]
+    fn a_portable_copy_keeps_its_autostart() {
+        let d = std::env::temp_dir().join(format!("gs-autostart-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("Tools")).unwrap();
+        let exe = d.join("Tools").join(crate::util::EXE);
+        assert!(!super::autostart_of_other(&exe, &d.join("App")), "gone");
+        std::fs::write(&exe, "x").unwrap();
+        assert!(super::autostart_of_other(&exe, &d.join("App")));
+        assert!(!super::autostart_of_other(&exe, &d.join("tools")));
         let _ = std::fs::remove_dir_all(&d);
     }
 
