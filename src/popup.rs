@@ -99,14 +99,14 @@ struct Tip {
 struct Lock {
     row: usize,
     snap: crate::metrics::processes::ProcInfo,
-    /// message time of the click that pinned it
+    /// message time of the click that pinned it, or of the last one too quick to count
     at: i32,
 }
 
 /// A kill button appears under the mouse with the click that pins its row: the second half of a
-/// double click on the icon must not end the program.
-fn meant_to_kill(pinned: i32, pressed: i32, double_click_ms: u32) -> bool {
-    pressed.wrapping_sub(pinned) as u32 > double_click_ms
+/// double click on the icon must not end the program, nor any click that follows as quickly.
+fn meant_to_kill(last: i32, pressed: i32, double_click_ms: u32) -> bool {
+    pressed.wrapping_sub(last) as u32 > double_click_ms
 }
 
 pub struct Popup {
@@ -259,12 +259,16 @@ impl Popup {
             )
             .unwrap_or_default()
         };
-        Some(Self {
+        Some(Self { hinstance, class: class.to_string(), ..Self::in_windows(hwnd, shadow, backdrop, native, opacity) })
+    }
+
+    fn in_windows(hwnd: HWND, shadow: HWND, backdrop: crate::backdrop::Mode, native: crate::backdrop::Mode, opacity: crate::backdrop::Opacity) -> Self {
+        Self {
             hwnd,
             shadow,
             shadow_canvas: Canvas::new(),
-            hinstance,
-            class: class.to_string(),
+            hinstance: HINSTANCE::default(),
+            class: String::new(),
             animate: false,
             // captures show the "Customise" mode: GIMBO_STATS_POPUP_EDIT=1
             editing: crate::util::debug_dump().is_some() && std::env::var_os("GIMBO_STATS_POPUP_EDIT").is_some(),
@@ -314,7 +318,7 @@ impl Popup {
             hidden_at: None,
             anchor: RECT::default(),
             tray: RECT::default(),
-        })
+        }
     }
 
     /// Called from the strip's click handler. `anchor` and `tray` are screen rects.
@@ -441,16 +445,17 @@ impl Popup {
     }
 
     /// The action of the row under (x, y), if any.
-    pub fn click(&self, x: i32, y: i32) -> Option<Action> {
+    pub fn click(&mut self, x: i32, y: i32) -> Option<Action> {
         self.click_at(x, y, unsafe { GetMessageTime() })
     }
 
     /// `click` for a button that went down at `pressed` (message time).
-    fn click_at(&self, x: i32, y: i32, pressed: i32) -> Option<Action> {
+    fn click_at(&mut self, x: i32, y: i32, pressed: i32) -> Option<Action> {
         let action = self.hit_at(x, y).map(|h| h.action.clone())?;
         if let Action::KillProc(pid, _) = action {
             let double = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
-            if self.locks.iter().any(|l| l.snap.pid == pid && !meant_to_kill(l.at, pressed, double)) {
+            if let Some(l) = self.locks.iter_mut().find(|l| l.snap.pid == pid && !meant_to_kill(l.at, pressed, double)) {
+                l.at = pressed;
                 return None;
             }
         }
@@ -3586,6 +3591,31 @@ mod tests {
         // the message time starts over after 49 days
         assert!(!super::meant_to_kill(i32::MAX, i32::MIN + 100, 500));
         assert!(super::meant_to_kill(i32::MAX, i32::MIN + 900, 500));
+        // through the window's own ways: a click, and (customising) a press let go again
+        use super::{Action, Hit, Popup};
+        let double = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as i32;
+        let pinned = || {
+            let mode = crate::backdrop::Mode::Layered;
+            let mut p = Popup::in_windows(Default::default(), Default::default(), mode, mode, crate::backdrop::Opacity::from_config(""));
+            p.view_h = 100;
+            p.toggle_lock(0, crate::metrics::processes::ProcInfo { pid: 7, ..Default::default() });
+            p.hits = vec![Hit { x: 0, y: 0, w: 20, h: 20, action: Action::KillProc(7, 1) }];
+            let at = p.locks[0].at;
+            (p, at)
+        };
+        let kills = |a: Option<Action>| matches!(a, Some(Action::KillProc(7, 1)));
+        let (mut p, at) = pinned();
+        // second and third click of a quick row, the third long after the first
+        assert!(!kills(p.click_at(5, 5, at + double * 6 / 10)));
+        assert!(!kills(p.click_at(5, 5, at + double * 12 / 10)));
+        assert!(kills(p.click_at(5, 5, at + double * 3)));
+        let (mut p, at) = pinned();
+        let mut press = |time: i32| {
+            (p.drag, p.drag_press, p.drag_time) = (Some((String::new(), 5)), ((5, 5), false), time);
+            p.release_item()
+        };
+        assert!(!kills(press(at + double / 2)));
+        assert!(kills(press(at + double * 3)));
     }
 
     #[test]
