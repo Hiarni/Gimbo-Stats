@@ -39,7 +39,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 | **Traffic** | Statistics by day, week, month and year, filter by adapter, records, CSV export, data-cap alert |
 | **Alerts** | Load, temperature, full drives, battery level, growing memory, microphone and camera. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
 | **Look** | Text sizes, colours per module and value, spacing, your own short names, light and dark theme |
-| **Settings** | Nine pages. The settings file can be backed up, restored and reset |
+| **Settings** | Nine pages, one topic each. The settings file can be backed up, restored and reset |
 | **Updates** | Signed and verified, changelog built in. LibreHardwareMonitor updated at the push of a button |
 
 ## What works, what doesn't

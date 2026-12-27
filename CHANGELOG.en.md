@@ -12,6 +12,42 @@
 
 </div>
 
+## 3.8.0
+
+- **Settings rearranged**: each of the nine pages has one topic, all colours are on a page of their own, backup and reset are under "General", the texts are shorter
+- **Portable means one file**: the ZIP holds only `GimboStats.exe` and the licence, the sensor helper is inside it
+- **20 fixes**: among them process lists, drives, taskbar and uninstalling
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-20.svg" alt="20 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Processes-2563EB?style=flat-square" alt="Processes"></picture> | Apps with the same value no longer swap places in the CPU and memory lists |
+| <picture><img src="https://img.shields.io/badge/Processes-2563EB?style=flat-square" alt="Processes"></picture> | A double click on an app icon no longer ends the app |
+| <picture><img src="https://img.shields.io/badge/Processes-2563EB?style=flat-square" alt="Processes"></picture> | Apps on an unreachable network drive no longer freeze the strip |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Clicking a drive or network adapter always toggles the one clicked |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The only drive left stays visible |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | A hot hard drive is no longer rated "Bad" |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The window says when SMART values are still being read or the sensors are off |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | Command timeouts show the real count |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Win+Tab no longer hides the floating strip |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | Full taskbar: no invisible area over the last button |
+| <picture><img src="https://img.shields.io/badge/Taskbar-F59E0B?style=flat-square" alt="Taskbar"></picture> | The stand-in temperature says HDD when it comes from a hard drive |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Total power no longer counts AMD integrated graphics such as the Radeon 780M twice |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | Memory temperature no longer shows the probe's limits |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Moved sections can be hidden and dragged correctly |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | If copying breaks off, the old version stays intact |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling removes only its own files from a settings folder you chose |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Uninstalling keeps the autostart of a portable copy |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Sensor values keep running during the download, a stalled download ends |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | Internal IP and gateway also show when the network card is attached to an external Hyper-V switch |
+| <picture><img src="https://img.shields.io/badge/Alerts-E5A00D?style=flat-square" alt="Alerts"></picture> | Windows notifications get their icon back when the image file is damaged |
+
+</details>
+
 ## 3.7.1
 
 - **41 fixes**: full screen on several monitors, alerts, drives, graphics cards, installation and more

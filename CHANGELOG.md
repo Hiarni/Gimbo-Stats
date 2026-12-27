@@ -12,6 +12,42 @@
 
 </div>
 
+## 3.8.0
+
+- **Einstellungen neu geordnet**: jede der neun Seiten hat ein Thema, alle Farben stehen auf einer eigenen Seite, Sichern und Zurücksetzen unter „Allgemein“, die Texte sind kürzer
+- **Portabel heißt eine Datei**: im ZIP liegt nur noch `GimboStats.exe` samt Lizenz, das Sensor-Hilfsprogramm steckt darin
+- **20 Fehlerbehebungen**: u. a. Prozesslisten, Laufwerke, Taskleiste und Deinstallieren
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-20.svg" alt="20 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Prozesse-2563EB?style=flat-square" alt="Prozesse"></picture> | Programme mit gleichem Wert springen in den Listen für CPU und Speicher nicht mehr hin und her |
+| <picture><img src="https://img.shields.io/badge/Prozesse-2563EB?style=flat-square" alt="Prozesse"></picture> | Ein Doppelklick auf ein Programmsymbol beendet das Programm nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Prozesse-2563EB?style=flat-square" alt="Prozesse"></picture> | Programme von einem nicht erreichbaren Netzlaufwerk halten die Leiste nicht mehr an |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Klick auf ein Laufwerk oder einen Netzwerkadapter schaltet immer den angeklickten um |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Das einzige verbliebene Laufwerk bleibt sichtbar |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Eine heiße Festplatte gilt nicht mehr als „Schlecht“ |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Das Fenster sagt, wenn SMART-Werte noch gelesen werden oder die Sensoren aus sind |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Befehls-Zeitüberschreitungen zeigen die echte Zahl |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Win+Tab blendet die schwebende Leiste nicht mehr aus |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Volle Taskleiste: keine unsichtbare Fläche mehr über der letzten Schaltfläche |
+| <picture><img src="https://img.shields.io/badge/Taskleiste-F59E0B?style=flat-square" alt="Taskleiste"></picture> | Ersatztemperatur heißt HDD, wenn sie von einer Festplatte kommt |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | Gesamtleistung zählt AMD-Prozessorgrafik wie Radeon 780M nicht mehr doppelt |
+| <picture><img src="https://img.shields.io/badge/Sensoren-10B981?style=flat-square" alt="Sensoren"></picture> | RAM-Temperatur zeigt keine Grenzwerte des Fühlers mehr an |
+| <picture><img src="https://img.shields.io/badge/Detailfenster-EC4899?style=flat-square" alt="Detailfenster"></picture> | Verschobene Bereiche lassen sich richtig ausblenden und ziehen |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Bricht das Kopieren ab, bleibt die alte Version ganz |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren löscht in einem selbst gewählten Einstellungsordner nur eigene Dateien |
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Deinstallieren lässt den Autostart einer portablen Kopie bestehen |
+| <picture><img src="https://img.shields.io/badge/Updates-EF4444?style=flat-square" alt="Updates"></picture> | Sensorwerte laufen während des Downloads weiter, ein hängender Download endet |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Interne IP und Gateway erscheinen auch, wenn die Netzwerkkarte an einem externen Hyper-V-Switch hängt |
+| <picture><img src="https://img.shields.io/badge/Warnungen-E5A00D?style=flat-square" alt="Warnungen"></picture> | Windows-Benachrichtigungen bekommen ihr Symbol zurück, wenn die Bilddatei beschädigt ist |
+
+</details>
+
 ## 3.7.1
 
 - **41 Fehlerbehebungen**: u. a. Vollbild auf mehreren Bildschirmen, Warnungen, Laufwerke, Grafikkarten und Installation

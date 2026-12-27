@@ -39,7 +39,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 | **Datenverkehr** | Statistik nach Tag, Woche, Monat und Jahr, Filter nach Adapter, Rekorde, CSV-Export, Warnung beim Datenvolumen |
 | **Warnungen** | Last, Temperatur, volle Laufwerke, Akkustand, wachsender Speicher, Mikrofon und Kamera. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
 | **Aussehen** | Textgrößen, Farben je Modul und Wert, Abstände, eigene Kurznamen, helles und dunkles Design |
-| **Einstellungen** | Neun Seiten. Die Einstellungsdatei lässt sich sichern, wiederherstellen und zurücksetzen |
+| **Einstellungen** | Neun Seiten, jede mit einem Thema. Die Einstellungsdatei lässt sich sichern, wiederherstellen und zurücksetzen |
 | **Updates** | Signiert und geprüft, Changelog eingebaut. LibreHardwareMonitor per Knopfdruck aktualisieren |
 
 ## Was geht, was nicht
