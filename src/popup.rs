@@ -3530,12 +3530,12 @@ fn draw_sensors(ui: &mut Ui, m: &MetricsData) {
 
 /// The sensor helper is on but has sent nothing yet (starting, restarting, just woken up): its
 /// values are on the way, not missing.
-fn sensors_pending(m: &MetricsData) -> bool {
+pub(crate) fn sensors_pending(m: &MetricsData) -> bool {
     m.helper_enabled && !helper_failing(m) && (m.helper_restarting || !m.helper.running || m.helper.waiting)
 }
 
 /// The helper keeps failing and is not running now (one that runs after all is waited for).
-fn helper_failing(m: &MetricsData) -> bool {
+pub(crate) fn helper_failing(m: &MetricsData) -> bool {
     m.helper_failing && !m.helper.running
 }
 

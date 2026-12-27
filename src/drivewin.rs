@@ -149,6 +149,8 @@ pub fn attr_value(a: &SmartAttr, nvme: bool) -> String {
         // (sectors, GB, 32 MB), so its raw count is shown
         "HostDataRead" | "HostDataWritten" if nvme => format_bytes(a.raw.saturating_mul(512_000)),
         "WarningCompositeTemperatureTime" | "CriticalCompositeTemperatureTime" | "ControllerBusyTime" => tf("units.minutes", &[("m", &format_int(a.raw))]),
+        // three 16-bit counters in one value (Seagate): the first is the count
+        "CommandTimeout" if a.raw > u32::MAX as u64 => format_int(a.raw & 0xFFFF),
         _ => format_int(if a.raw > u32::MAX as u64 && SMART_ZERO.contains(&a.kind.as_str()) { low } else { a.raw }),
     }
 }
@@ -165,7 +167,9 @@ pub fn attr_color(th: &Theme, a: &SmartAttr) -> Color {
 
 /// 0 fine, 1 worth a look, 2 critical.
 fn attr_level(a: &SmartAttr) -> u8 {
-    if a.threshold > 0 && a.current > 0 && a.current <= a.threshold {
+    // (a temperature counts down as the drive warms up, 100 minus °C: a hot day, no broken drive)
+    let worn = !matches!(a.kind.as_str(), "Temperature" | "AirflowTemperature");
+    if worn && a.threshold > 0 && a.current > 0 && a.current <= a.threshold {
         2
     } else if SMART_ZERO.contains(&a.kind.as_str()) && a.raw & 0xFFFF_FFFF > 0 {
         1
@@ -207,6 +211,23 @@ pub struct DriveWin {
     hits: Vec<(RECT, u32)>,
     /// rows that explain themselves on hover
     tips: Vec<(RECT, String)>,
+    /// since when the first SMART values are awaited (None: some were there)
+    awaited: Option<std::time::Instant>,
+}
+
+/// Why there are no SMART values to show for a drive. `awaited`: the first reading is under way.
+fn no_values(m: &MetricsData, awaited: bool) -> String {
+    if !m.helper_enabled || crate::popup::helper_failing(m) {
+        crate::popup::helper_status(m, m.helper_enabled)
+    } else if crate::popup::sensors_pending(m) {
+        t("popup.collecting")
+    } else if !m.helper.elevated {
+        t("drives.needs_admin")
+    } else if awaited && m.smart.is_empty() {
+        t("popup.collecting")
+    } else {
+        t("drives.no_smart")
+    }
 }
 
 impl Page for DriveWin {
@@ -246,7 +267,7 @@ impl Page for DriveWin {
 impl DriveWin {
     pub fn new(hinstance: HINSTANCE, class: &str) -> Option<Self> {
         let page = PageWin::new(hinstance, class, &t("drives.title"), (W_DIP, H_DIP), (MIN_W_DIP, MIN_H_DIP))?;
-        Some(Self { page, selected: None, selected_model: None, hits: Vec::new(), tips: Vec::new() })
+        Some(Self { page, selected: None, selected_model: None, hits: Vec::new(), tips: Vec::new(), awaited: None })
     }
 
     /// Bring the window up on drive `select` (None: keep the one shown).
@@ -309,8 +330,15 @@ impl DriveWin {
         if self.selected_model.is_none() {
             self.selected = None;
         }
+        // the helper reads the drives only once this window is open: that can take half a minute
+        let awaited = if !m.smart.is_empty() || crate::popup::sensors_pending(m) {
+            self.awaited = None;
+            true
+        } else {
+            self.awaited.get_or_insert_with(std::time::Instant::now).elapsed().as_secs() < 60
+        };
         let (w, h, pad) = (f.w, f.h, f.pad);
-        let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new() };
+        let mut ui = Ui { c: &mut f.canvas, t: &f.th, pal: &f.pal, mouse: self.page.mouse, hits: Vec::new(), tips: Vec::new(), awaited };
         let end = draw(&mut ui, m, self.selected, pad, w - pad * 2, f.th.s(18.0) - self.page.scroll) + self.page.scroll;
         self.page.bar.draw(ui.c, f.th.scale, f.th.text, w, 0, h, end + pad, self.page.scroll, self.page.mouse);
         let (hits, tips) = (std::mem::take(&mut ui.hits), std::mem::take(&mut ui.tips));
@@ -327,7 +355,7 @@ impl DriveWin {
             let mut page = Canvas::new();
             page.resize(w, full);
             page.fill_rect(0, 0, w, full, f.pal.bg);
-            let mut ui = Ui { c: &mut page, t: &f.th, pal: &f.pal, mouse: None, hits: Vec::new(), tips: Vec::new() };
+            let mut ui = Ui { c: &mut page, t: &f.th, pal: &f.pal, mouse: None, hits: Vec::new(), tips: Vec::new(), awaited };
             draw(&mut ui, m, self.selected, pad, w - pad * 2, f.th.s(18.0));
             let _ = page.save_bmp(&std::path::Path::new(&dir).join("drives.bmp"));
         }
@@ -342,6 +370,7 @@ struct Ui<'a> {
     mouse: Option<(i32, i32)>,
     hits: Vec<(RECT, u32)>,
     tips: Vec<(RECT, String)>,
+    awaited: bool,
 }
 
 impl Ui<'_> {
@@ -471,7 +500,7 @@ fn draw(ui: &mut Ui, m: &MetricsData, selected: Option<u32>, x0: i32, w: i32, y0
     match smart {
         Some(s) => ry = tiles(ui, m, sel, s, rx, rw, ry),
         None => {
-            let text = if m.helper_enabled && m.helper.running && !m.helper.elevated { t("drives.needs_admin") } else { t("drives.no_smart") };
+            let text = no_values(m, ui.awaited);
             let f = ui.f(12.0, FW_NORMAL);
             let ch = ui.t.s(52.0);
             ui.card(rx, ry, rw, ch);
@@ -733,6 +762,20 @@ mod tests {
     }
 
     #[test]
+    fn a_drive_not_read_yet_is_not_called_one_without_values() {
+        use crate::sensorhost::HelperInfo;
+        let m = |on: bool, helper: HelperInfo, smart: usize| MetricsData { helper_enabled: on, helper, smart: vec![SmartDrive::default(); smart], ..Default::default() };
+        let full = || HelperInfo { running: true, elevated: true, pawnio: true, waiting: false };
+        assert_eq!(no_values(&m(false, HelperInfo::default(), 0), true), t("popup.helper_off"));
+        assert_eq!(no_values(&m(true, HelperInfo::default(), 0), true), t("popup.collecting"));
+        assert_eq!(no_values(&m(true, HelperInfo { elevated: false, ..full() }, 0), true), t("drives.needs_admin"));
+        assert_eq!(no_values(&m(true, full(), 0), true), t("popup.collecting"));
+        // nothing for a minute, or values of other drives only: this one has none
+        assert_eq!(no_values(&m(true, full(), 0), false), t("drives.no_smart"));
+        assert_eq!(no_values(&m(true, full(), 1), true), t("drives.no_smart"));
+    }
+
+    #[test]
     fn smart_values_read_like_people_say_them() {
         let attr_value = |a: &SmartAttr| super::attr_value(a, true);
         let a = |kind: &str, cur: u8, thr: u8, raw: u64| SmartAttr { id: 1, kind: kind.into(), name: String::new(), current: cur, worst: cur, threshold: thr, raw };
@@ -756,6 +799,11 @@ mod tests {
         // at its threshold: bad, even if the helper says good (and the condition agrees)
         assert_eq!(health(&d(1, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), 3);
         assert_eq!(condition(&d(1, Some(90), vec![a("ReallocatedSectorsCount", 9, 10, 300)])), Some(10));
+        // a hot drive is no broken one (Seagate: 100 minus 56 °C under the threshold of 45)
+        let hot = || vec![a("AirflowTemperature", 44, 45, 56)];
+        assert_eq!((health(&d(1, None, hot())), condition(&d(1, None, hot()))), (1, Some(100)));
+        assert_eq!(attr_value(&a("CommandTimeout", 100, 0, 0x1_0001_0001)), "1");
+        assert_eq!(attr_value(&a("CommandTimeout", 100, 0, 70_000)), format_int(70_000));
         assert_eq!(health(&d(4, None, vec![])), 4);
         // condition: life as it is for a good drive, lowered by bad sectors, capped by the rating
         assert_eq!(condition(&d(0, None, vec![])), None);
