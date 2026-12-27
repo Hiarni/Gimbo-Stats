@@ -149,4 +149,49 @@ mod tests {
             }
         }
     }
+
+    /// Every key the code names has a text: a missing one would show as "settings.open" itself.
+    #[test]
+    fn every_key_in_the_code_has_a_text() {
+        // names of parts and files, not texts
+        const NO_TEXT: &[&str] = &["popup.history", "popup.usage_why", "popup.clock_p", "popup.clock_e", "drives.bmp", "traffic.bmp", "traffic.csv", "settings.page_"];
+        fn sources(dir: &std::path::Path, out: &mut String) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    sources(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push_str(&std::fs::read_to_string(&p).unwrap());
+                }
+            }
+        }
+        let mut code = String::new();
+        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code);
+        let en = parse("en");
+        let sections: std::collections::HashSet<&str> = en.keys().filter_map(|k| k.split_once('.')).map(|k| k.0).collect();
+        let is_key = |s: &str| s.split_once('.').is_some_and(|(a, b)| sections.contains(a) && !b.is_empty() && b.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'));
+        let mut seen = 0;
+        // (between any two quotes: a text cut the wrong way round is no key)
+        for s in code.split('"').filter(|s| is_key(s)) {
+            assert!(en.contains_key(s) || NO_TEXT.contains(&s), "no text for {s}");
+            seen += 1;
+        }
+        assert!(seen > 400, "{seen}");
+    }
+
+    /// Texts that send the user to a page of the settings name one that exists.
+    #[test]
+    fn texts_name_settings_pages_that_exist() {
+        // pages of the Windows settings
+        const WINDOWS: &[&str] = &["Apps", "Personalisierung", "Personalization", "Barrierefreiheit", "Accessibility"];
+        for (code, settings) in [("de", "Einstellungen > "), ("en", "Settings > ")] {
+            let table = parse(code);
+            let pages: Vec<&str> = table.iter().filter(|(k, _)| k.starts_with("settings.page_")).map(|(_, v)| v.as_str()).collect();
+            for (key, text) in &table {
+                for rest in text.split(settings).skip(1) {
+                    assert!(pages.iter().chain(WINDOWS).any(|p| rest.starts_with(p)), "{code}: {key}: {text}");
+                }
+            }
+        }
+    }
 }
