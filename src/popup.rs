@@ -99,6 +99,14 @@ struct Tip {
 struct Lock {
     row: usize,
     snap: crate::metrics::processes::ProcInfo,
+    /// message time of the click that pinned it
+    at: i32,
+}
+
+/// A kill button appears under the mouse with the click that pins its row: the second half of a
+/// double click on the icon must not end the program.
+fn meant_to_kill(pinned: i32, pressed: i32, double_click_ms: u32) -> bool {
+    pressed.wrapping_sub(pinned) as u32 > double_click_ms
 }
 
 pub struct Popup {
@@ -170,6 +178,8 @@ pub struct Popup {
     /// where that press was (window coords) and whether the mouse has moved off it since: a press
     /// that stays is a click (copying, "Abrufen", "Details")
     drag_press: ((i32, i32), bool),
+    /// message time of that press
+    drag_time: i32,
     /// right edge of the content column (the check boxes are to the right of it)
     col_right: i32,
     /// extra width (DIP) this opening needed so that no text is cut off; only grows while the
@@ -262,6 +272,7 @@ impl Popup {
             bands: Vec::new(),
             drag: None,
             drag_press: ((0, 0), false),
+            drag_time: 0,
             col_right: 0,
             extra_dip: 0.0,
             extra_for: 0.0,
@@ -382,7 +393,7 @@ impl Popup {
             self.locks.remove(i);
         } else {
             self.locks.retain(|l| l.snap.name != p.name);
-            self.locks.push(Lock { row, snap: p });
+            self.locks.push(Lock { row, snap: p, at: unsafe { GetMessageTime() } });
         }
     }
 
@@ -431,7 +442,19 @@ impl Popup {
 
     /// The action of the row under (x, y), if any.
     pub fn click(&self, x: i32, y: i32) -> Option<Action> {
-        self.hit_at(x, y).map(|h| h.action.clone())
+        self.click_at(x, y, unsafe { GetMessageTime() })
+    }
+
+    /// `click` for a button that went down at `pressed` (message time).
+    fn click_at(&self, x: i32, y: i32, pressed: i32) -> Option<Action> {
+        let action = self.hit_at(x, y).map(|h| h.action.clone())?;
+        if let Action::KillProc(pid, _) = action {
+            let double = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
+            if self.locks.iter().any(|l| l.snap.pid == pid && !meant_to_kill(l.at, pressed, double)) {
+                return None;
+            }
+        }
+        Some(action)
     }
 
     /// Where the slide-in has the window now, and how opaque (layered windows fade in too).
@@ -539,6 +562,7 @@ impl Popup {
         let Some(b) = self.bands.iter().filter(movable).min_by_key(|b| b.y1 - b.y0) else { return false };
         self.drag = Some((b.key.clone(), ay));
         self.drag_press = ((x, y), false);
+        self.drag_time = unsafe { GetMessageTime() };
         true
     }
 
@@ -551,7 +575,7 @@ impl Popup {
         let ((px, py), moved) = self.drag_press;
         if self.drag.is_some() && !moved {
             self.drag = None;
-            return self.click(px, py);
+            return self.click_at(px, py, self.drag_time);
         }
         let target = self.drop_target();
         self.drag = None;
@@ -3538,6 +3562,16 @@ fn table_row_key(kind: &str, d: &crate::metrics::disks::PhysicalDisk) -> String 
 #[cfg(test)]
 mod tests {
     use super::{arranged, move_item, Band, Layout};
+
+    #[test]
+    fn a_double_click_on_a_process_icon_ends_nothing() {
+        assert!(!super::meant_to_kill(1000, 1000, 500));
+        assert!(!super::meant_to_kill(1000, 1500, 500));
+        assert!(super::meant_to_kill(1000, 1501, 500));
+        // the message time starts over after 49 days
+        assert!(!super::meant_to_kill(i32::MAX, i32::MIN + 100, 500));
+        assert!(super::meant_to_kill(i32::MAX, i32::MIN + 900, 500));
+    }
 
     #[test]
     fn link_speeds_are_rounded() {
