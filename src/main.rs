@@ -3897,6 +3897,19 @@ fn toggle(list: &mut Vec<String>, item: String) {
     }
 }
 
+/// `toggle` for an adapter or drive as it is shown (`shown`: name and on). When the list switches
+/// off all there are, they count nevertheless: the list first says what is shown.
+fn toggle_shown(list: &mut Vec<String>, shown: &[(String, bool)], item: String) {
+    for (name, on) in shown {
+        if *on {
+            list.retain(|s| s != name);
+        } else if !list.contains(name) {
+            list.push(name.clone());
+        }
+    }
+    toggle(list, item);
+}
+
 /// Everything the menu builder needs, snapshotted from the app so no borrow is held while
 /// the menu runs its modal loop.
 struct MenuState {
@@ -4072,7 +4085,8 @@ impl App {
                 if last {
                     return;
                 }
-                toggle(&mut self.cfg.net_disabled, alias.clone());
+                let shown: Vec<_> = self.metrics.net_ifaces.iter().map(|i| (i.alias.clone(), i.enabled)).collect();
+                toggle_shown(&mut self.cfg.net_disabled, &shown, alias.clone());
                 // show the change at once; the collector's next sample agrees
                 let off = self.cfg.net_disabled.contains(&alias);
                 for i in self.metrics.net_ifaces.iter_mut().filter(|i| i.alias == alias) {
@@ -4085,7 +4099,8 @@ impl App {
                 if last {
                     return;
                 }
-                toggle(&mut self.cfg.disks_disabled, key.clone());
+                let shown: Vec<_> = self.metrics.disks.iter().map(|d| (d.key.clone(), d.enabled)).collect();
+                toggle_shown(&mut self.cfg.disks_disabled, &shown, key.clone());
                 let off = self.cfg.disks_disabled.contains(&key);
                 for d in self.metrics.disks.iter_mut().filter(|d| d.key == key) {
                     d.enabled = !off;
@@ -4101,6 +4116,18 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_drive_shown_as_on_is_the_one_switched_off() {
+        let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // all there are were switched off (the USB drive that was on is gone): both count
+        let mut list = s(&["A", "B", "U"]);
+        super::toggle_shown(&mut list, &[("A".into(), true), ("B".into(), true)], "A".into());
+        assert_eq!(list, s(&["U", "A"]));
+        // as shown: only the one clicked changes
+        super::toggle_shown(&mut list, &[("A".into(), false), ("B".into(), true)], "A".into());
+        assert_eq!(list, s(&["U"]));
+    }
+
     #[test]
     fn the_task_view_neither_hides_the_strip_nor_shows_it() {
         for class in ["XamlExplorerHostIslandWindow", "MultitaskingViewFrame"] {
