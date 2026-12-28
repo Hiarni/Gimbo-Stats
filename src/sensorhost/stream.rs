@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader};
 use std::sync::{Arc, Mutex};
 
 /// One sensor reading from the helper.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
     /// LibreHardwareMonitor hardware type: "Cpu", "GpuNvidia", "Motherboard", "Storage"...
     pub hw_type: String,

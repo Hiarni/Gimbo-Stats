@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn every_key_in_the_code_has_a_text() {
         // names of parts and files, not texts
-        const NO_TEXT: &[&str] = &["popup.history", "popup.usage_why", "popup.clock_p", "popup.clock_e", "drives.bmp", "traffic.bmp", "traffic.csv", "settings.page_"];
+        const NO_TEXT: &[&str] = &["popup.history", "popup.usage_why", "popup.clock_p", "popup.clock_e", "drives.bmp", "traffic.bmp", "temps.bmp", "traffic.csv", "alerts.csv", "settings.page_"];
         fn sources(dir: &std::path::Path, out: &mut String) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
                 let p = e.path();
@@ -198,7 +198,7 @@ mod tests {
     /// Uninstalling with "yes" deletes the settings folder: the question names all that is in it.
     #[test]
     fn the_uninstall_question_names_everything_it_deletes() {
-        for (code, words) in [("de", ["Einstellungen", "statistik", "Protokoll"]), ("en", ["settings", "statistics", "log"])] {
+        for (code, words) in [("de", ["Einstellungen", "statistik", "Temperaturverlauf", "Warnungen", "Protokoll"]), ("en", ["settings", "statistics", "temperature history", "alerts", "log"])] {
             let text = &parse(code)["install.remove_settings"];
             assert!(words.iter().all(|w| text.contains(w)), "{code}: {text}");
         }

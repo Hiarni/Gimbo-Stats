@@ -200,6 +200,54 @@ fn fans(rows: &mut Vec<Row>, rs: &[&Reading], key: &str, stopped: bool) {
     }
 }
 
+/// A fan as the fan alert knows it.
+pub struct FanNow {
+    /// stays the same across restarts: the library's identifier of the sensor
+    pub key: String,
+    pub label: String,
+    pub rpm: f32,
+    /// the card's first fan: also known as `DRIVER_FAN`
+    by_driver: bool,
+}
+
+/// The graphics card's fan as the display driver reports it, while the helper gives none.
+const DRIVER_FAN: &str = "gpu|builtin";
+
+impl FanNow {
+    pub fn chosen(&self, fans: &[String]) -> bool {
+        fans.iter().any(|k| self.is(k))
+    }
+
+    /// The same whether the helper or the driver reports the card's fan.
+    pub fn id(&self) -> &str {
+        if self.by_driver { DRIVER_FAN } else { &self.key }
+    }
+
+    pub fn is(&self, key: &str) -> bool {
+        self.key == key || (self.by_driver && key == DRIVER_FAN)
+    }
+}
+
+impl MetricsData {
+    /// Every fan reported now, also those standing still (a board lists its empty headers too).
+    pub fn fans(&self) -> Vec<FanNow> {
+        let of = |gpu: bool| {
+            let fits = move |r: &&Reading| r.kind == "Fan" && r.value.is_finite() && if gpu { r.hw_type.starts_with("Gpu") } else { is_board(&r.hw_type) };
+            self.ext_sensors.iter().filter(fits)
+        };
+        let key = |r: &Reading| if r.id.is_empty() { format!("{}|{}", r.hw, r.name) } else { r.id.clone() };
+        let mut out: Vec<FanNow> = of(false).map(|r| FanNow { key: key(r), label: fan_label(&r.name), rpm: r.value, by_driver: false }).collect();
+        let board = out.len();
+        out.extend(of(true).enumerate().map(|(i, r)| FanNow { key: key(r), label: format!("{} \u{00B7} {}", r.hw, fan_label(&r.name)), rpm: r.value, by_driver: i == 0 }));
+        // without the helper: the display driver's own figure
+        if let (true, Some(rpm)) = (out.len() == board, self.gpu_fan_rpm) {
+            let card = if self.gpu_name.is_empty() { t("popup.gpu") } else { self.gpu_name.clone() };
+            out.push(FanNow { key: DRIVER_FAN.into(), label: format!("{card} \u{00B7} {}", t("popup.fan")), rpm: rpm as f32, by_driver: true });
+        }
+        out
+    }
+}
+
 /// (name, readings) in the helper's order, told apart by identifier so two of a model stay two.
 fn hardware<'a>(readings: &'a [Reading], hw_type: &dyn Fn(&str) -> bool) -> Vec<(&'a str, Vec<&'a Reading>)> {
     let mut out: Vec<(&str, &str, Vec<&Reading>)> = Vec::new();
@@ -687,6 +735,19 @@ mod tests {
         // Windows sees one card: the helper's only one is it
         m.gpu_adapters.truncate(1);
         assert_eq!(main_gpu(&["Radeon 7800"], &m), Some("Radeon 7800"));
+    }
+
+    #[test]
+    fn every_fan_can_be_watched_also_one_standing_still() {
+        let fan = |hw: &str, hw_type: &str, id: &str, name: &str, value: f32| Reading { hw: hw.into(), hw_type: hw_type.into(), kind: "Fan".into(), id: id.into(), name: name.into(), value, ..Default::default() };
+        let mut m = MetricsData { gpu_fan_rpm: Some(900), ..Default::default() };
+        m.ext_sensors = vec![fan("Nuvoton", "SuperIO", "/lpc/fan/0", "Fan #1", 0.0), fan("Nuvoton", "SuperIO", "/lpc/fan/1", "Fan #2", 700.0)];
+        // the driver's own figure stands in for a card the helper gives no fan of
+        let keys = |m: &MetricsData| m.fans().into_iter().map(|f| f.key).collect::<Vec<_>>();
+        assert_eq!(keys(&m), ["/lpc/fan/0", "/lpc/fan/1", "gpu|builtin"]);
+        m.ext_sensors.push(fan("RTX", "GpuNvidia", "/gpu/fan/1", "GPU Fan 1", 0.0));
+        assert_eq!(keys(&m), ["/lpc/fan/0", "/lpc/fan/1", "/gpu/fan/1"]);
+        assert_eq!(m.fans()[0].rpm, 0.0);
     }
 
     #[test]

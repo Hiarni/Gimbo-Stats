@@ -116,8 +116,33 @@ pub struct TrafficWin {
     drag: Option<(usize, usize)>,
 }
 
+/// The day, week, month or year `offset` periods from the current one: from, to, heading.
+pub fn calendar(tab: Tab, offset: i32, today: Day) -> (Day, Day, String) {
+    match tab {
+        Tab::Day => {
+            let d = today + offset;
+            let head = if offset == 0 { t("traffic.today") } else { format!("{}, {}", weekday_name(d), traffic::date_text(d)) };
+            (d, d, head)
+        }
+        Tab::Week => {
+            let monday = today - traffic::weekday(today) as Day + 7 * offset;
+            (monday, monday + 6, range_text(monday, monday + 6))
+        }
+        Tab::Month => {
+            let m = traffic::add_months(traffic::month_start(today), offset);
+            let (y, mo, _) = traffic::date_of(m);
+            (m, traffic::add_months(m, 1) - 1, format!("{} {y}", traffic::month_name(mo, false)))
+        }
+        Tab::Year => {
+            let y = traffic::date_of(today).0 + offset;
+            (traffic::day_of(y, 1, 1), traffic::day_of(y, 12, 31), y.to_string())
+        }
+        Tab::All => (today, today, String::new()),
+    }
+}
+
 /// "Mo", "Di", … (0 = Monday)
-fn weekday_name(d: Day) -> String {
+pub fn weekday_name(d: Day) -> String {
     let w = traffic::weekday(d) as usize;
     t("traffic.weekdays").split(',').nth(w).map(|s| s.trim().to_string()).unwrap_or_default()
 }
@@ -362,25 +387,8 @@ impl TrafficWin {
             return (a, b, range_text(a, b));
         }
         match self.tab {
-            Tab::Day => {
-                let d = today + self.offset;
-                let head = if self.offset == 0 { t("traffic.today") } else { format!("{}, {}", weekday_name(d), traffic::date_text(d)) };
-                (d, d, head)
-            }
-            Tab::Week => {
-                let monday = today - traffic::weekday(today) as Day + 7 * self.offset;
-                (monday, monday + 6, range_text(monday, monday + 6))
-            }
-            Tab::Month => {
-                let m = traffic::add_months(traffic::month_start(today), self.offset);
-                let (y, mo, _) = traffic::date_of(m);
-                (m, traffic::add_months(m, 1) - 1, format!("{} {y}", traffic::month_name(mo, false)))
-            }
-            Tab::Year => {
-                let y = traffic::date_of(today).0 + self.offset;
-                (traffic::day_of(y, 1, 1), traffic::day_of(y, 12, 31), y.to_string())
-            }
             Tab::All => (since.min(today), today, t("traffic.all_time")),
+            tab => calendar(tab, self.offset, today),
         }
     }
 
@@ -651,20 +659,9 @@ impl Ui<'_> {
 
     /// A push button at (x, y); `danger` tints it red. Returns its width.
     fn button(&mut self, x: i32, y: i32, w: i32, label: &str, danger: bool, e: Effect) -> i32 {
-        let f = self.f(12.0, FW_NORMAL);
-        let (tw, th) = self.c.measure_text(label, f);
-        let h = self.t.s(32.0);
-        let w = w.max(tw + self.t.s(28.0));
-        let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
-        let rad = self.t.s(5.0) as f32;
-        let hov = self.hovered(&r);
-        let red = Color::rgb(0xE5, 0x48, 0x48);
-        let (bg, col) = if danger { (red.alpha(if hov { 0.30 } else { 0.18 }), if self.t.light { Color::rgb(0xB0, 0x20, 0x20) } else { Color::rgb(0xFF, 0x8A, 0x8A) }) } else { (if hov { self.t.text.alpha(0.14) } else { self.pal.control }, self.t.text) };
-        self.c.fill_round_rect(x, y, w, h, rad, bg);
-        self.c.stroke_round_rect_r(x, y, w, h, rad, if danger { red.alpha(0.5) } else { self.pal.border });
-        self.c.draw_text(label, x + (w - tw) / 2, y + (h - th) / 2, f, col);
+        let r = crate::pagewin::button(self.c, self.t, self.pal, self.mouse, x, y, w, label, danger);
         self.hits.push(Hit { rect: r, effect: e });
-        w
+        r.right - r.left
     }
 
     /// "↓ 6,4 GB  ↑ 702 MB" at (x, y) in the series colours, per the direction filter.
@@ -697,30 +694,10 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
     let sub = if st.since.is_some() { format!("{adapter_name} \u{00B7} {}", tf("traffic.counted_since", &[("date", &traffic::date_text(since))])) } else { t("traffic.nothing_yet") };
     let sf = ui.f(11.5, FW_NORMAL);
     let (_, sh) = ui.c.draw_text(&sub, x0, ui.y + hh, sf, ui.t.dim);
-    {
-        let f = ui.f(12.0, FW_NORMAL);
-        let pad = ui.t.s(12.0);
-        let bh = ui.t.s(30.0);
-        let labels: Vec<String> = TABS.iter().map(|(_, k)| t(k)).collect();
-        let widths: Vec<i32> = labels.iter().map(|l| ui.c.measure_text(l, f).0 + pad * 2).collect();
-        let total: i32 = widths.iter().sum();
-        let mut x = x0 + w - total;
-        let y = ui.y + ui.t.s(4.0);
-        let rad = ui.t.s(5.0) as f32;
-        ui.c.fill_round_rect(x, y, total, bh, rad, ui.pal.control);
-        for (i, (tab, _)) in TABS.iter().enumerate() {
-            let r = RECT { left: x, top: y, right: x + widths[i], bottom: y + bh };
-            let on = win.custom.is_none() && win.tab == *tab;
-            if on {
-                ui.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, bh - 4, rad - 1.0, ui.t.accent);
-            } else if ui.hovered(&r) {
-                ui.c.fill_round_rect(x + 2, y + 2, widths[i] - 4, bh - 4, rad - 1.0, ui.t.text.alpha(0.1));
-            }
-            let (tw, th) = ui.c.measure_text(&labels[i], f);
-            ui.c.draw_text(&labels[i], x + (widths[i] - tw) / 2, y + (bh - th) / 2, f, if on { Color::rgb(255, 255, 255) } else { ui.t.text });
-            ui.hits.push(Hit { rect: r, effect: Effect::Tab(*tab) });
-            x += widths[i];
-        }
+    let labels: Vec<String> = TABS.iter().map(|(_, k)| t(k)).collect();
+    let selected = TABS.iter().position(|(tab, _)| win.custom.is_none() && win.tab == *tab);
+    for (r, (tab, _)) in crate::pagewin::tabs(ui.c, ui.t, ui.pal, ui.mouse, x0 + w, ui.y + ui.t.s(4.0), &labels, selected).into_iter().zip(TABS) {
+        ui.hits.push(Hit { rect: r, effect: Effect::Tab(tab) });
     }
     ui.y += hh + sh + ui.t.s(14.0);
 
@@ -839,22 +816,11 @@ fn draw(ui: &mut Ui, win: &TrafficWin, st: &traffic::Store, cfg: &Config, geom: 
             lx += tw + ui.t.s(14.0);
         }
         // ‹ › through the periods
-        let nf = ui.f(14.0, FW_SEMIBOLD);
-        let bw = ui.t.s(28.0);
-        let bh = ui.t.s(24.0);
-        let ny = y + (lh - bh) / 2;
         let can_next = if win.custom.is_some() { win.custom.is_some_and(|(_, b)| b < today) } else { win.offset < 0 };
         let can_prev = win.tab != Tab::All || win.custom.is_some();
-        for (i, (sym, d, ok)) in [("\u{2039}", -1, can_prev), ("\u{203A}", 1, can_next)].into_iter().enumerate() {
-            let bx = x0 + w - (2 - i as i32) * (bw + ui.t.s(4.0));
-            let r = RECT { left: bx, top: ny, right: bx + bw, bottom: ny + bh };
-            let rad = ui.t.s(5.0) as f32;
-            ui.c.fill_round_rect(bx, ny, bw, bh, rad, if ok && ui.hovered(&r) { ui.t.text.alpha(0.14) } else { ui.pal.control });
-            let (sw, shh) = ui.c.measure_text(sym, nf);
-            ui.c.draw_text(sym, bx + (bw - sw) / 2, ny + (bh - shh) / 2, nf, if ok { ui.t.text } else { ui.t.dim.alpha(0.5) });
-            if ok {
-                ui.hits.push(Hit { rect: r, effect: Effect::Nav(d) });
-            }
+        let (bh, at) = crate::pagewin::nav(ui.c, ui.t, ui.pal, ui.mouse, x0 + w, y, lh, (can_prev, can_next));
+        for (r, d) in at.into_iter().zip([-1, 1]) {
+            ui.hits.extend(r.map(|rect| Hit { rect, effect: Effect::Nav(d) }));
         }
         ui.y += lh.max(bh) + ui.t.s(8.0);
     }

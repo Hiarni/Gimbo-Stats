@@ -31,10 +31,16 @@ pub struct Settings {
     pub growth: bool,
     /// the drive-temperature alert rule is on (the helper reads the drives now and then)
     pub disk_alert: bool,
+    /// what the alert rules need from the sensor helper
+    pub watch: crate::sensorhost::Watch,
+    /// the temperatures are recorded for the history window
+    pub temp_history: bool,
 }
 
 impl Settings {
     pub fn from_config(cfg: &crate::config::Config) -> Self {
+        use crate::alerts::Metric;
+        let on = |metric: Metric| cfg.alerts.iter().any(|r| r.enabled && r.metric == metric);
         Self {
             interval_ms: cfg.update_ms,
             top_n: cfg.top_processes as usize,
@@ -44,8 +50,10 @@ impl Settings {
             cpu_utility: cfg.cpu_utility,
             lhm: cfg.lhm_sensors,
             capture: cfg.alerts.iter().any(|r| r.enabled && r.metric.is_capture()),
-            growth: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::MemGrowth),
-            disk_alert: cfg.alerts.iter().any(|r| r.enabled && r.metric == crate::alerts::Metric::DiskTemp),
+            growth: on(Metric::MemGrowth),
+            disk_alert: on(Metric::DiskTemp),
+            watch: crate::sensorhost::Watch { disk_temp: on(Metric::DiskTemp), drive_health: on(Metric::DriveHealth), fans: on(Metric::FanStopped) },
+            temp_history: cfg.temp_history,
         }
     }
 }
@@ -137,6 +145,7 @@ fn new_metrics(s: &Settings) -> Metrics {
     m.set_group_pe(s.group_pe);
     m.cpu_utility = s.cpu_utility;
     m.disk_alert = s.disk_alert;
+    m.temp_history = s.temp_history;
     m
 }
 
@@ -199,11 +208,11 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
     // the windows with a process list
     let shows_processes = |popup: Option<crate::widgets::Kind>| {
         use crate::widgets::Kind;
-        matches!(popup, Some(Kind::Cpu | Kind::Mem | Kind::Disk | Kind::Net))
+        matches!(popup, Some(Kind::Cpu | Kind::Gpu | Kind::Mem | Kind::Disk | Kind::Net))
     };
     // (an interval of its own: never under 2 s, the library reads slowly)
     let sync_helper = |helper: &mut crate::sensorhost::Supervisor, s: &Settings, popup, drives_open| {
-        helper.sync(s.lhm, s.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, s.disk_alert));
+        helper.sync(s.lhm, s.interval_ms.max(2000), &crate::sensorhost::needs(popup, drives_open, s.watch));
     };
     // what the open window lists; the network trace runs only while the network window shows its list
     let windows = |metrics: &mut crate::metrics::Metrics, on: bool, popup: Option<crate::widgets::Kind>| {
@@ -212,6 +221,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
         crate::metrics::netproc::set_active(net);
         metrics.net_window = net;
         metrics.battery_window = on && popup == Some(Kind::Battery);
+        metrics.gpu_window = on && popup == Some(Kind::Gpu);
         metrics.proc_window = on && shows_processes(popup);
     };
     sync_helper(&mut helper, &settings, popup, drives_open);
@@ -237,6 +247,7 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                     }
                     metrics.cpu_utility = s.cpu_utility;
                     metrics.disk_alert = s.disk_alert;
+                    metrics.temp_history = s.temp_history;
                     if s != settings {
                         publish(&metrics);
                     }
@@ -378,6 +389,14 @@ fn run(rx: Receiver<Cmd>, latest: Arc<Mutex<Option<MetricsData>>>, posted: Arc<A
                             metrics.data.smart.clear();
                         }
                     }
+                    if settings.watch.drive_health {
+                        metrics.data.note_health();
+                    } else {
+                        metrics.data.drive_health.clear();
+                    }
+                    if settings.temp_history {
+                        crate::temphist::record(&metrics.data);
+                    }
                     metrics.data.helper_enabled = settings.lhm;
                     metrics.data.helper_restarting = helper.restarting();
                     metrics.data.helper_failing = helper.failing();
@@ -466,6 +485,7 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
     use std::sync::atomic::Ordering::Relaxed;
     let _ = std::thread::Builder::new().name("traffic-save".into()).spawn(|| loop {
         crate::traffic::save_if_due();
+        crate::temphist::save_if_due();
         std::thread::sleep(Duration::from_secs(15));
     });
     let (tx, rx) = std::sync::mpsc::channel();

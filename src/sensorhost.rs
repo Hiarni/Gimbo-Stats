@@ -35,7 +35,7 @@ pub struct SensorHost {
 /// interval while the GPU or sensors window is open, else about every 10 s (the driver query is the most
 /// expensive); mainboard, memory modules and drives only with the sensors window, drives
 /// also with the disk window; a drive-temperature alert reads the drives about once a minute.
-pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, disk_alert: bool) -> String {
+pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, watch: Watch) -> String {
     use crate::widgets::Kind;
     let mut n = String::from("c");
     n.push(if matches!(popup, Some(Kind::Gpu | Kind::Sensors)) { 'g' } else { 'h' });
@@ -50,10 +50,21 @@ pub fn needs(popup: Option<crate::widgets::Kind>, drives_window: bool, disk_aler
             n.push(c);
         }
     }
-    if disk_alert && !n.contains('s') {
-        n.push('t');
+    // the alerts: read now and then
+    for (on, fast, slow) in [(watch.disk_temp, 's', 't'), (watch.drive_health, 'd', 'e'), (watch.fans, 'b', 'f')] {
+        if on && !n.contains(fast) {
+            n.push(slow);
+        }
     }
     n
+}
+
+/// What the enabled alert rules need from the helper beside what is on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Watch {
+    pub disk_temp: bool,
+    pub drive_health: bool,
+    pub fans: bool,
 }
 
 /// A job object that kills its processes when its last handle closes.
@@ -473,16 +484,23 @@ mod tests {
     #[test]
     fn the_helper_reads_what_is_on_screen() {
         use crate::widgets::Kind;
-        assert_eq!(needs(None, false, false), "ch");
-        assert_eq!(needs(Some(Kind::Gpu), false, false), "cg");
-        assert_eq!(needs(Some(Kind::Sensors), false, false), "cgbms");
-        assert_eq!(needs(Some(Kind::Disk), false, false), "chsd");
-        assert_eq!(needs(Some(Kind::Net), false, true), "cht");
-        assert_eq!(needs(Some(Kind::Disk), false, true), "chsd");
+        let off = Watch::default();
+        let temp = Watch { disk_temp: true, ..off };
+        assert_eq!(needs(None, false, off), "ch");
+        assert_eq!(needs(Some(Kind::Gpu), false, off), "cg");
+        assert_eq!(needs(Some(Kind::Sensors), false, off), "cgbms");
+        assert_eq!(needs(Some(Kind::Disk), false, off), "chsd");
+        assert_eq!(needs(Some(Kind::Net), false, temp), "cht");
+        assert_eq!(needs(Some(Kind::Disk), false, temp), "chsd");
         // the drives window open beside the CPU popup: its temperatures and SMART stay
-        assert_eq!(needs(Some(Kind::Cpu), true, false), "chsd");
-        assert_eq!(needs(Some(Kind::Sensors), true, true), "cgbmsd");
-        assert_eq!(needs(None, true, false), "chsd");
+        assert_eq!(needs(Some(Kind::Cpu), true, off), "chsd");
+        assert_eq!(needs(Some(Kind::Sensors), true, temp), "cgbmsd");
+        assert_eq!(needs(None, true, off), "chsd");
+        // the alerts alone: the slow reads, unless a window reads the same anyway
+        let all = Watch { disk_temp: true, drive_health: true, fans: true };
+        assert_eq!(needs(None, false, all), "chtef");
+        assert_eq!(needs(Some(Kind::Sensors), false, all), "cgbmse");
+        assert_eq!(needs(None, true, all), "chsdf");
     }
 
     #[test]

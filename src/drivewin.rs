@@ -78,6 +78,12 @@ pub fn health(s: &SmartDrive) -> u8 {
     1 + attrs.max(life)
 }
 
+/// The rating comes from wear alone (little life left, no counter that should be 0 above it).
+pub fn only_worn(s: &SmartDrive) -> bool {
+    let limit = if health(s) >= 3 { 10 } else { 30 };
+    s.life.is_some_and(|l| l <= limit) && s.attrs.iter().all(|a| attr_level(a) == 0)
+}
+
 /// The drive's condition in %, shown next to its rating: its own life figure (SSDs), lowered by
 /// what makes it a caution or bad. Every counter that should stay 0 costs 20·log10(1 + n)
 /// points (1 sector 6, 10 sectors 21, 100 sectors 40), reallocated, pending and uncorrectable

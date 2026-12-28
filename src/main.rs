@@ -20,6 +20,10 @@ mod lhm;
 mod metrics;
 mod migrate;
 mod alerts;
+mod alertlog;
+mod safefile;
+mod temphist;
+mod tempwin;
 mod backdrop;
 mod pack;
 mod popup;
@@ -39,6 +43,9 @@ mod extip;
 mod util;
 mod widgets;
 mod winnotify;
+mod cards;
+mod configfile;
+mod menu;
 
 use canvas::{Canvas, Color, WHITE};
 use collector::{Cmd, Collector};
@@ -90,16 +97,6 @@ static NET_SETTLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// auto mode, floating because the taskbar refused the strip: how often embedding is retried
 const EMBED_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
-const MENU_EXIT: usize = 1;
-/// open the traffic statistics window
-const MENU_TRAFFIC: usize = 4;
-/// open the settings at the widget list
-const MENU_WIDGETS: usize = 5;
-/// open the drives window
-const MENU_DRIVES: usize = 6;
-/// install the version the update check found
-const MENU_UPDATE: usize = 7;
-const MENU_SETTINGS: usize = 8;
 /// posted by `GimboStats.exe --settings` to a running instance
 pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 5;
 /// the external IP arrived (posted from the fetch thread)
@@ -116,6 +113,11 @@ const CLASS_TOAST: &str = "GimboStatsToast";
 const CLASS_SETTINGS: &str = "GimboStatsSettings";
 const CLASS_TRAFFIC: &str = "GimboStatsTraffic";
 const CLASS_DRIVES: &str = "GimboStatsDrives";
+const CLASS_TEMPS: &str = "GimboStatsTemps";
+
+use cards::ClickAction;
+use configfile::{config_export, config_import, config_reset, drop_unfed, settings_message};
+use menu::{menu_item, show_menu};
 
 struct App {
     /// "config.toml does not parse": text key and error, shown when no game or card is in the way
@@ -205,6 +207,8 @@ struct App {
     traffic: trafficwin::TrafficWin,
     /// the drives window (SMART)
     drives: drivewin::DriveWin,
+    /// the temperature history
+    temps: tempwin::TempWin,
     /// animations: the strip's values gliding to the newest sample
     glider: Option<anim::Glider>,
     /// the widget under the pointer (index into `widgets`), drawn with a soft highlight
@@ -521,18 +525,6 @@ fn create_bar_window() -> Option<HWND> {
     }
 }
 
-/// What a click on a notification does.
-#[derive(Clone, Copy)]
-enum ClickAction {
-    None,
-    /// the detail panel of this widget
-    Panel(Kind),
-    /// Settings > Updates
-    Updates,
-    /// a Windows settings page
-    Uri(&'static str),
-}
-
 /// A widget being dragged along the strip.
 struct Drag {
     /// index into `widgets` / `cfg.widgets`
@@ -671,6 +663,7 @@ fn main() {
         register_class(hinstance, CLASS_SETTINGS, Some(settings_wndproc));
         register_class(hinstance, CLASS_TRAFFIC, Some(trafficwin_wndproc));
         register_class(hinstance, CLASS_DRIVES, Some(drivewin_wndproc));
+        register_class(hinstance, CLASS_TEMPS, Some(tempwin_wndproc));
     }
 
     // a top-level (not message-only) window: it has to receive the TaskbarCreated broadcast
@@ -740,6 +733,7 @@ fn main() {
     let settings = settings::Settings::new(hinstance, CLASS_SETTINGS).expect("settings window");
     let traffic = trafficwin::TrafficWin::new(hinstance, CLASS_TRAFFIC).expect("traffic window");
     let drives = drivewin::DriveWin::new(hinstance, CLASS_DRIVES).expect("drives window");
+    let temps = tempwin::TempWin::new(hinstance, CLASS_TEMPS).expect("temperature window");
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
             cfg: cfg.clone(),
@@ -790,6 +784,7 @@ fn main() {
             settings,
             traffic,
             drives,
+            temps,
             glider: None,
             hover: None,
             hover_tracked: false,
@@ -1382,58 +1377,6 @@ impl App {
         theme
     }
 
-    /// A click on a notification (card or Windows): opens the panel or the updates page; a
-    /// Windows settings page is returned and opened by the caller, outside the app borrow.
-    fn run_click(&mut self, action: ClickAction) -> Option<&'static str> {
-        match action {
-            ClickAction::Panel(kind) => self.open_panel(kind),
-            ClickAction::Updates => {
-                self.settings.open_page(settings::PAGE_UPDATES);
-                self.open_settings();
-            }
-            ClickAction::Uri(uri) => return Some(uri),
-            ClickAction::None => {}
-        }
-        None
-    }
-
-    /// A notification has to wait: for a full-screen app, and for the own card also for Do not
-    /// disturb (Windows files its own ones silently then).
-    fn notes_held(&self) -> bool {
-        let by_windows = self.cfg.windows_notifications && !WINDOWS_REFUSES.load(std::sync::atomic::Ordering::Relaxed) && install::has_shortcut();
-        // (a video left running while the user works on another monitor holds nothing back)
-        (self.fullscreen_hidden && self.fullscreen_front) || if by_windows { full_screen_app() } else { notifications_quiet() }
-    }
-
-    /// Shows a notification: by Windows when Settings > Notifications says so (and Windows
-    /// accepts it), otherwise as the own card; `click` is what a click on it does.
-    fn notify(&mut self, title: &str, body: &str, click: ClickAction) {
-        // only the installed copy: without its Start menu shortcut Windows shows no banner
-        if self.cfg.windows_notifications && install::has_shortcut() {
-            self.notify_seq += 1;
-            let id = self.notify_seq;
-            if let Some(n) = winnotify::show(self.hidden, id, title, body) {
-                self.notified.push((id, click, n));
-                // older ones are long gone from the notification centre
-                if self.notified.len() > 20 {
-                    self.notified.remove(0);
-                }
-                return;
-            }
-        }
-        let theme = self.toast_theme();
-        let light = self.is_light();
-        self.toast_click = click;
-        self.toast.show(&theme, light, title, body);
-    }
-
-    /// The theme of notifications: the whole card grows with their text size.
-    fn toast_theme(&self) -> Theme {
-        let mut theme = self.theme();
-        theme.scale *= self.cfg.toast_font_scale;
-        theme
-    }
-
     fn render_popup(&mut self, first: bool) {
         let light = self.is_light();
         let mut theme = self.theme();
@@ -1461,7 +1404,7 @@ impl App {
     fn on_data(&mut self) {
         let Some(c) = &self.collector else { return };
         if let Some(d) = c.take() {
-            let before = helper_state(&self.metrics);
+            let before = self.shown_state();
             // what the strip shows now, mid-glide or not: the next glide starts there
             let shown = match &self.glider {
                 Some(g) => g.frame().0,
@@ -1493,9 +1436,10 @@ impl App {
             self.check_traffic_cap();
             self.traffic.page.invalidate();
             self.drives.page.invalidate();
+            self.temps.page.invalidate();
             self.debug_samples += 1;
             // the settings show the helper's state: redraw them when it changes
-            if self.settings.visible && helper_state(&self.metrics) != before {
+            if self.settings.visible && self.shown_state() != before {
                 self.settings.invalidate();
             }
         }
@@ -1522,10 +1466,26 @@ impl App {
                     self.open_drives(pick);
                     None
                 }
+                Ok("temps") => {
+                    self.temps.tab = match std::env::var("GIMBO_STATS_TEMPS_TAB").as_deref() {
+                        Ok("week") => trafficwin::Tab::Week,
+                        Ok("month") => trafficwin::Tab::Month,
+                        Ok("year") => trafficwin::Tab::Year,
+                        _ => trafficwin::Tab::Day,
+                    };
+                    self.open_temps();
+                    None
+                }
+                Ok("toast-drive") => {
+                    let rule = alerts::Rule { enabled: true, metric: alerts::Metric::DriveHealth, above: false, threshold: 10.0, seconds: 0, ..Default::default() };
+                    let (body, click) = self.alert_card(&alerts::Fired { rule, value: alerts::BAD, held: 0.0, who: Some("Samsung SSD 860 EVO 1TB".into()) });
+                    self.notify(&t("alerts.title"), &body, click);
+                    None
+                }
                 Ok("toast") => {
                     // a sample notification (the card saves itself as toast.bmp; with Windows
                     // notifications on, Windows shows it)
-                    let rule = alerts::Rule { enabled: true, metric: alerts::Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0 };
+                    let rule = alerts::Rule { enabled: true, metric: alerts::Metric::BatteryCharged, above: true, threshold: 80.0, seconds: 0, ..Default::default() };
                     let (body, click) = self.alert_card(&alerts::Fired { rule, value: 80.0, held: 0.0, who: None });
                     self.notify(&t("alerts.title"), &body, click);
                     None
@@ -1540,39 +1500,6 @@ impl App {
         }
     }
 
-    /// The data volume: one card at 80 % and one at 100 % of the limit per billing period.
-    fn check_traffic_cap(&mut self) {
-        if self.cfg.traffic_cap_gb == 0 {
-            return;
-        }
-        let today = traffic::now_local().0;
-        let ((start, used, level), warned) = traffic::with(|st| (st.cap_use(today, self.cfg.traffic_cap_gb, self.cfg.traffic_cap_day), st.warned));
-        let mut done = if warned.0 == start { warned.1 } else { 0 };
-        if level < done {
-            // the cap was raised (or the count reset): crossing the new marks warns again
-            traffic::with(|st| st.warned = (start, level));
-            traffic::changed();
-            done = level;
-        }
-        if level == 0 || level <= done {
-            return;
-        }
-        // once per period: during a game, a presentation or Focus the card waits until it can
-        // be seen instead of being counted as given
-        // (nor over a card still shown: the own card shows one message, a new one replaces it)
-        if self.toast.visible || self.notes_held() {
-            return;
-        }
-        traffic::with(|st| st.warned = (start, level));
-        traffic::changed();
-        let body = i18n::tf(
-            if level >= 100 { "traffic.cap_reached" } else { "traffic.cap_80" },
-            &[("used", &traffic::cap_gb_text(used)), ("cap", &self.cfg.traffic_cap_gb.to_string()), ("date", &traffic::date_text(start))],
-        );
-        log!("traffic: {}", body.replace('\n', " "));
-        self.notify(&t("traffic.cap_title_toast"), &body, ClickAction::Panel(Kind::Net));
-    }
-
     /// Open the drives window, on drive `select` (PhysicalDrive number).
     fn open_drives(&mut self, select: Option<u32>) {
         self.popup.hide("drives");
@@ -1581,117 +1508,30 @@ impl App {
         self.drives.show(light, &th, &self.cfg, &self.metrics, select);
     }
 
+    /// What the settings show of the readings: the helper's state and the fans to choose from.
+    fn shown_state(&self) -> Option<(bool, bool, bool, bool, bool, Vec<(String, i32)>)> {
+        let m = &self.metrics;
+        let fans = || m.fans().into_iter().map(|f| (f.key, f.rpm as i32)).collect();
+        let listed = self.cfg.alerts.iter().any(|r| r.enabled && r.metric == alerts::Metric::FanStopped);
+        self.settings.visible.then(|| {
+            (m.helper_enabled, m.helper_restarting, m.helper.running, m.helper.elevated, m.helper.pawnio, if listed { fans() } else { Vec::new() })
+        })
+    }
+
+    /// Open the temperature history.
+    fn open_temps(&mut self) {
+        self.popup.hide("temps");
+        let light = self.is_light();
+        let th = self.theme();
+        self.temps.show(light, &th, &self.cfg, &self.metrics);
+    }
+
     /// Open the traffic statistics window.
     fn open_traffic(&mut self) {
         self.popup.hide("traffic");
         let light = self.is_light();
         let th = self.theme();
         self.traffic.show(light, &th, &self.cfg);
-    }
-
-    /// Advance the threshold rules by one sample; a rule that fires shows the card.
-    fn check_alerts(&mut self) {
-        // the time since the last sample, not the interval: a snapshot published in between
-        // (popup opened, settings changed, network changed) must not count as a whole one
-        let now = std::time::Instant::now();
-        let most = (self.cfg.update_ms.max(250) as f32 * 2.0) / 1000.0;
-        let dt = now.duration_since(self.alerts_at).as_secs_f32().min(most);
-        self.alerts_at = now;
-        // the card waits during a full-screen game or presentation (a topmost window may cost the
-        // game its fast presentation path) and while a card is shown (it would be replaced)
-        let quiet = self.toast.visible || (self.cfg.alerts.iter().any(|r| r.enabled) && self.notes_held());
-        let fired = self.alerts.evaluate(&self.cfg.alerts, &self.metrics, dt, quiet);
-        // one rule fires per sample (the others follow with the next ones): every card is seen
-        if let Some(f) = fired.first() {
-            let (body, click) = self.alert_card(f);
-            log!("alert: {}", body.replace('\n', " "));
-            self.notify(&t("alerts.title"), &body, click);
-        }
-        // sample the process lists only while a CPU / memory rule is counting towards firing
-        let want = self.alerts.wants_processes(&self.cfg.alerts);
-        if want != self.watching_processes {
-            self.watching_processes = want;
-            self.send(Cmd::WatchProcesses(want));
-        }
-    }
-
-    /// The text of an alert's card and what a click on it opens.
-    fn alert_card(&self, f: &alerts::Fired) -> (String, ClickAction) {
-        let metric = t(f.rule.metric.key());
-        let (mut value, limit) = (f.rule.metric.format(f.value), f.rule.metric.format(f.rule.threshold));
-        // "over 85 °C (now 85 °C)": one decimal, rounded away from the limit, shows it is past it
-        // (not the battery's whole percent, which fires at the limit itself)
-        let tied = value == limit && f.rule.metric != alerts::Metric::BatteryCharged;
-        if tied {
-            let unit = limit.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '.');
-            let v = f.value as f64 * 10.0;
-            let v = if f.rule.above { v.ceil() } else { v.floor() } / 10.0;
-            value = format!("{}{unit}", crate::util::format_decimal(v, 1));
-        }
-        // "45 s", "12 Min.": how long it really held, not the rule's minimum
-        let held = f.held.max(f.rule.seconds as f32).round() as u32;
-        let time = if held < 120 { format!("{held} s") } else { crate::util::format_duration(held) };
-        let key = if f.rule.above { "alerts.fired_above" } else { "alerts.fired_below" };
-        let mut body = i18n::tf(key, &[("metric", &metric), ("limit", &limit), ("value", &value), ("time", &time)]);
-        let mut click = f.rule.metric.settings_uri().map_or(ClickAction::None, ClickAction::Uri);
-        if f.rule.metric.is_capture() {
-            // "The microphone has been in use for 34 min" / "In use by: Zoom"
-            // (the program past the limit first; the others only when it is the longest)
-            let all = alerts::culprit(f.rule.metric, &self.metrics).map(|c| c.0).unwrap_or_default();
-            let names = f.who.clone().filter(|w| !all.starts_with(w.as_str())).unwrap_or(all);
-            body = i18n::tf("alerts.fired_capture", &[("metric", &metric), ("minutes", &format!("{:.0}", f.value))]);
-            if !names.is_empty() {
-                body.push('\n');
-                body.push_str(&i18n::tf("alerts.used_by", &[("name", &names)]));
-            }
-            body.push('\n');
-            body.push_str(&t("alerts.click_privacy"));
-        } else if f.rule.metric == alerts::Metric::DiskFree {
-            // "Only 4.2 GB free left on C: (limit 10 GB)"
-            if let Some(drive) = &f.who {
-                // ("10,0 GB" left of a 10 GB limit reads as no alert: then the limit's rounding)
-                let free = if tied { value.clone() } else { util::format_bytes((f.value as f64 * (1u64 << 30) as f64) as u64) };
-                body = i18n::tf("alerts.fired_disk", &[("drive", drive), ("free", &free), ("limit", &limit)]);
-            }
-            body.push('\n');
-            body.push_str(&t("alerts.click_storage"));
-        } else if f.rule.metric == alerts::Metric::BatteryCharged {
-            // "The battery is charged to 80 % … unplug now"
-            body = i18n::tf("alerts.fired_charged", &[("value", &value), ("limit", &limit)]);
-            // the battery details only open from its widget
-            if self.on_strip(Kind::Battery) {
-                body.push('\n');
-                body.push_str(&t("alerts.click_battery"));
-                click = ClickAction::Panel(Kind::Battery);
-            }
-        } else if f.rule.metric == alerts::Metric::MemGrowth {
-            // "chrome.exe keeps growing in memory: up 1.2 GB in 2 h, now 3.4 GB"
-            if let Some(g) = self.metrics.mem_growth.iter().find(|g| f.who.as_ref() == Some(&g.name)) {
-                let hours = g.secs as f64 / 3600.0;
-                let hours = if hours < 10.0 { util::format_decimal(hours, 1) } else { format!("{hours:.0}") };
-                body = i18n::tf(
-                    "alerts.fired_growth",
-                    &[("name", &g.name), ("grown", &util::format_bytes(g.grown)), ("hours", &hours), ("now", &util::format_bytes(g.now))],
-                );
-            }
-            body.push('\n');
-            body.push_str(&t("alerts.click_details"));
-            click = ClickAction::Panel(Kind::Mem);
-        } else if f.rule.metric == alerts::Metric::DiskTemp {
-            if let Some(drive) = &f.who {
-                body.push('\n');
-                body.push_str(drive);
-            }
-        } else if f.rule.metric.names_culprit() {
-            if let Some((name, amount)) = alerts::culprit(f.rule.metric, &self.metrics) {
-                body.push('\n');
-                body.push_str(&i18n::tf("alerts.culprit", &[("name", &name), ("value", &amount)]));
-            }
-            body.push('\n');
-            body.push_str(&t("alerts.click_details"));
-            click = ClickAction::Panel(if f.rule.metric == alerts::Metric::CpuLoad { Kind::Cpu } else { Kind::Mem });
-        }
-        (body, click)
     }
 
     /// Latency rows: the ping thread's last readings go into the snapshot the popup draws.
@@ -1754,7 +1594,7 @@ impl App {
             };
             if self.cfg.update_auto {
                 // not while something is being looked at
-                let quiet = !self.popup.visible && !self.settings.shown() && !self.traffic.page.shown() && !self.drives.page.shown() && !self.fullscreen_hidden && !full_screen_app() && !lhm::installing();
+                let quiet = !self.popup.visible && !self.settings.shown() && !self.traffic.page.shown() && !self.drives.page.shown() && !self.temps.page.shown() && !self.fullscreen_hidden && !full_screen_app() && !lhm::installing();
                 if quiet {
                     update::FOUND_AUTO.store(false, std::sync::atomic::Ordering::SeqCst);
                     log!("update: installing {} automatically", rel.version);
@@ -2115,6 +1955,8 @@ impl App {
     fn keep_window_rect(&mut self, hwnd: HWND, traffic: bool) {
         let (r, slot) = if hwnd == self.drives.page.hwnd {
             (self.drives.page.place(), &mut self.cfg.drives_window)
+        } else if hwnd == self.temps.page.hwnd {
+            (self.temps.page.place(), &mut self.cfg.temps_window)
         } else if traffic {
             (self.traffic.page.place(), &mut self.cfg.traffic_window)
         } else {
@@ -2167,6 +2009,7 @@ impl App {
                 }
             }
             Effect::RunAsAdmin(on) => self.set_run_as_admin(on),
+            Effect::ClearAlerts => alertlog::clear(),
             // handled in settings_wndproc: menus, dialogs, message boxes and opened programs must
             // not run while the app is borrowed
             Effect::Open(_) | Effect::OpenText(_) | Effect::LanguageMenu | Effect::ConfigExport | Effect::ConfigImport | Effect::ConfigReset => {}
@@ -2226,7 +2069,7 @@ impl App {
         i18n::set_language(&self.cfg.language);
         if i18n::current() != lang_before {
             // the content follows by itself, the title bars of the open windows not
-            for (hwnd, key) in [(self.settings.hwnd, "settings.title"), (self.traffic.page.hwnd, "traffic.title"), (self.drives.page.hwnd, "drives.title")] {
+            for (hwnd, key) in [(self.settings.hwnd, "settings.title"), (self.traffic.page.hwnd, "traffic.title"), (self.drives.page.hwnd, "drives.title"), (self.temps.page.hwnd, "temps.title")] {
                 if unsafe { IsWindow(hwnd).as_bool() } {
                     let title = wide(&t(key));
                     unsafe {
@@ -2666,6 +2509,7 @@ impl App {
             c.stop();
         }
         traffic::save();
+        temphist::save();
         // a real-time trace session would outlive the process
         metrics::netproc::stop();
     }
@@ -2822,6 +2666,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 PBT_APMSUSPEND => {
                     log!("system suspending");
                     traffic::save();
+                    temphist::save();
                     with_app(|app| {
                         app.popup.hide("suspend");
                         app.send(Cmd::Suspend);
@@ -2863,6 +2708,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 // the collector keeps running: Windows may let the app live on (a restart
                 // manager asking it to close), and the time to answer is short
                 traffic::save();
+                temphist::save();
                 with_app(|app| {
                     // shutdown() does not run: a typed value or a failed save is written now
                     if app.unsaved_drag || Config::save_pending() {
@@ -3001,11 +2847,6 @@ unsafe extern "system" fn bar_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
-}
-
-/// What Settings > Measuring and sensors shows about the helper.
-fn helper_state(m: &MetricsData) -> (bool, bool, bool, bool, bool) {
-    (m.helper_enabled, m.helper_restarting, m.helper.running, m.helper.elevated, m.helper.pawnio)
 }
 
 unsafe extern "system" fn toast_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -3225,141 +3066,6 @@ fn open_text(path: &str) {
     if (r.0 as isize) <= 32 {
         let _ = std::process::Command::new(admin::system_exe("notepad.exe")).arg(path).spawn();
     }
-}
-
-/// Open or save dialog for a settings file (*.toml); the path picked.
-fn config_dialog(owner: HWND, save: bool) -> Option<std::path::PathBuf> {
-    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
-    let mut buf = [0u16; 1024];
-    if save {
-        let name: Vec<u16> = format!("{}.toml", t("settings.backup_name")).encode_utf16().collect();
-        let n = name.len().min(1000);
-        buf[..n].copy_from_slice(&name[..n]);
-    }
-    // restoring also offers the copies kept by a restore or reset (.bak) and of a change by hand
-    // written over by the app (.bad)
-    let filter = if save { format!("{} (*.toml)\0*.toml\0\0", t("settings.config_file")) } else { format!("{} (*.toml, *.bak, *.bad)\0*.toml;*.bak;config-*.bad\0\0", t("settings.config_file")) };
-    let filter: Vec<u16> = filter.encode_utf16().collect();
-    let ext = wide("toml");
-    let mut ofn = OPENFILENAMEW {
-        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
-        hwndOwner: owner,
-        lpstrFilter: PCWSTR(filter.as_ptr()),
-        lpstrFile: windows::core::PWSTR(buf.as_mut_ptr()),
-        nMaxFile: buf.len() as u32,
-        lpstrDefExt: pcwstr(&ext),
-        Flags: OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST },
-        ..Default::default()
-    };
-    // the folder picked would stay in use: a USB stick could not be ejected (opening ignores
-    // OFN_NOCHANGEDIR)
-    let here = std::env::current_dir();
-    let ok = unsafe { if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) } };
-    if let Ok(d) = here {
-        let _ = std::env::set_current_dir(d);
-    }
-    if !ok.as_bool() {
-        return None;
-    }
-    let len = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
-    Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])))
-}
-
-fn settings_message(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    let text = wide(text);
-    let title = wide("Gimbo Stats");
-    unsafe { MessageBoxW(owner, pcwstr(&text), pcwstr(&title), flags) }
-}
-
-/// Settings > General > Back up: the settings as they are into a file of the user's.
-fn config_export(owner: HWND) {
-    let Some(path) = config_dialog(owner, true) else { return };
-    let Some(doc) = with_app(|app| app.cfg.to_document().ok()).flatten() else { return };
-    match std::fs::write(&path, doc) {
-        Ok(()) => log!("config backed up to {}", path.display()),
-        Err(e) => {
-            log!("config backup failed: {e}");
-            settings_message(owner, &i18n::tf("settings.backup_failed", &[("err", &e.to_string())]), MB_OK | MB_ICONWARNING);
-        }
-    }
-}
-
-/// Settings > General > Restore: a backup taken over (the old file kept as .bak). The
-/// administrator option stays as it is: it belongs to the logon task, not to the file.
-fn config_import(owner: HWND) {
-    let Some(path) = config_dialog(owner, false) else { return };
-    let parsed = config::read_text(&path).map_err(|e| e.to_string()).and_then(|s| {
-        if !Config::is_ours(&s) {
-            return Err(t("settings.restore_not_ours"));
-        }
-        Config::parse(&s).map_err(|e| e.to_string())
-    });
-    match parsed {
-        Ok(mut c) => {
-            let done = with_app(|app| {
-                // what belongs to this installation stays: the administrator option (the logon
-                // task), the update bookkeeping (else an old backup shows "updated from" again)
-                // and the window places of this screen
-                let old = &app.cfg;
-                c.run_as_admin = old.run_as_admin;
-                c.update_last_check = old.update_last_check;
-                c.update_told = old.update_told.clone();
-                c.seen_version = old.seen_version.clone();
-                c.traffic_window = old.traffic_window.clone();
-                c.settings_window = old.settings_window.clone();
-                c.drives_window = old.drives_window.clone();
-                app.replace_config(c, &format!("restored from {}", path.display()))
-            });
-            told_when_locked(owner, done);
-        }
-        Err(e) => {
-            log!("config restore refused: {e}");
-            settings_message(owner, &i18n::tf("settings.restore_failed", &[("err", &e)]), MB_OK | MB_ICONWARNING);
-        }
-    }
-}
-
-/// Leaves out the widgets this machine cannot feed (no GPU counter, no battery): at the first
-/// start and after a reset to the factory settings.
-fn drop_unfed(list: &mut Vec<String>, m: &MetricsData) {
-    if !m.gpu_available {
-        list.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Gpu || *n != w));
-    }
-    if !m.battery_available {
-        list.retain(|w| widgets::CATALOG.iter().all(|(k, n, _)| *k != Kind::Battery || *n != w));
-    }
-}
-
-/// `replace_config` changed nothing: say so.
-fn told_when_locked(owner: HWND, done: Option<bool>) {
-    if done == Some(false) {
-        settings_message(owner, &t("settings.config_locked"), MB_OK | MB_ICONWARNING);
-    }
-}
-
-/// Settings > General > Factory settings, after asking. Language, the administrator
-/// option, window sizes and the update bookkeeping stay.
-fn config_reset(owner: HWND) {
-    if settings_message(owner, &t("settings.reset_confirm"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES {
-        return;
-    }
-    let done = with_app(|app| {
-        let old = &app.cfg;
-        let mut c = Config {
-            language: old.language.clone(),
-            run_as_admin: old.run_as_admin,
-            traffic_window: old.traffic_window.clone(),
-            settings_window: old.settings_window.clone(),
-            drives_window: old.drives_window.clone(),
-            update_last_check: old.update_last_check,
-            update_told: old.update_told.clone(),
-            seen_version: old.seen_version.clone(),
-            ..Config::default()
-        };
-        drop_unfed(&mut c.widgets, &app.metrics);
-        app.replace_config(c, "reset to the factory settings")
-    });
-    told_when_locked(owner, done);
 }
 
 /// "Run as administrator" turned on: UAC asks outside the borrow, so the app keeps handling
@@ -3742,6 +3448,31 @@ unsafe extern "system" fn drivewin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM,
     page_message(hwnd, msg, wparam, lparam, |app| &mut app.drives, paint).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
 }
 
+unsafe extern "system" fn tempwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK {
+        let (x, y) = xy(lparam);
+        let Some((drag, effect)) = with_app(|app| app.temps.press(x, y)) else { return LRESULT(0) };
+        if drag {
+            SetCapture(hwnd);
+        }
+        // the question runs its own message loop: outside the borrow
+        if effect == Some(tempwin::Effect::Clear) {
+            let (text, title) = (wide(&t("temps.clear_confirm")), wide(&t("temps.title")));
+            if MessageBoxW(hwnd, pcwstr(&text), pcwstr(&title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES {
+                temphist::clear();
+                log!("temperatures: history deleted");
+                with_app(|app| app.temps.page.invalidate());
+            }
+        }
+        return LRESULT(0);
+    }
+    let paint = |app: &mut App| {
+        let th = app.theme();
+        app.temps.paint(&th, &app.cfg, &app.metrics);
+    };
+    page_message(hwnd, msg, wparam, lparam, |app| &mut app.temps, paint).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
+}
+
 unsafe extern "system" fn trafficwin_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
@@ -3865,31 +3596,6 @@ fn interval_title(ms: u32) -> String {
     }
 }
 
-unsafe fn menu_item(menu: HMENU, id: usize, text: &str, checked: bool) {
-    let t = wide(text);
-    let flags = if checked { MF_STRING | MF_CHECKED } else { MF_STRING };
-    let _ = unsafe { AppendMenuW(menu, flags, id, pcwstr(&t)) };
-}
-
-/// The taskbar menu: actions only, every setting lives in the settings window.
-unsafe fn build_menu(st: &MenuState) -> Option<HMENU> {
-    unsafe {
-        let menu = CreatePopupMenu().ok()?;
-        menu_item(menu, MENU_SETTINGS, &t("menu.settings"), false);
-        menu_item(menu, MENU_WIDGETS, &t("menu.widgets"), false);
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        menu_item(menu, MENU_TRAFFIC, &t("menu.traffic_stats"), false);
-        menu_item(menu, MENU_DRIVES, &t("menu.drives"), false);
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        // a version found by the daily check (or by hand) waits for a click
-        if let Some(v) = &st.update {
-            menu_item(menu, MENU_UPDATE, &i18n::tf("menu.update_install", &[("v", v)]), false);
-        }
-        menu_item(menu, MENU_EXIT, &t("menu.exit"), false);
-        Some(menu)
-    }
-}
-
 /// Add `item` to the list when absent, remove it when present.
 fn toggle(list: &mut Vec<String>, item: String) {
     if let Some(i) = list.iter().position(|s| *s == item) {
@@ -3912,85 +3618,16 @@ fn toggle_shown(list: &mut Vec<String>, shown: &[(String, bool)], item: String) 
     toggle(list, item);
 }
 
-/// Everything the menu builder needs, snapshotted from the app so no borrow is held while
-/// the menu runs its modal loop.
-struct MenuState {
-    hidden: HWND,
-    /// where the menu opens and which corner of it sits there (see `App::menu_anchor`)
-    anchor: POINT,
-    align: TRACK_POPUP_MENU_FLAGS,
-    /// a newer version is ready to install
-    update: Option<String>,
-}
-
-fn menu_state() -> Option<MenuState> {
-    with_app(|app| match app.menu_strip {
-        // opened on another display's taskbar: anchored there
-        Some(i) => app.with_strip(i, menu_state_of),
-        None => Some(menu_state_of(app)),
-    })
-    .flatten()
-}
-
-fn menu_state_of(app: &mut App) -> MenuState {
-    let (anchor, align) = app.menu_anchor();
-    let update = match update::state() {
-        update::State::Available(r) => Some(r.version.clone()),
-        _ => None,
-    };
-    MenuState { hidden: app.hidden, anchor, align, update }
-}
-
-fn menu_command(cmd: u32) {
-    match cmd as usize {
-        0 => {}
-        MENU_EXIT => unsafe { PostQuitMessage(0) },
-        MENU_TRAFFIC => {
-            with_app(|app| app.open_traffic());
-        }
-        MENU_WIDGETS => {
-            with_app(|app| {
-                app.settings.open_page(settings::PAGE_WIDGETS);
-                app.open_settings();
-            });
-        }
-        MENU_DRIVES => {
-            with_app(|app| app.open_drives(None));
-        }
-        MENU_UPDATE => {
-            // the page shows the progress, and why it fails
-            with_app(|app| {
-                app.settings.open_page(settings::PAGE_UPDATES);
-                app.open_settings();
-            });
-            update::install();
-        }
-        MENU_SETTINGS => {
-            with_app(|app| app.open_settings());
-        }
-        _ => {}
-    }
-}
-
-fn show_menu() {
-    let Some(st) = menu_state() else { return };
-    let cmd = unsafe {
-        let Some(menu) = build_menu(&st) else { return };
-        let _ = SetForegroundWindow(st.hidden);
-        let r = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | st.align, st.anchor.x, st.anchor.y, 0, st.hidden, None);
-        let _ = PostMessageW(st.hidden, WM_NULL, WPARAM(0), LPARAM(0));
-        let _ = DestroyMenu(menu);
-        r.0 as u32
-    };
-    menu_command(cmd);
-}
-
 impl App {
     /// A click on a toggling row in the popup: flip the item in the config, save, re-render.
     fn popup_action(&mut self, action: popup::Action) {
         match &action {
             popup::Action::OpenTraffic => {
                 self.open_traffic();
+                return;
+            }
+            popup::Action::OpenTemps => {
+                self.open_temps();
                 return;
             }
             popup::Action::ResetStats => {

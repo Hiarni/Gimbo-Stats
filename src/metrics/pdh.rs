@@ -36,6 +36,9 @@ pub struct Pdh {
     pub gpu_luid: String,
     /// `gpu_luid` was found in the memory counter (its name matches the counters')
     gpu_seen: Option<String>,
+    /// load of each process on the card (0..1), filled while `per_process` is on
+    pub gpu_procs: HashMap<u32, f32>,
+    pub per_process: bool,
 }
 
 impl Pdh {
@@ -71,7 +74,7 @@ impl Pdh {
                 return None;
             }
             let _ = PdhCollectQueryData(query);
-            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None, gpu_luid: String::new(), gpu_seen: None })
+            Some(Self { query, disk_read, disk_write, gpu, disk_read_all, disk_write_all, cpu_perf, cpu_base, cpu_util_total, cpu_util_all, gpu_mem, disk_read_bps: 0.0, disk_write_bps: 0.0, gpu_pct: None, gpu_luid: String::new(), gpu_seen: None, gpu_procs: HashMap::new(), per_process: false })
         }
     }
 
@@ -191,13 +194,6 @@ impl Pdh {
         if r == 0 { Some(unsafe { v.Anonymous.doubleValue }) } else { None }
     }
 
-    /// Task Manager style: summed over processes per engine, the busiest engine is the load.
-    /// Instances: "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D". Engines of one
-    /// type are not added up. None when the counter cannot be read; 0 when nothing runs.
-    fn gpu_value(counter: isize, luid: &str) -> Option<f32> {
-        Some(busiest_engine(Self::items(counter)?, luid))
-    }
-
     pub fn update(&mut self) {
         unsafe {
             if PdhCollectQueryData(self.query) != 0 {
@@ -219,19 +215,41 @@ impl Pdh {
             }
             let seen = self.gpu_seen.as_ref() == Some(&self.gpu_luid);
             let luid = if seen { self.gpu_luid.clone() } else { String::new() };
-            self.gpu_pct = Self::gpu_value(g, &luid).or(self.gpu_pct);
+            // None when the counter cannot be read; 0 when nothing runs
+            if let Some(items) = Self::items(g) {
+                self.gpu_procs = if self.per_process { engine_per_process(&items, &luid) } else { HashMap::new() };
+                self.gpu_pct = Some(busiest_engine(&items, &luid));
+            }
         }
     }
 }
 
-/// The busiest engine's load of the adapter `luid` ("luid_0x…_0x…", any case), 0..1; empty:
-/// every adapter's.
-fn busiest_engine(items: Vec<(String, f64)>, luid: &str) -> f32 {
+/// The items of the adapter `luid` ("luid_0x…_0x…", any case); empty: every adapter's.
+fn of_adapter<'a>(items: &'a [(String, f64)], luid: &str) -> impl Iterator<Item = (&'a str, f64)> {
     let luid = luid.to_ascii_lowercase();
-    let mine = !luid.is_empty();
+    items.iter().filter(move |(n, _)| luid.is_empty() || n.to_ascii_lowercase().contains(&luid)).map(|(n, v)| (n.as_str(), *v))
+}
+
+/// Each process's load on the adapter, 0..1: its busiest engine, as Task Manager shows it.
+fn engine_per_process(items: &[(String, f64)], luid: &str) -> HashMap<u32, f32> {
+    let mut out: HashMap<u32, f32> = HashMap::new();
+    for (name, v) in of_adapter(items, luid) {
+        let pid = name.strip_prefix("pid_").and_then(|n| n.split('_').next()).and_then(|n| n.parse().ok());
+        if let (Some(pid), true) = (pid, v > 0.0) {
+            let e = out.entry(pid).or_default();
+            *e = e.max((v / 100.0).min(1.0) as f32);
+        }
+    }
+    out
+}
+
+/// The adapter's load, 0..1, Task Manager style: summed over processes per engine, the busiest
+/// engine is the load. Instances: "pid_1234_luid_0x00000000_0x0000C7A3_phys_0_eng_3_engtype_3D".
+/// Engines of one type are not added up.
+fn busiest_engine(items: &[(String, f64)], luid: &str) -> f32 {
     let mut per_engine: HashMap<String, f64> = HashMap::new();
-    for (name, v) in items.into_iter().filter(|(n, _)| !mine || n.to_ascii_lowercase().contains(&luid)) {
-        let engine = name.find("luid_").map(|i| &name[i..]).unwrap_or(&name);
+    for (name, v) in of_adapter(items, luid) {
+        let engine = name.find("luid_").map(|i| &name[i..]).unwrap_or(name);
         let engine = engine.split("_engtype_").next().unwrap_or(engine);
         match per_engine.get_mut(engine) {
             Some(e) => *e += v,
@@ -299,10 +317,19 @@ mod tests {
             ]
         };
         // the integrated GPU decoding a video does not count for the dedicated card
-        assert!((super::busiest_engine(items(), "LUID_0x00000000_0x0000bbbb") - 0.07).abs() < 1e-6);
+        assert!((super::busiest_engine(&items(), "LUID_0x00000000_0x0000bbbb") - 0.07).abs() < 1e-6);
         // no card known: every adapter; the card asleep (no engine of it in use): 0
-        assert!((super::busiest_engine(items(), "") - 0.40).abs() < 1e-6);
-        assert_eq!(super::busiest_engine(items(), "luid_0x00000000_0x0000CCCC"), 0.0);
+        assert!((super::busiest_engine(&items(), "") - 0.40).abs() < 1e-6);
+        assert_eq!(super::busiest_engine(&items(), "luid_0x00000000_0x0000CCCC"), 0.0);
+    }
+
+    #[test]
+    fn a_program_counts_with_its_busiest_engine_on_the_card_shown() {
+        let e = |pid: u32, luid: &str, engine: u32, v: f64| (format!("pid_{pid}_luid_0x00000000_0x0000{luid}_phys_0_eng_{engine}_engtype_3D"), v);
+        let items = [e(7, "BBBB", 0, 30.0), e(7, "BBBB", 1, 45.0), e(7, "AAAA", 0, 90.0), e(8, "BBBB", 0, 0.0), e(9, "BBBB", 0, 140.0), ("_Total".to_string(), 99.0)];
+        let got = super::engine_per_process(&items, "luid_0x00000000_0x0000bbbb");
+        assert_eq!(got.len(), 2);
+        assert!((got[&7] - 0.45).abs() < 1e-6 && got[&9] == 1.0);
     }
 
     #[test]

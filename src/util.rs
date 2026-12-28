@@ -482,6 +482,11 @@ pub fn start_stamp() -> (crate::traffic::Day, u32) {
     *STAMP.get_or_init(now_stamp)
 }
 
+/// Seconds since 1970.
+pub fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 /// Local day and minute of the day now.
 pub fn now_stamp() -> (crate::traffic::Day, u32) {
     let (day, h, m) = crate::traffic::now_local();

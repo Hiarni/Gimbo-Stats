@@ -95,6 +95,8 @@ pub struct MetricsData {
     pub top_io: Vec<processes::ProcInfo>,
     /// busiest apps on the network; None without the trace session (no administrator rights)
     pub top_net: Option<Vec<processes::ProcInfo>>,
+    /// busiest apps on the graphics card shown
+    pub top_gpu: Vec<processes::ProcInfo>,
     pub top_n: usize,
     /// memory breakdown for the popup (details only)
     pub mem_processes: u64,
@@ -134,6 +136,17 @@ pub struct MetricsData {
     pub sensor_stats: sensorview::SensorStats,
     /// SMART data per drive from the helper (kept while the disk window is closed)
     pub smart: Vec<crate::sensorhost::SmartDrive>,
+    /// condition of the drives as last read, for the drive alert (kept for hours: read rarely)
+    pub drive_health: Vec<DriveHealth>,
+}
+
+/// What the drive alert goes by: remaining life in %, or `alerts::CAUTION` / `alerts::BAD`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DriveHealth {
+    pub index: u32,
+    /// its name, numbered when two are the same model (`PhysicalDisk::key`)
+    pub model: String,
+    pub value: f32,
 }
 
 impl MetricsData {
@@ -178,6 +191,27 @@ impl MetricsData {
         // one sample of every panel row per tick, so the averages cover the whole run
         let groups = sensorview::build(self);
         self.sensor_stats.record(&groups);
+    }
+
+    /// A new SMART reading (empty: none this time, the last one stays): the condition of every
+    /// drive that gave an answer.
+    pub fn note_health(&mut self) {
+        if self.smart.is_empty() {
+            return;
+        }
+        let known = |s: &crate::sensorhost::SmartDrive| {
+            let value = match crate::drivewin::health(s) {
+                // wear alone is no error: the rule has a limit of its own for it
+                2 | 3 if crate::drivewin::only_worn(s) => s.life.map_or(100.0, f32::from),
+                3 => crate::alerts::BAD,
+                2 => crate::alerts::CAUTION,
+                1 => s.life.map_or(100.0, f32::from),
+                _ => return None,
+            };
+            let model = self.disks.iter().find(|d| d.index == s.index).map_or_else(|| s.model.clone(), |d| d.key.clone());
+            Some(DriveHealth { index: s.index, model, value })
+        };
+        self.drive_health = self.smart.iter().filter_map(known).collect();
     }
 
     /// CPU first (what users watch), then the GPU, then the hottest disk.
@@ -313,7 +347,7 @@ pub struct Metrics {
     pub gpu_changed: bool,
     /// the network window is open: addresses and Wi-Fi details are asked for (only it shows them)
     pub net_window: bool,
-    /// a window with a process list is open (CPU, memory, disk, network)
+    /// a window with a process list is open (CPU, GPU, memory, disk, network)
     pub proc_window: bool,
     /// the battery window is open: its packs are read (only it shows them)
     pub battery_window: bool,
@@ -333,6 +367,12 @@ pub struct Metrics {
     pub cpu_utility: bool,
     /// a drive-temperature alert is on: the drives are probed also with no window open
     pub disk_alert: bool,
+    /// the temperature history records: the SSDs are asked about once a minute (a hard disk could
+    /// be kept awake by it)
+    pub temp_history: bool,
+    history_asked: std::time::Instant,
+    /// the graphics window is open or a GPU alert counts: the load of each program on the card
+    pub gpu_window: bool,
     /// samples taken, to space out the slower sensor reads
     ticks: u64,
     /// the disks were asked for their temperature at least once
@@ -415,6 +455,9 @@ impl Metrics {
             cpu_order,
             cpu_utility: true,
             disk_alert: false,
+            temp_history: false,
+            history_asked: std::time::Instant::now(),
+            gpu_window: false,
             ticks: 0,
             disks_probed: false,
             disks_shown: false,
@@ -456,12 +499,11 @@ impl Metrics {
 
     /// Temperatures read by the chores thread (`probe_disk_temps`).
     pub fn set_disk_temps(&mut self, got: Vec<(u32, Option<f32>, Option<bool>)>) {
-        // no longer wanted since they were asked for: not shown, not kept
-        if !self.disks_shown {
-            return;
-        }
         for (index, t, ssd) in got {
             let Some(disk) = self.data.disks.iter_mut().find(|x| x.index == index) else { continue };
+            // no longer wanted since they were asked for: not shown, not kept (the history keeps
+            // those of the SSDs)
+            let t = t.filter(|_| self.disks_shown || (self.temp_history && ssd.or(disk.ssd) == Some(true)));
             // keep the last reading through a missed probe or two, or it flickers
             if t.is_some() {
                 disk.temp_c = t;
@@ -635,6 +677,7 @@ impl Metrics {
         // one PDH collection per tick feeds CPU utility, clocks, disk and GPU
         if let Some(p) = self.pdh.as_mut() {
             p.gpu_luid.clone_from(&self.gpu_dev.luid);
+            p.per_process = (details && self.gpu_window) || self.watching;
             p.update();
         }
         self.refind_gpu();
@@ -765,12 +808,18 @@ impl Metrics {
             self.disks_probed = self.ticks == 0;
         }
         let shown = details || self.disk_alert || !(had_temp || d.gpu_temp.is_some());
+        // (the history alone: only the SSDs, once a minute)
+        let history = self.temp_history && !shown;
+        // (and a drive whose kind is not known yet, until it told or three times did not)
+        let asked = |x: &disks::PhysicalDisk| x.ssd == Some(true) || (x.ssd.is_none() && x.temp_misses < 3);
         if !shown && self.ticks > 0 {
             // not asked for any more: an old reading must not live on in the statistics (the
             // average of the sensors window) or come back as current later
-            for disk in d.disks.iter_mut() {
+            for disk in d.disks.iter_mut().filter(|x| !(history && x.ssd == Some(true))) {
                 disk.temp_c = None;
-                disk.temp_misses = 0;
+                if !history || disk.ssd.is_some() {
+                    disk.temp_misses = 0;
+                }
             }
         }
         // wanted again (an alert switched on, the CPU temperature gone): measured right away
@@ -779,12 +828,17 @@ impl Metrics {
         if (self.ticks % 10 == 0 && shown) || first_details || newly {
             self.disks_probed = true;
             self.temp_request = Some(d.disks.iter().map(|x| (x.index, x.ssd)).collect());
+        } else if history && self.history_asked.elapsed().as_secs() >= 60 {
+            self.history_asked = std::time::Instant::now();
+            self.temp_request = Some(d.disks.iter().filter(|x| asked(x)).map(|x| (x.index, x.ssd)).collect());
         }
         self.ticks += 1;
 
         let procs = details && self.proc_window;
         if procs || self.watching {
+            self.procs.gpu_load = self.pdh.as_mut().map(|p| std::mem::take(&mut p.gpu_procs)).unwrap_or_default();
             self.procs.update();
+            d.top_gpu = self.procs.top_gpu.clone();
             d.top_cpu = self.procs.top_cpu.clone();
             d.top_mem = self.procs.top_mem.clone();
             d.top_io = self.procs.top_io.clone();
@@ -793,6 +847,7 @@ impl Metrics {
         } else {
             // the next window opens on "collecting", not on the processes of last time
             d.top_cpu.clear();
+            d.top_gpu.clear();
             d.top_io.clear();
             if let Some(n) = d.top_net.as_mut() {
                 n.clear();
@@ -1061,6 +1116,50 @@ mod tests {
         assert_eq!(m.disk_temp(&n), None);
         m.ext_sensors.push(storage("MSI M450 1TB", "/nvme/4/temperature/1", 41.0));
         assert_eq!(m.disk_temp(&n), Some(41.0));
+    }
+
+    #[test]
+    fn the_history_alone_takes_only_ssd_temperatures() {
+        let mut m = Metrics::new(5, &[], &[]);
+        let d = |index: u32, ssd: Option<bool>| disks::PhysicalDisk { index, ssd, ..disk(None) };
+        m.data.disks = vec![d(0, Some(true)), d(1, Some(false)), d(2, None)];
+        m.disks_shown = false;
+        let got = vec![(0, Some(50.0), Some(true)), (1, Some(40.0), Some(false)), (2, Some(45.0), Some(true))];
+        m.set_disk_temps(got.clone());
+        assert!(m.data.disks.iter().all(|d| d.temp_c.is_none()));
+        m.temp_history = true;
+        m.set_disk_temps(got);
+        let temps: Vec<Option<f32>> = m.data.disks.iter().map(|d| d.temp_c).collect();
+        assert_eq!(temps, [Some(50.0), None, Some(45.0)]);
+        assert_eq!(m.data.disks[2].ssd, Some(true));
+    }
+
+    #[test]
+    fn two_drives_of_one_model_are_told_apart() {
+        use crate::sensorhost::SmartDrive;
+        let mut m = MetricsData { disks: vec![disk(None), disk(None)], ..Default::default() };
+        for (i, d) in m.disks.iter_mut().enumerate() {
+            (d.index, d.key) = (i as u32, format!("ST4000 #{}", i + 1));
+        }
+        m.smart = (0..2).map(|index| SmartDrive { index, model: "ST4000".into(), status: 2, ..Default::default() }).collect();
+        m.note_health();
+        assert_eq!((m.drive_health[0].model.as_str(), m.drive_health[1].model.as_str()), ("ST4000 #1", "ST4000 #2"));
+    }
+
+    #[test]
+    fn the_drive_alert_tells_errors_from_wear() {
+        use crate::alerts::{BAD, CAUTION};
+        use crate::sensorhost::SmartDrive;
+        let d = |index: u32, status: u8, life: Option<u8>| SmartDrive { index, model: format!("D{index}"), status, life, ..Default::default() };
+        let mut m = MetricsData { smart: vec![d(0, 1, Some(98)), d(1, 1, None), d(2, 2, None), d(3, 3, Some(80)), d(4, 2, Some(25)), d(5, 3, Some(4)), d(6, 4, None), d(7, 0, None)], ..Default::default() };
+        m.note_health();
+        // no answer and nothing known give no value
+        let values: Vec<(u32, f32)> = m.drive_health.iter().map(|h| (h.index, h.value)).collect();
+        assert_eq!(values, [(0, 98.0), (1, 100.0), (2, CAUTION), (3, BAD), (4, 25.0), (5, 4.0)]);
+        // read rarely: what is known stays until the next reading
+        m.smart.clear();
+        m.note_health();
+        assert_eq!(m.drive_health.len(), 6);
     }
 }
 

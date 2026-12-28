@@ -140,6 +140,12 @@ pub struct Config {
     pub settings_window: Vec<i32>,
     /// The same for the drives window.
     pub drives_window: Vec<i32>,
+    /// The same for the temperature history.
+    pub temps_window: Vec<i32>,
+    /// Record the temperatures for the history window.
+    pub temp_history: bool,
+    /// No alerts until then (seconds since 1970).
+    pub alerts_paused_until: u64,
     /// Ask GitHub once a day whether there is a newer version.
     pub update_check: bool,
     /// Install a version the daily check found by itself (when no window is open).
@@ -256,6 +262,9 @@ impl Default for Config {
             traffic_window: Vec::new(),
             settings_window: Vec::new(),
             drives_window: Vec::new(),
+            temps_window: Vec::new(),
+            temp_history: true,
+            alerts_paused_until: 0,
             update_check: true,
             update_auto: true,
             update_last_check: 0,
@@ -590,6 +599,18 @@ impl Config {
     }
 
     /// Clamp values a hand-edited file may have put out of range.
+    /// The alerts are paused: until when ("06:00"). A stamp more than a day ahead comes from a
+    /// clock that was wrong and does not count.
+    pub fn alerts_paused(&self) -> Option<String> {
+        let left = self.pause_left()?;
+        Some(crate::util::clock_text((crate::util::now_stamp().1 + left.div_ceil(60) as u32) % 1440))
+    }
+
+    /// Seconds until the alerts come again.
+    pub fn pause_left(&self) -> Option<u64> {
+        self.alerts_paused_until.checked_sub(crate::util::unix_now()).filter(|s| (1..=25 * 3600).contains(s))
+    }
+
     pub fn sanitize(&mut self) {
         // keys earlier versions used: not kept like a newer version's
         for k in ["disk", "lhm_elevated", "discovery", "share", "remotes"] {
@@ -1062,6 +1083,28 @@ hidden_items = [\" cpu/popup.history \", \"cpu/popup.history\", \"\"]
         assert_eq!(c.hidden_items, vec!["cpu/popup.history".to_string()]);
         let d = Config::default();
         assert_eq!((d.widget_gap, d.edge_left, d.edge_right), (12, 10, 6));
+    }
+
+    #[test]
+    fn a_pause_ends_by_itself() {
+        let now = crate::util::unix_now();
+        let paused = |until: u64| Config { alerts_paused_until: until, ..Config::default() }.alerts_paused().is_some();
+        assert!(paused(now + 600) && paused(now + 24 * 3600 - 60));
+        assert!(!paused(0) && !paused(now.saturating_sub(5)));
+        // the end shown is the one chosen, whatever the second
+        let c = Config { alerts_paused_until: crate::alerts::Pause::Until(360).until(), ..Config::default() };
+        assert_eq!(c.alerts_paused(), Some(crate::util::clock_text(360)));
+        // a clock that ran far ahead when it was set
+        assert!(!paused(now + 90 * 24 * 3600));
+    }
+
+    #[test]
+    fn the_chosen_fans_are_kept() {
+        let mut c = Config::default();
+        let fan = |c: &Config| c.alerts.iter().find(|r| r.metric == crate::alerts::Metric::FanStopped).unwrap().fans.clone();
+        c.alerts.iter_mut().find(|r| r.metric == crate::alerts::Metric::FanStopped).unwrap().fans = vec!["/lpc/fan/1".into()];
+        let again = Config::parse(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(fan(&again), ["/lpc/fan/1"]);
     }
 
     #[test]

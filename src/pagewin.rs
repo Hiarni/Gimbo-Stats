@@ -1,8 +1,8 @@
-//! What the drives and the statistics window share: a resizable window that draws one page on
+//! What the drives, the statistics and the temperature window share: a resizable window that draws one page on
 //! a canvas, scrolls it with the wheel and its scroll bar, is as tall as the page and has the
 //! text size of the statistics (its width follows that size).
 
-use crate::canvas::{Canvas, Color, FontSpec};
+use crate::canvas::{Canvas, Color, FontSpec, FW_NORMAL, FW_SEMIBOLD};
 use crate::util::{pcwstr, wide};
 use crate::widgets::Theme;
 use windows::Win32::Foundation::{HINSTANCE, HWND, RECT};
@@ -310,6 +310,71 @@ pub fn card(c: &mut Canvas, t: &Theme, pal: &Palette, x: i32, y: i32, w: i32, h:
     let r = t.s(7.0) as f32;
     c.fill_round_rect(x, y, w, h, r, pal.card);
     c.stroke_round_rect_r(x, y, w, h, r, pal.border);
+}
+
+fn over(mouse: Option<(i32, i32)>, r: &RECT) -> bool {
+    mouse.is_some_and(|(x, y)| rect_has(r, x, y))
+}
+
+/// Tabs side by side, their right end at `right`; the area of each. `selected`: none stands out.
+pub fn tabs(c: &mut Canvas, t: &Theme, pal: &Palette, mouse: Option<(i32, i32)>, right: i32, y: i32, labels: &[String], selected: Option<usize>) -> Vec<RECT> {
+    let f = font(t, 12.0, FW_NORMAL);
+    let pad = t.s(12.0);
+    let h = t.s(30.0);
+    let widths: Vec<i32> = labels.iter().map(|l| c.measure_text(l, f).0 + pad * 2).collect();
+    let total: i32 = widths.iter().sum();
+    let mut x = right - total;
+    let rad = t.s(5.0) as f32;
+    c.fill_round_rect(x, y, total, h, rad, pal.control);
+    let mut out = Vec::new();
+    for (i, label) in labels.iter().enumerate() {
+        let r = RECT { left: x, top: y, right: x + widths[i], bottom: y + h };
+        let on = selected == Some(i);
+        if on {
+            c.fill_round_rect(x + 2, y + 2, widths[i] - 4, h - 4, rad - 1.0, t.accent);
+        } else if over(mouse, &r) {
+            c.fill_round_rect(x + 2, y + 2, widths[i] - 4, h - 4, rad - 1.0, t.text.alpha(0.1));
+        }
+        let (tw, th) = c.measure_text(label, f);
+        c.draw_text(label, x + (widths[i] - tw) / 2, y + (h - th) / 2, f, if on { Color::rgb(255, 255, 255) } else { t.text });
+        out.push(r);
+        x += widths[i];
+    }
+    out
+}
+
+/// "‹ ›" through the periods, right-aligned at `right` and centred on a line of `line_h` at `y`:
+/// their height and the area of each that leads somewhere (`can`: back, forward).
+pub fn nav(c: &mut Canvas, t: &Theme, pal: &Palette, mouse: Option<(i32, i32)>, right: i32, y: i32, line_h: i32, can: (bool, bool)) -> (i32, [Option<RECT>; 2]) {
+    let f = font(t, 14.0, FW_SEMIBOLD);
+    let (w, h) = (t.s(28.0), t.s(24.0));
+    let top = y + (line_h - h) / 2;
+    let one = |c: &mut Canvas, i: i32, sym: &str, ok: bool| {
+        let x = right - (2 - i) * (w + t.s(4.0));
+        let r = RECT { left: x, top, right: x + w, bottom: top + h };
+        c.fill_round_rect(x, top, w, h, t.s(5.0) as f32, if ok && over(mouse, &r) { t.text.alpha(0.14) } else { pal.control });
+        let (sw, sh) = c.measure_text(sym, f);
+        c.draw_text(sym, x + (w - sw) / 2, top + (h - sh) / 2, f, if ok { t.text } else { t.dim.alpha(0.5) });
+        ok.then_some(r)
+    };
+    (h, [one(c, 0, "\u{2039}", can.0), one(c, 1, "\u{203A}", can.1)])
+}
+
+/// A push button at (x, y), at least `w` wide; `danger` tints it red. Returns its area.
+pub fn button(c: &mut Canvas, t: &Theme, pal: &Palette, mouse: Option<(i32, i32)>, x: i32, y: i32, w: i32, label: &str, danger: bool) -> RECT {
+    let f = font(t, 12.0, FW_NORMAL);
+    let (tw, th) = c.measure_text(label, f);
+    let h = t.s(32.0);
+    let w = w.max(tw + t.s(28.0));
+    let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
+    let rad = t.s(5.0) as f32;
+    let hov = over(mouse, &r);
+    let red = Color::rgb(0xE5, 0x48, 0x48);
+    let (bg, col) = if danger { (red.alpha(if hov { 0.30 } else { 0.18 }), if t.light { Color::rgb(0xB0, 0x20, 0x20) } else { Color::rgb(0xFF, 0x8A, 0x8A) }) } else { (if hov { t.text.alpha(0.14) } else { pal.control }, t.text) };
+    c.fill_round_rect(x, y, w, h, rad, bg);
+    c.stroke_round_rect_r(x, y, w, h, rad, if danger { red.alpha(0.5) } else { pal.border });
+    c.draw_text(label, x + (w - tw) / 2, y + (h - th) / 2, f, col);
+    r
 }
 
 /// A click on the scroll track moves the page by most of the window's height.

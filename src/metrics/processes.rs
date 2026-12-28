@@ -129,6 +129,8 @@ pub struct ProcInfo {
     /// network bytes/s received and sent (only while the trace session runs, see netproc)
     pub rx: f64,
     pub tx: f64,
+    /// 0..1 of the graphics card (only while something asks for it, see `Processes::gpu_load`)
+    pub gpu: f32,
     /// when the process started (100 ns since 1601): with the pid it names this process, not a
     /// later one that was given the same pid
     pub created: i64,
@@ -149,15 +151,19 @@ pub struct Processes {
     pub top_io: Vec<ProcInfo>,
     /// None while there are no network figures per process (no administrator rights)
     pub top_net: Option<Vec<ProcInfo>>,
+    pub top_gpu: Vec<ProcInfo>,
+    /// each process's load on the graphics card (`Pdh::gpu_procs`), set before `update`
+    pub gpu_load: HashMap<u32, f32>,
     /// app name -> when it last read or wrote: it stays in the disk list a little longer
     io_seen: HashMap<String, Instant>,
     /// the same for the network list
     net_seen: HashMap<String, Instant>,
+    gpu_seen: HashMap<String, Instant>,
     /// sum of every process's private working set, bytes
     pub mem_total: u64,
 }
 
-/// How long an app stays in the disk list after its last read or write (no rows that blink in
+/// How long an app stays in the disk list after its last read or write (likewise network and GPU) (no rows that blink in
 /// and out with every short burst).
 const IO_HOLD: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -177,8 +183,11 @@ impl Processes {
             top_mem: Vec::new(),
             top_io: Vec::new(),
             top_net: None,
+            top_gpu: Vec::new(),
+            gpu_load: HashMap::new(),
             io_seen: HashMap::new(),
             net_seen: HashMap::new(),
+            gpu_seen: HashMap::new(),
             mem_total: 0,
         }
     }
@@ -197,7 +206,7 @@ impl Processes {
         let net = super::netproc::totals();
         let mut cur: HashMap<(u32, i64), (i64, i64, u64, u64)> = HashMap::new();
         let mut all: Vec<ProcInfo> = Vec::new();
-        let (prev, cores) = (&self.prev, self.cores);
+        let (prev, cores, gpu) = (&self.prev, self.cores, &self.gpu_load);
         walk(&self.buf, |p, name| {
             let pid = p.unique_process_id as u32;
             let name = name.unwrap_or_else(|| if pid == 0 { "System Idle".into() } else { "System".into() });
@@ -216,7 +225,7 @@ impl Processes {
             };
             cur.insert(key, (t, xfer, nrx, ntx));
             if pid != 0 {
-                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, created: p.create_time, count: 1 });
+                all.push(ProcInfo { pid, name, cpu, mem: p.working_set_private_size.max(0) as u64, io, rx, tx, gpu: gpu.get(&pid).copied().unwrap_or(0.0), created: p.create_time, count: 1 });
             }
         });
         if net.is_some() {
@@ -236,6 +245,7 @@ impl Processes {
             e.io += p.io;
             e.rx += p.rx;
             e.tx += p.tx;
+            e.gpu = (e.gpu + p.gpu).min(1.0);
         }
         let n = self.top_n;
         let mut v: Vec<ProcInfo> = merged.into_values().collect();
@@ -245,6 +255,7 @@ impl Processes {
         self.top_mem = v.iter().take(n).cloned().collect();
         self.top_io = top_active(&v, &mut self.io_seen, now, n, |p| p.io);
         self.top_net = net.map(|_| top_active(&v, &mut self.net_seen, now, n, |p| p.rx + p.tx));
+        self.top_gpu = top_active(&v, &mut self.gpu_seen, now, n, |p| p.gpu as f64);
     }
 }
 
@@ -254,7 +265,7 @@ fn sort_steady(v: &mut [ProcInfo], by: impl Fn(&ProcInfo, &ProcInfo) -> std::cmp
     v.sort_by(|a, b| by(a, b).then_with(|| a.name.cmp(&b.name)));
 }
 
-/// The busiest apps on the disks or the network (`rate`): those busy now, by rate, then those that
+/// The busiest apps on the disks, the network or the graphics card (`rate`): those busy now, by rate, then those that
 /// were in the last seconds (most recent first, at their current rate), so a list does not blink.
 fn top_active(v: &[ProcInfo], seen: &mut HashMap<String, Instant>, now: Instant, n: usize, rate: fn(&ProcInfo) -> f64) -> Vec<ProcInfo> {
     for p in v.iter().filter(|p| rate(p) > 0.0) {

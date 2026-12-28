@@ -10,7 +10,8 @@
 //
 // Needs (stdin "N <letters>", start value --needs): c CPU, g GPU, h GPU about every 10 seconds (the
 // driver query is the most expensive one), b mainboard, m memory modules, s drives every
-// interval, t drives about once a minute (drive-temperature alert), d SMART data of the drives:
+// interval, t drives about once a minute (drive-temperature alert), f mainboard about every 10
+// seconds (fan alert), d SMART data of the drives, e the same every six hours (drive alert):
 //
 //   D <drive> <status> <life %> <power-on hours> <power cycles> <read GB> <written GB>
 //     <temperature> <warning temperature> <critical temperature> <nvme 0|1> <firmware>
@@ -162,6 +163,7 @@ static class Program
             // the timings the memory controller runs: set at boot, read once
             var timings = ring0 ? MemTimings.Read() : new System.Collections.Generic.List<string>();
             var updater = new UpdateVisitor();
+            var smartSlow = new SlowSmart();
             DriveWorker.CheckMarkers(AfterCrash);
             // a drive that does not answer while it is opened must not hold up the CPU, GPU and
             // board: they are sent at once, the drives join once they are open
@@ -218,7 +220,17 @@ static class Program
                 // a failure while reading costs this round, never the helper
                 try { computer.Accept(updater); } catch (Exception e) { Log.Once("update", $"reading the sensors failed: {e}"); }
                 // the drives read themselves; a busy one keeps its last values
-                if (drives != null && updater.Due(HardwareType.Storage)) foreach (var w in drives) w.Kick(needs.IndexOf('d') >= 0);
+                bool smartNow = needs.IndexOf('d') >= 0;
+                // the drive alert: a round of SMART reads now and then, asked again each minute
+                // of it for a drive that was busy or gave nothing; sent only during the round
+                bool smartRound = smartSlow.Round(!smartNow && needs.IndexOf('e') >= 0 && drives != null, out bool ask);
+                // (one kick a round: a second one finds the drive busy and its SMART wish is lost)
+                bool due = drives != null && updater.Due(HardwareType.Storage);
+                if (due || ask) foreach (var w in drives)
+                {
+                    bool withSmart = smartNow || (ask && !w.HasSmart);
+                    if (due || withSmart) w.Kick(withSmart);
+                }
                 output.WriteLine("B");
                 foreach (var hw in hardware ?? new IHardware[0])
                 {
@@ -240,7 +252,7 @@ static class Program
                     output.Write(buf.ToString());
                 }
                 if (needs.IndexOf('m') >= 0) foreach (var t in timings) EmitTimings(output, t);
-                if (needs.IndexOf('d') >= 0 && drives != null)
+                if ((smartNow || smartRound) && drives != null)
                 {
                     foreach (var w in drives)
                         foreach (var l in w.SmartLines()) output.WriteLine(l);
@@ -337,7 +349,7 @@ static class Program
     }
 
     /// The slow letter of a type (read now and then, last values sent in between).
-    internal static char Slow(char l) => l == 's' ? 't' : l == 'g' ? 'h' : '-';
+    internal static char Slow(char l) => l == 's' ? 't' : l == 'g' ? 'h' : l == 'b' ? 'f' : '-';
 
     /// Sent this round: asked for, or asked for slowly (then with the last values read).
     static bool Sent(string needs, HardwareType t)
@@ -468,7 +480,7 @@ sealed class UpdateVisitor : IVisitor
     public void VisitComputer(IComputer computer) => computer.Traverse(this);
 
     /// Read now: asked for; slowly asked for only now and then: drives for an alert about once a
-    /// minute (every read opens each drive and can keep it awake), the GPU every 10 seconds.
+    /// minute (every read opens each drive and can keep it awake), GPU and board every 10 seconds.
     public bool Due(HardwareType t)
     {
         char l = Program.Letter(t);
@@ -492,6 +504,33 @@ sealed class UpdateVisitor : IVisitor
     }
     public void VisitSensor(ISensor sensor) { }
     public void VisitParameter(IParameter parameter) { }
+}
+
+/// When the SMART data are read for the drive alert alone: in rounds of five minutes, six hours
+/// apart (a read can wake a sleeping hard disk), the first right away.
+sealed class SlowSmart
+{
+    const int EveryMs = 6 * 3600 * 1000, RoundMs = 5 * 60 * 1000, AskMs = 60 * 1000;
+    int roundAt, askAt;
+    bool started;
+
+    /// In a round now; `ask`: time to ask the drives that have no SMART data yet.
+    public bool Round(bool wanted, out bool ask)
+    {
+        ask = false;
+        if (!wanted) { started = false; return false; }
+        int now = Environment.TickCount;
+        if (!started || unchecked(now - roundAt) >= EveryMs)
+        {
+            started = true;
+            roundAt = now;
+            ask = true;
+        }
+        else if (unchecked(now - roundAt) >= RoundMs) return false;
+        else ask = unchecked(now - askAt) >= AskMs;
+        if (ask) askAt = now;
+        return true;
+    }
 }
 
 /// Reads one drive on its own thread, so a drive that does not answer (asleep, a hanging
@@ -708,6 +747,8 @@ sealed class DriveWorker
     const int StaleMs = 90000;
     int kickAt = Environment.TickCount, smartKickAt;
     bool smartKicked;
+    /// SMART was asked for during a read without it: the next one brings it
+    bool smartMissed;
 
     /// Read again if the last read is done; `withSmart`: also collect the SMART lines.
     public void Kick(bool withSmart)
@@ -722,8 +763,10 @@ sealed class DriveWorker
         if (!withSmart) Interlocked.Exchange(ref smartWaits, 0);
         // the wait for SMART starts now (a drive spinning up after hours unasked is not "no answer")
         if (withSmart && Interlocked.Increment(ref smartWaits) == 1) smartAt = Environment.TickCount;
-        if (busy || (avoid && !withSmart)) return;
-        smart = withSmart;
+        if (busy) { smartMissed |= withSmart; return; }
+        if (avoid && !withSmart) return;
+        smart = withSmart || smartMissed;
+        smartMissed = false;
         busy = true;
         go.Set();
     }
@@ -753,6 +796,9 @@ sealed class DriveWorker
         stopped = true;
         go.Set();
     }
+
+    /// SMART data of a read that is not long ago.
+    public bool HasSmart => lines.Length > 0 && smartKicked && unchecked(Environment.TickCount - smartKickAt) < StaleMs + 5 * 60 * 1000;
 
     volatile bool stopped;
 
