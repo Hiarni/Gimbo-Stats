@@ -5,8 +5,9 @@
 use std::io::{Error, ErrorKind, Result, Write};
 use std::path::Path;
 
-/// The file's text when `valid` accepts it, else the ".bak"'s; None when there is none. Fails
-/// only while the file is there and cannot be read (locked): then nothing may be written over it.
+/// The file's text when `valid` accepts it; damaged: the ".bak"'s; missing: that of a write cut
+/// short (".tmp"), else None (deleted to start anew). Fails while the file, or its folder (a drive
+/// not connected yet), cannot be read: then nothing may be written over it.
 pub fn read(p: &Path, valid: fn(&str) -> bool) -> Result<Option<String>> {
     match std::fs::read(p) {
         Ok(bytes) => {
@@ -17,10 +18,21 @@ pub fn read(p: &Path, valid: fn(&str) -> bool) -> Result<Option<String>> {
             crate::log!("{} is damaged, kept as .bad", p.display());
             let _ = std::fs::copy(p, p.with_extension("csv.bad"));
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) if e.kind() == ErrorKind::NotFound && p.parent().is_some_and(Path::is_dir) => {
+            // (flushed before the first of the two renames of `put_in_place`: the newest there is)
+            return sidecar(&p.with_extension("csv.tmp"), valid);
+        }
         Err(e) => return Err(e),
     }
-    Ok(std::fs::read(p.with_extension("csv.bak")).ok().map(|b| String::from_utf8_lossy(&b).into_owned()).filter(|t| valid(t)))
+    sidecar(&p.with_extension("csv.bak"), valid)
+}
+
+fn sidecar(p: &Path, valid: fn(&str) -> bool) -> Result<Option<String>> {
+    match std::fs::read(p) {
+        Ok(b) => Ok(Some(String::from_utf8_lossy(&b).into_owned()).filter(|t| valid(t))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn write(p: &Path, text: &str) -> Result<()> {
@@ -55,13 +67,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gs-safefile-{}", std::process::id()));
         let p = dir.join("x.csv");
         let ok = |s: &str| s.starts_with("v,");
-        assert!(matches!(read(&p, ok), Ok(None)));
+        // no folder: it may only not be there yet
+        assert!(read(&p, ok).is_err());
         write(&p, "v,1\na\n").unwrap();
         write(&p, "v,1\nb\n").unwrap();
         assert_eq!(read(&p, ok).unwrap().as_deref(), Some("v,1\nb\n"));
         std::fs::write(&p, [0u8; 40]).unwrap();
         assert_eq!(read(&p, ok).unwrap().as_deref(), Some("v,1\na\n"));
         assert!(p.with_extension("csv.bad").exists() && !p.with_extension("csv.tmp").exists());
+        // deleted by hand: stays deleted; stopped between the two renames: the newest counts
+        std::fs::remove_file(&p).unwrap();
+        assert!(matches!(read(&p, ok), Ok(None)));
+        std::fs::write(p.with_extension("csv.tmp"), "v,1\nc\n").unwrap();
+        assert_eq!(read(&p, ok).unwrap().as_deref(), Some("v,1\nc\n"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

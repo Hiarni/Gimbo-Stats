@@ -149,6 +149,8 @@ struct Shared {
     store: Store,
     /// the file was locked at the start: read again before it is written
     unread: bool,
+    /// the last write failed: the next one comes soon
+    failed: bool,
     dirty: bool,
     saved: Instant,
 }
@@ -174,7 +176,7 @@ fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(|| {
         let st = load();
-        Shared { unread: st.is_none(), store: st.unwrap_or_default(), dirty: false, saved: Instant::now() }
+        Shared { unread: st.is_none(), failed: false, store: st.unwrap_or_default(), dirty: false, saved: Instant::now() }
     }))
 }
 
@@ -227,7 +229,7 @@ fn save_inner(force: bool) {
     // one writer at a time, in order (the saving thread, and exit or suspend on the UI thread)
     static WRITE: Mutex<()> = Mutex::new(());
     let _writing = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-    let due = |sh: &Shared| sh.dirty && (force || sh.saved.elapsed().as_secs() >= if sh.unread { 60 } else { SAVE_EVERY_SECS });
+    let due = |sh: &Shared| sh.dirty && (force || sh.saved.elapsed().as_secs() >= if sh.unread || sh.failed { 60 } else { SAVE_EVERY_SECS });
     // (never the first use: that would read the file here)
     let (due, unread) = SHARED.lock().ok().and_then(|g| g.as_ref().map(|sh| (due(sh), sh.unread))).unwrap_or_default();
     if !due {
@@ -247,10 +249,14 @@ fn save_inner(force: bool) {
         Some(sh.store.to_text())
     });
     let Some(text) = text else { return };
-    if let Err(e) = crate::safefile::write(&path(), &text) {
+    let written = crate::safefile::write(&path(), &text);
+    if let Err(e) = &written {
         crate::log!("temperatures: could not write temperatures.csv: {e}");
-        shared(|sh| sh.dirty = true);
     }
+    shared(|sh| {
+        sh.failed = written.is_err();
+        sh.dirty |= sh.failed;
+    });
 }
 
 /// Forget everything recorded, on the disk too.
