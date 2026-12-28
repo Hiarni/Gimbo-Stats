@@ -245,6 +245,8 @@ struct State {
     /// the drives or programs named since the value was last back (programs: for good, a leak
     /// stays one): another one past the limit is a new card, one already named is not
     named: Vec<String>,
+    /// the fans that stand still now, with the seconds: each has a time of its own
+    still: Vec<(String, f32)>,
     /// the limit was changed since the last sample: what is on its good side now can fire again
     edited: bool,
 }
@@ -255,6 +257,11 @@ struct Subject {
     id: String,
     name: String,
     value: f32,
+}
+
+/// The id of a drive's condition without the state at its end.
+fn drive_of(id: &str) -> &str {
+    id.rsplit_once(' ').map_or(id, |x| x.0)
 }
 
 /// The drives or programs measured for `metric`, the worst first; empty for the metrics that
@@ -323,6 +330,7 @@ impl Alerts {
                 // is back; "charged to 80 %" is measured only while plugged in, so the next charge
                 // may warn again (unplugged, not a battery briefly "unknown" after waking)
                 st.held = 0.0;
+                st.still.clear();
                 if rule.metric == Metric::BatteryCharged && m.battery.is_some() {
                     st.fired = false;
                 }
@@ -350,9 +358,16 @@ impl Alerts {
             // a drive or program named before that is back (cooled down, room again, released the
             // microphone) is new when it passes the limit next time
             match rule.metric {
-                Metric::DiskFree | Metric::DiskTemp | Metric::DriveHealth | Metric::FanStopped => st.named.retain(|n| !all.iter().any(|s| s.id == *n && back(s.value))),
+                // (its state is part of the id: well again counts for all of them)
+                Metric::DriveHealth => st.named.retain(|n| !all.iter().any(|s| drive_of(&s.id) == drive_of(n) && back(s.value))),
+                Metric::DiskFree | Metric::DiskTemp | Metric::FanStopped => st.named.retain(|n| !all.iter().any(|s| s.id == *n && back(s.value))),
                 Metric::MicInUse | Metric::CameraInUse => st.named.retain(|n| all.iter().any(|s| s.id == *n)),
                 _ => {}
+            }
+            if rule.metric == Metric::FanStopped {
+                let before = std::mem::take(&mut st.still);
+                let held = |id: &str| before.iter().find(|f| f.0 == id).map_or(0.0, |f| f.1);
+                st.still = all.iter().filter(|s| past(s.value)).map(|s| (s.id.clone(), held(&s.id) + dt.max(0.0))).collect();
             }
             // a new limit: no margin to come back by for what is on its good side
             if std::mem::take(&mut st.edited) {
@@ -364,7 +379,10 @@ impl Alerts {
                 // one not named yet comes first: a drive past the limit for weeks must not hide
                 // the next one
                 let offenders: Vec<&Subject> = all.iter().filter(|s| past(s.value)).collect();
-                let new = offenders.iter().find(|s| !st.named.contains(&s.id)).copied();
+                let still = |s: &Subject| st.still.iter().find(|f| f.0 == s.id).map_or(0.0, |f| f.1);
+                // (of the fans the one that stands longest)
+                let new = offenders.iter().filter(|s| !st.named.contains(&s.id)).copied().reduce(|a, b| if still(b) > still(a) { b } else { a });
+                let stands = new.map_or(0.0, still);
                 if new.is_none() && !offenders.is_empty() {
                     // all of them named already
                     st.fired = true;
@@ -375,7 +393,7 @@ impl Alerts {
                     st.fired = false;
                     st.held = 0.0;
                 }
-                st.held += dt.max(0.0);
+                st.held = if rule.metric == Metric::FanStopped { stands } else { st.held + dt.max(0.0) };
                 if !st.fired && st.held >= rule.seconds as f32 && out.is_empty() && !quiet {
                     st.fired = true;
                     st.named.extend(new.map(|s| s.id.clone()));
@@ -389,7 +407,8 @@ impl Alerts {
                 st.held = 0.0;
                 if back(v) {
                     st.fired = false;
-                    if rule.metric != Metric::MemGrowth {
+                    // (a drive or fan without a value just now, the helper restarting, is not back)
+                    if !matches!(rule.metric, Metric::MemGrowth | Metric::DiskTemp | Metric::DriveHealth | Metric::FanStopped) {
                         st.named.clear();
                     }
                 }
@@ -403,6 +422,7 @@ impl Alerts {
     pub fn reset(&mut self) {
         for s in &mut self.states {
             s.held = 0.0;
+            s.still.clear();
         }
     }
 
@@ -417,6 +437,7 @@ impl Alerts {
                 (Some(b), Some(a)) if b == a => {}
                 (Some(b), Some(a)) if Rule { threshold: a.threshold, seconds: a.seconds, fans: a.fans.clone(), ..b.clone() } == *a => {
                     st.held = 0.0;
+                    st.still.clear();
                     st.edited |= a.threshold != b.threshold;
                 }
                 _ => *st = State::default(),
@@ -961,6 +982,34 @@ mod tests {
         assert_eq!(al.evaluate(&rules, &m(98.0, BAD), 1.0, false)[0].value, BAD);
         assert_eq!(al.evaluate(&rules, &m(9.0, BAD), 1.0, false)[0].who.as_deref(), Some("A"));
         assert!(al.evaluate(&rules, &m(9.0, BAD), 1.0, false).is_empty());
+        // the bad one answers later than the other: not a new one
+        let both = m(98.0, BAD);
+        let first = MetricsData { drive_health: both.drive_health[..1].to_vec(), ..Default::default() };
+        assert!(al.evaluate(&rules, &first, 1.0, false).is_empty());
+        assert!(al.evaluate(&rules, &both, 1.0, false).is_empty());
+        // well again, then not: a new one
+        assert!(al.evaluate(&rules, &m(98.0, 100.0), 1.0, false).is_empty());
+        assert_eq!(al.evaluate(&rules, &m(98.0, CAUTION), 1.0, false).len(), 1);
+    }
+
+    #[test]
+    fn every_fan_has_its_own_time() {
+        use crate::sensorhost::Reading;
+        let m = |fans: &[(&str, f32)]| {
+            let fan = |&(id, value): &(&str, f32)| Reading { hw_type: "SuperIO".into(), kind: "Fan".into(), id: id.into(), name: id.into(), value, ..Default::default() };
+            MetricsData { ext_sensors: fans.iter().map(fan).collect(), ..Default::default() }
+        };
+        let preset = default_rules().into_iter().find(|r| r.metric == Metric::FanStopped).unwrap();
+        let rules = vec![Rule { enabled: true, fans: vec!["a".into(), "b".into()], seconds: 30, ..preset }];
+        let mut al = Alerts::default();
+        assert!(al.evaluate(&rules, &m(&[("a", 900.0), ("b", 0.0)]), 29.0, false).is_empty());
+        let f = al.evaluate(&rules, &m(&[("a", 0.0), ("b", 0.0)]), 1.0, false);
+        assert_eq!((f[0].who.as_deref(), f[0].held), (Some("b"), 30.0));
+        assert!(al.evaluate(&rules, &m(&[("a", 0.0), ("b", 0.0)]), 28.0, false).is_empty());
+        assert_eq!(al.evaluate(&rules, &m(&[("a", 0.0), ("b", 0.0)]), 1.0, false)[0].who.as_deref(), Some("a"));
+        // one of them without a value for a while (the helper restarts): not reported again
+        assert!(al.evaluate(&rules, &m(&[("a", 900.0)]), 5.0, false).is_empty());
+        assert!(al.evaluate(&rules, &m(&[("a", 900.0), ("b", 0.0)]), 60.0, false).is_empty());
     }
 
     #[test]

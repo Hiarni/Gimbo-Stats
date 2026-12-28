@@ -208,7 +208,9 @@ impl MetricsData {
                 1 => s.life.map_or(100.0, f32::from),
                 _ => return None,
             };
-            let model = self.disks.iter().find(|d| d.index == s.index).map_or_else(|| s.model.clone(), |d| d.key.clone());
+            // (the reading may still be that of a drive swapped for this one)
+            let here = |d: &&disks::PhysicalDisk| d.index == s.index && (s.model.trim().is_empty() || same_drive_name(&s.model, &d.model));
+            let model = self.disks.iter().find(here).map_or_else(|| s.model.clone(), |d| d.key.clone());
             Some(DriveHealth { index: s.index, model, value })
         };
         self.drive_health = self.smart.iter().filter_map(known).collect();
@@ -1139,11 +1141,15 @@ mod tests {
         use crate::sensorhost::SmartDrive;
         let mut m = MetricsData { disks: vec![disk(None), disk(None)], ..Default::default() };
         for (i, d) in m.disks.iter_mut().enumerate() {
-            (d.index, d.key) = (i as u32, format!("ST4000 #{}", i + 1));
+            (d.index, d.model, d.key) = (i as u32, "ST4000".into(), format!("ST4000 #{}", i + 1));
         }
         m.smart = (0..2).map(|index| SmartDrive { index, model: "ST4000".into(), status: 2, ..Default::default() }).collect();
         m.note_health();
         assert_eq!((m.drive_health[0].model.as_str(), m.drive_health[1].model.as_str()), ("ST4000 #1", "ST4000 #2"));
+        // swapped for another one, the values are still the old one's
+        (m.disks[1].model, m.disks[1].key) = ("Samsung T7".into(), "Samsung T7".into());
+        m.note_health();
+        assert_eq!(m.drive_health[1].model, "ST4000");
     }
 
     #[test]

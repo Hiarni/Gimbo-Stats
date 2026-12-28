@@ -70,22 +70,79 @@ impl Entry {
     }
 }
 
-/// Newest first. None: not read yet, or the file is locked (read again with the next use).
-static LIST: Mutex<Option<Vec<Entry>>> = Mutex::new(None);
+/// What alerts.csv holds.
+#[derive(Debug, Default, PartialEq)]
+struct Log {
+    /// newest first
+    list: Vec<Entry>,
+    /// the drives reported within the last week and their state: apart from the list, which can
+    /// be cleared and has only so much room
+    told: Vec<(Day, i32, String)>,
+    /// not on the disk yet (the file was locked): written again by `save_if_due`
+    dirty: bool,
+    /// cleared: the version before must go too, or it could bring the list back
+    wipe: bool,
+}
+
+impl Log {
+    fn add(&mut self, e: Entry) {
+        if e.metric == Metric::DriveHealth {
+            self.told.retain(|t| (0..7).contains(&(e.day - t.0)) && !(t.1 == state(e.value) && t.2 == e.who));
+            self.told.push((e.day, state(e.value), e.who.clone()));
+        }
+        self.list.insert(0, e);
+        self.list.truncate(KEPT);
+        self.dirty = true;
+    }
+
+    fn told(&self, who: &str, value: f32, today: Day) -> bool {
+        self.told.iter().any(|t| (0..7).contains(&(today - t.0)) && t.1 == state(value) && t.2 == who)
+    }
+
+    fn to_text(&self) -> String {
+        let mut text = String::from("v,1\n");
+        for e in &self.list {
+            text.push_str(&e.line());
+            text.push('\n');
+        }
+        for (day, state, who) in &self.told {
+            text.push_str(&format!("t,{},{state},{}\n", crate::traffic::iso(*day), who.replace(['\r', '\n'], " ")));
+        }
+        text
+    }
+
+    fn parse(text: &str) -> Log {
+        let told = |l: &str| {
+            let mut it = l.strip_prefix("t,")?.splitn(3, ',');
+            Some((crate::traffic::parse_iso(it.next()?)?, it.next()?.parse().ok()?, it.next()?.to_string()))
+        };
+        Log { list: text.lines().skip(1).filter_map(Entry::parse).take(KEPT).collect(), told: text.lines().filter_map(told).collect(), ..Default::default() }
+    }
+
+    fn save(&mut self) {
+        if let Err(e) = crate::safefile::write(&path(), &self.to_text()) {
+            crate::log!("alerts: could not write alerts.csv: {e}");
+            return;
+        }
+        self.dirty = false;
+        if std::mem::take(&mut self.wipe) {
+            let _ = std::fs::remove_file(path().with_extension("csv.bak"));
+        }
+    }
+}
+
+/// None: not read yet, or the file is locked (read again with the next use).
+static LOG: Mutex<Option<Log>> = Mutex::new(None);
 
 fn path() -> std::path::PathBuf {
     crate::util::config_dir().join("alerts.csv")
 }
 
-fn parse(text: &str) -> Vec<Entry> {
-    text.lines().skip(1).filter_map(Entry::parse).take(KEPT).collect()
-}
-
-fn with<R>(f: impl FnOnce(&mut Option<Vec<Entry>>) -> R) -> R {
-    let mut g = LIST.lock().unwrap_or_else(|e| e.into_inner());
+fn with<R>(f: impl FnOnce(&mut Option<Log>) -> R) -> R {
+    let mut g = LOG.lock().unwrap_or_else(|e| e.into_inner());
     if g.is_none() {
         *g = match crate::safefile::read(&path(), |t| t.starts_with("v,")) {
-            Ok(text) => Some(text.map(|t| parse(&t)).unwrap_or_default()),
+            Ok(text) => Some(text.map(|t| Log::parse(&t)).unwrap_or_default()),
             Err(e) => {
                 crate::log!("alerts: could not read alerts.csv: {e}");
                 None
@@ -95,51 +152,44 @@ fn with<R>(f: impl FnOnce(&mut Option<Vec<Entry>>) -> R) -> R {
     f(&mut g)
 }
 
-fn save(list: &[Entry]) {
-    let mut text = String::from("v,1\n");
-    for e in list {
-        text.push_str(&e.line());
-        text.push('\n');
-    }
-    if let Err(e) = crate::safefile::write(&path(), &text) {
-        crate::log!("alerts: could not write alerts.csv: {e}");
-    }
-}
-
 pub fn list() -> Vec<Entry> {
-    with(|l| l.clone().unwrap_or_default())
+    with(|l| l.as_ref().map(|l| l.list.clone()).unwrap_or_default())
 }
 
 pub fn add(e: Entry) {
     with(|l| {
         // (locked: this one is not listed, the others stay)
-        let Some(list) = l else { return };
-        list.insert(0, e);
-        list.truncate(KEPT);
-        save(list);
+        let Some(log) = l else { return };
+        log.add(e);
+        log.save();
     });
 }
 
 pub fn clear() {
     with(|l| {
-        if let Some(list) = l {
-            list.clear();
-            save(list);
-        }
-        // the version before would bring them back
-        let _ = std::fs::remove_file(path().with_extension("csv.bak"));
+        let log = l.get_or_insert_with(Log::default);
+        log.list.clear();
+        (log.dirty, log.wipe) = (true, true);
+        log.save();
     });
+}
+
+/// Again what could not be written (on the saving thread, and at the end).
+pub fn save_if_due() {
+    if let Some(log) = LOG.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|l| l.dirty) {
+        log.save();
+    }
 }
 
 /// The same drive was reported in the same state within the last week: a drive stays as it is
 /// for months, and a card at every start of Windows would only be clicked away.
 pub fn told_lately(f: &Fired, today: Day) -> bool {
-    f.rule.metric == Metric::DriveHealth && list().iter().any(|e| lately(e, f, today))
+    f.rule.metric == Metric::DriveHealth && with(|l| l.as_ref().is_some_and(|l| l.told(f.who.as_deref().unwrap_or_default(), f.value, today)))
 }
 
-fn lately(e: &Entry, f: &Fired, today: Day) -> bool {
-    let state = |v: f32| if v < 0.0 { v as i32 } else { 0 };
-    e.metric == f.rule.metric && (0..7).contains(&(today - e.day)) && Some(&e.who) == f.who.as_ref() && state(e.value) == state(f.value)
+/// Caution and bad; all the values of wear are one.
+fn state(v: f32) -> i32 {
+    if v < 0.0 { v as i32 } else { 0 }
 }
 
 #[cfg(test)]
@@ -157,17 +207,25 @@ mod tests {
         assert_eq!(Entry::parse(&e.line()), Some(e.clone()));
         // one line of a newer version or half a line costs only itself
         let text = format!("v,1\n{}\n2026-12-01,5,time_travel,1,2,3,x\n2026-12-0\n{}\n", e.line(), e.line());
-        assert_eq!(parse(&text).len(), 2);
+        assert_eq!(Log::parse(&text).list.len(), 2);
     }
 
     #[test]
     fn a_drive_is_reported_once_a_week_until_it_gets_worse() {
-        let e = Entry::new(&fired(Metric::DriveHealth, CAUTION, "SSD A"), "SSD A".into(), (100, 0));
-        assert!(lately(&e, &fired(Metric::DriveHealth, CAUTION, "SSD A"), 106));
-        assert!(!lately(&e, &fired(Metric::DriveHealth, CAUTION, "SSD A"), 107));
-        assert!(!lately(&e, &fired(Metric::DriveHealth, BAD, "SSD A"), 101));
-        assert!(!lately(&e, &fired(Metric::DriveHealth, CAUTION, "SSD B"), 101));
+        let mut log = Log::default();
+        log.add(Entry::new(&fired(Metric::DriveHealth, CAUTION, "SSD, A"), "SSD, A".into(), (100, 0)));
+        // cleared, or pushed out by others: still known, after a restart too
+        log.list.clear();
+        for i in 0..60 {
+            log.add(Entry::new(&fired(Metric::GpuTemp, 90.0, ""), String::new(), (100, i)));
+        }
+        let log = Log { dirty: true, ..Log::parse(&log.to_text()) };
+        assert_eq!((log.list.len(), log.told.len()), (KEPT, 1));
+        assert!(log.told("SSD, A", CAUTION, 106));
+        assert!(!log.told("SSD, A", CAUTION, 107));
+        assert!(!log.told("SSD, A", BAD, 101));
+        assert!(!log.told("SSD B", CAUTION, 101));
         // a clock set back does not silence it
-        assert!(!lately(&e, &fired(Metric::DriveHealth, CAUTION, "SSD A"), 99));
+        assert!(!log.told("SSD, A", CAUTION, 99));
     }
 }

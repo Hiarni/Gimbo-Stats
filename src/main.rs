@@ -2510,6 +2510,7 @@ impl App {
         }
         traffic::save();
         temphist::save();
+        alertlog::save_if_due();
         // a real-time trace session would outlive the process
         metrics::netproc::stop();
     }
