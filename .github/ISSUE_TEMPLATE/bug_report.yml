@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Gimbo Stats version
-      placeholder: "e.g. 3.8.0 (Settings, bottom left)"
+      placeholder: "e.g. 4.0.0 (Settings, bottom left)"
     validations:
       required: true
   - type: input

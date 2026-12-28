@@ -32,12 +32,13 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 | Bereich | Was es tut |
 |---|---|
 | **Taskleiste** | CPU je Kern, GPU, RAM, Laufwerke, Netzwerk, Akku und Temperatur. Schwebt über der Taskleiste, wenn Windows das Einbetten nicht zulässt, auf Wunsch auf allen Bildschirmen |
-| **Detailfenster** | Verläufe, Programme mit der höchsten Last (auch beim Netzwerk), Ø · Min. · Max. seit dem Start mit „Zurücksetzen“. Jeder Teil lässt sich ausblenden und per Ziehen umordnen |
+| **Detailfenster** | Verläufe, Programme mit der höchsten Last (auch bei GPU und Netzwerk), Ø · Min. · Max. seit dem Start mit „Zurücksetzen“. Jeder Teil lässt sich ausblenden und per Ziehen umordnen |
 | **Sensoren** | Temperaturen, Takte, Lüfter, Spannungen und Leistung von CPU, GPU, Mainboard und Speichermodulen samt Timings |
 | **Laufwerke** | Partitionen, Temperatur, Lesen/Schreiben und SMART mit Zustand, Lebensdauer und allen Werten samt Erklärung |
 | **Akku** | Ladestand mit Verlauf, Restlaufzeit, Lade- und Entladeleistung, Verschleiß und Ladezyklen |
+| **Temperaturverlauf** | CPU, GPU und Laufwerke nach Tag, Woche, Monat und Jahr mit Durchschnitt und Höchstwert. Schlafende Festplatten weckt er nicht, abschaltbar |
 | **Datenverkehr** | Statistik nach Tag, Woche, Monat und Jahr, Filter nach Adapter, Rekorde, CSV-Export, Warnung beim Datenvolumen |
-| **Warnungen** | Last, Temperatur, volle Laufwerke, Akkustand, wachsender Speicher, Mikrofon und Kamera. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
+| **Warnungen** | Last, Temperatur, volle und fehlerhafte Laufwerke, stehende Lüfter, Akkustand, wachsender Speicher, Mikrofon und Kamera. Mit Liste der letzten Warnungen, per Rechtsklick pausierbar. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
 | **Aussehen** | Textgrößen, Farben je Modul und Wert, Abstände, eigene Kurznamen, helles und dunkles Design |
 | **Einstellungen** | Neun Seiten, jede mit einem Thema. Die Einstellungsdatei lässt sich sichern, wiederherstellen und zurücksetzen |
 | **Updates** | Signiert und geprüft, Changelog eingebaut. LibreHardwareMonitor per Knopfdruck aktualisieren |
@@ -58,11 +59,11 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 - Etwa 0,05 % der gesamten CPU und 43 MB Speicher (Ryzen 7 5700X, Fenster zu). Die CPU-Last weicht höchstens 2 Punkte vom Task-Manager ab.
 - Ein Tippfehler in `config.toml` lässt die Einstellungen, wie sie sind. Vor jedem Wiederherstellen oder Zurücksetzen bleibt die bisherige Datei als `config-<Datum>-<Uhrzeit>.bak`.
 - Updates werden nur mit gültiger Signatur des Gimbo-Schlüssels installiert ([CODE_SIGNING.md](CODE_SIGNING.md)).
-- Kein Konto, keine Telemetrie, keine offenen Ports. Verbindet sich nur mit GitHub (Updates, einmal am Tag, abschaltbar), nuget.org (LibreHardwareMonitor-Update auf Knopfdruck) und Cloudflare `1.1.1.1` (externe IP, nur bei offenem Netzwerk-Fenster, abschaltbar). Die Latenzmessung (ab Werk aus) pingt nur die Adresse, die du auswählst. Statistik und Einstellungen bleiben in `%APPDATA%\GimboStats`.
+- Kein Konto, keine Telemetrie, keine offenen Ports. Verbindet sich nur mit GitHub (Updates, einmal am Tag, abschaltbar), nuget.org (LibreHardwareMonitor-Update auf Knopfdruck) und Cloudflare `1.1.1.1` (externe IP, nur bei offenem Netzwerk-Fenster, abschaltbar). Die Latenzmessung (ab Werk aus) pingt nur die Adresse, die du auswählst. Statistik, Temperaturverlauf, Warnungen und Einstellungen bleiben in `%APPDATA%\GimboStats`.
 
 ## Screenshots
 
-<sub>Testinstanz ohne Adminrechte; Prozessnamen, IP und MAC geschwärzt, Datenverkehr, SMART und Akku sind Beispieldaten.</sub>
+<sub>Testinstanz ohne Adminrechte; Prozessnamen, IP und MAC geschwärzt, Datenverkehr, Temperaturverlauf, SMART und Akku sind Beispieldaten.</sub>
 
 | CPU | Arbeitsspeicher |
 |---|---|
@@ -79,6 +80,10 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 **Statistik zum Datenverkehr**
 
 ![Statistikfenster für den Datenverkehr](docs/images/de/traffic.png)
+
+**Temperaturverlauf**
+
+![Fenster Temperaturverlauf mit CPU, GPU und Laufwerken](docs/images/de/temps.png)
 
 **Laufwerke mit SMART-Werten**
 

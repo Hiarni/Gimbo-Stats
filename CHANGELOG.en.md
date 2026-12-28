@@ -12,6 +12,29 @@
 
 </div>
 
+## 4.0.0
+
+- **A warning before a drive fails**: if you like, Gimbo Stats reads the SMART data every six hours and reports errors or little life left
+- **Temperature history**: a window of its own shows CPU, graphics card and drives over day, week, month and year with average and peak
+- **Programs in the GPU window**: which program uses the graphics card and how much; the new alert for a high GPU load names it too
+- **Last alerts**: the “Notifications” page lists them with time, value and cause
+- **Pause the alerts**: with a right click for one hour, four hours or until 6 in the morning
+- **Fan alert**: tells you when a chosen fan stands still
+- **3 fixes**: notes when uninstalling, on the external IP and on drive data
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The question when uninstalling names everything that is deleted with the settings |
+| <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The note on the external IP says when it is asked more often than every 5 minutes |
+| <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The note on data read and written is also right for NVMe drives |
+
+</details>
+
 ## 3.8.0
 
 - **Settings rearranged**: each of the nine pages has one topic, all colours are on a page of their own, backup and reset are under "General", the texts are shorter

@@ -32,12 +32,13 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 | Area | What it does |
 |---|---|
 | **Taskbar** | CPU per core, GPU, RAM, drives, network, battery and temperature. Floats over the taskbar when Windows does not allow embedding, on every screen if you like |
-| **Detail panels** | Histories, the programs with the highest load (network too), avg · min · max since the start with "Reset". Every part can be hidden and reordered by dragging |
+| **Detail panels** | Histories, the programs with the highest load (GPU and network too), avg · min · max since the start with "Reset". Every part can be hidden and reordered by dragging |
 | **Sensors** | Temperatures, clocks, fans, voltages and power of CPU, GPU, mainboard and memory modules including timings |
 | **Drives** | Partitions, temperature, read/write and SMART with health, life and every value explained |
 | **Battery** | Charge with history, time left, charge and discharge power, wear and cycle count |
+| **Temperature history** | CPU, GPU and drives by day, week, month and year with average and peak. It never wakes a sleeping hard disk and can be turned off |
 | **Traffic** | Statistics by day, week, month and year, filter by adapter, records, CSV export, data-cap alert |
-| **Alerts** | Load, temperature, full drives, battery level, growing memory, microphone and camera. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
+| **Alerts** | Load, temperature, full and failing drives, fans standing still, battery level, growing memory, microphone and camera. With a list of the last alerts, paused with a right click. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
 | **Look** | Text sizes, colours per module and value, spacing, your own short names, light and dark theme |
 | **Settings** | Nine pages, one topic each. The settings file can be backed up, restored and reset |
 | **Updates** | Signed and verified, changelog built in. LibreHardwareMonitor updated at the push of a button |
@@ -58,11 +59,11 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 - About 0.05 % of the whole CPU and 43 MB of memory (Ryzen 7 5700X, panels closed). The CPU load differs from Task Manager by 2 points at most.
 - A typo in `config.toml` leaves the settings as they are. Before every restore or reset the file so far is kept as `config-<date>-<time>.bak`.
 - Updates install only with a valid signature of the Gimbo key ([CODE_SIGNING.md](CODE_SIGNING.md)).
-- No account, no telemetry, no open ports. Connects only to GitHub (updates, once a day, can be turned off), nuget.org (LibreHardwareMonitor update at the push of a button) and Cloudflare `1.1.1.1` (external IP, only while the network panel is open, can be turned off). The latency check (off by default) pings only the address you choose. Statistics and settings stay in `%APPDATA%\GimboStats`.
+- No account, no telemetry, no open ports. Connects only to GitHub (updates, once a day, can be turned off), nuget.org (LibreHardwareMonitor update at the push of a button) and Cloudflare `1.1.1.1` (external IP, only while the network panel is open, can be turned off). The latency check (off by default) pings only the address you choose. Statistics, temperature history, alerts and settings stay in `%APPDATA%\GimboStats`.
 
 ## Screenshots
 
-<sub>Test instance without admin rights; process names, IP and MAC blacked out, traffic, SMART and battery are sample data.</sub>
+<sub>Test instance without admin rights; process names, IP and MAC blacked out, traffic, temperature history, SMART and battery are sample data.</sub>
 
 | CPU | Memory |
 |---|---|
@@ -79,6 +80,10 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 **Traffic statistics**
 
 ![Traffic statistics window](docs/images/en/traffic.png)
+
+**Temperature history**
+
+![Temperature history window with CPU, GPU and drives](docs/images/en/temps.png)
 
 **Drives with SMART values**
 

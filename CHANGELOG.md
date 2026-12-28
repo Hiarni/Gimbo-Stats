@@ -12,6 +12,29 @@
 
 </div>
 
+## 4.0.0
+
+- **Warnung, bevor ein Laufwerk ausfällt**: Gimbo Stats liest auf Wunsch alle sechs Stunden die SMART-Werte und meldet Fehler oder eine niedrige Lebensdauer
+- **Temperaturverlauf**: ein eigenes Fenster zeigt CPU, Grafikkarte und Laufwerke über Tag, Woche, Monat und Jahr mit Durchschnitt und Höchstwert
+- **Programme im GPU-Fenster**: welches Programm die Grafikkarte wie stark auslastet; die neue Warnung bei hoher GPU-Auslastung nennt es auch
+- **Letzte Warnungen**: die Seite „Benachrichtigungen“ listet sie mit Zeit, Wert und Verursacher
+- **Warnungen pausieren**: per Rechtsklick für eine Stunde, vier Stunden oder bis 6 Uhr früh
+- **Lüfter-Warnung**: meldet, wenn ein ausgewählter Lüfter stehen bleibt
+- **3 Fehlerbehebungen**: Hinweistexte beim Deinstallieren, zur externen IP und zu Laufwerksdaten
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-3.svg" alt="3 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Die Rückfrage beim Deinstallieren nennt alles, was mit den Einstellungen gelöscht wird |
+| <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Der Hinweis zur externen IP sagt, wann öfter als alle 5 Minuten abgefragt wird |
+| <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Der Hinweis zu gelesenen und geschriebenen Daten passt auch bei NVMe-Laufwerken |
+
+</details>
+
 ## 3.8.0
 
 - **Einstellungen neu geordnet**: jede der neun Seiten hat ein Thema, alle Farben stehen auf einer eigenen Seite, Sichern und Zurücksetzen unter „Allgemein“, die Texte sind kürzer
