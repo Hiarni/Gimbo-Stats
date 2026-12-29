@@ -148,6 +148,8 @@ pub struct DriveHealth {
     pub index: u32,
     /// its name, numbered when two are the same model (`PhysicalDisk::key`)
     pub model: String,
+    /// as the helper names it: stays when another one of the model comes or goes
+    pub drive: String,
     pub value: f32,
 }
 
@@ -213,7 +215,7 @@ impl MetricsData {
             // (the reading may still be that of a drive swapped for this one)
             let here = |d: &&disks::PhysicalDisk| d.index == s.index && (s.model.trim().is_empty() || same_drive_name(&s.model, &d.model));
             let model = self.disks.iter().find(here).map_or_else(|| s.model.clone(), |d| d.key.clone());
-            Some(DriveHealth { index: s.index, model, value })
+            Some(DriveHealth { index: s.index, model, drive: s.model.clone(), value })
         };
         self.drive_health = self.smart.iter().filter_map(known).collect();
     }

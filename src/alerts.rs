@@ -278,7 +278,7 @@ fn subjects(rule: &Rule, m: &MetricsData) -> Vec<Subject> {
         Metric::DriveHealth => {
             // a drive that went from caution to bad is worth another card
             let level = |v: f32| if v < 0.0 { v as i32 } else { 0 };
-            let mut list: Vec<Subject> = m.drive_health.iter().map(|d| Subject { id: format!("{} {} {}", d.index, d.model, level(d.value)), name: d.model.clone(), value: d.value }).collect();
+            let mut list: Vec<Subject> = m.drive_health.iter().map(|d| Subject { id: format!("{} {} {}", d.index, d.drive, level(d.value)), name: d.model.clone(), value: d.value }).collect();
             list.sort_by(|a, b| a.value.total_cmp(&b.value));
             list
         }
@@ -358,8 +358,11 @@ impl Alerts {
             // a drive or program named before that is back (cooled down, room again, released the
             // microphone) is new when it passes the limit next time
             match rule.metric {
-                // (its state is part of the id: well again counts for all of them)
-                Metric::DriveHealth => st.named.retain(|n| !all.iter().any(|s| drive_of(&s.id) == drive_of(n) && back(s.value))),
+                // (its state is part of the id; without errors it is back from them, whatever its wear)
+                Metric::DriveHealth => st.named.retain(|n| {
+                    let errors = n.rsplit(' ').next().is_some_and(|s| s.starts_with('-'));
+                    !all.iter().any(|s| drive_of(&s.id) == drive_of(n) && if errors { s.value >= 0.0 } else { back(s.value) })
+                }),
                 Metric::DiskFree | Metric::DiskTemp | Metric::FanStopped => st.named.retain(|n| !all.iter().any(|s| s.id == *n && back(s.value))),
                 Metric::MicInUse | Metric::CameraInUse => st.named.retain(|n| all.iter().any(|s| s.id == *n)),
                 _ => {}
@@ -970,7 +973,7 @@ mod tests {
         use crate::metrics::DriveHealth;
         let rules = vec![Rule { enabled: true, ..default_rules().into_iter().find(|r| r.metric == Metric::DriveHealth).unwrap() }];
         let m = |a: f32, b: f32| MetricsData {
-            drive_health: vec![DriveHealth { index: 0, model: "A".into(), value: a }, DriveHealth { index: 1, model: "B".into(), value: b }],
+            drive_health: vec![DriveHealth { index: 0, model: "A".into(), drive: "A".into(), value: a }, DriveHealth { index: 1, model: "B".into(), drive: "B".into(), value: b }],
             ..Default::default()
         };
         let mut al = Alerts::default();
@@ -990,6 +993,13 @@ mod tests {
         // well again, then not: a new one
         assert!(al.evaluate(&rules, &m(98.0, 100.0), 1.0, false).is_empty());
         assert_eq!(al.evaluate(&rules, &m(98.0, CAUTION), 1.0, false).len(), 1);
+        // well again but worn, just above the limit: the next errors are new too
+        assert!(al.evaluate(&rules, &m(98.0, rules[0].threshold + 1.0), 1.0, false).is_empty());
+        assert_eq!(al.evaluate(&rules, &m(98.0, CAUTION), 1.0, false).len(), 1);
+        // numbered since another one of its model came: still the same drive
+        let mut two = m(98.0, CAUTION);
+        two.drive_health[1].model = "B #1".into();
+        assert!(al.evaluate(&rules, &two, 1.0, false).is_empty());
     }
 
     #[test]
