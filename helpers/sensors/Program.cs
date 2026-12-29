@@ -191,7 +191,7 @@ static class Program
                 // a gap far longer than the interval (sleep, hibernation): the drives' last values
                 // are from before it and must not pass for current ones
                 int roundAt = Environment.TickCount;
-                if (drives != null && unchecked(roundAt - lastRound) > 3 * interval + 10000) foreach (var w in drives) w.Forget();
+                if (drives != null && Ticks.Since(lastRound, roundAt) > 3 * interval + 10000) foreach (var w in drives) w.Forget();
                 lastRound = roundAt;
                 // the library rescans the drives on its own thread when one comes or goes: the
                 // list taken once per round, a change meanwhile costs only this round's list
@@ -488,7 +488,7 @@ sealed class UpdateVisitor : IVisitor
         if (Needs.IndexOf(Program.Slow(l)) < 0) return false;
         if (decided.TryGetValue(l, out bool due)) return due;
         int every = l == 's' ? 60000 : 10000;
-        due = !slowAt.TryGetValue(l, out int at) || unchecked(now - at) >= every;
+        due = !slowAt.TryGetValue(l, out int at) || Ticks.Since(at, now) >= every;
         if (due) slowAt[l] = now;
         decided[l] = due;
         return due;
@@ -506,6 +506,14 @@ sealed class UpdateVisitor : IVisitor
     public void VisitParameter(IParameter parameter) { }
 }
 
+static class Ticks
+{
+    /// Milliseconds from `at` to `now` (Environment.TickCount, which goes on counting while the PC
+    /// hibernates): right up to 49 days, where an int turns negative after 25. Only for times
+    /// taken on one thread: an `at` a moment ahead of `now` would be 49 days.
+    public static uint Since(int at, int now) => unchecked((uint)(now - at));
+}
+
 /// When the SMART data are read for the drive alert alone: in rounds of five minutes, six hours
 /// apart (a read can wake a sleeping hard disk), the first right away.
 sealed class SlowSmart
@@ -520,14 +528,14 @@ sealed class SlowSmart
         ask = false;
         if (!wanted) { started = false; return false; }
         int now = Environment.TickCount;
-        if (!started || unchecked(now - roundAt) >= EveryMs)
+        if (!started || Ticks.Since(roundAt, now) >= EveryMs)
         {
             started = true;
             roundAt = now;
             ask = true;
         }
-        else if (unchecked(now - roundAt) >= RoundMs) return false;
-        else ask = unchecked(now - askAt) >= AskMs;
+        else if (Ticks.Since(roundAt, now) >= RoundMs) return false;
+        else ask = Ticks.Since(askAt, now) >= AskMs;
         if (ask) askAt = now;
         return true;
     }
@@ -754,8 +762,8 @@ sealed class DriveWorker
     public void Kick(bool withSmart)
     {
         int now = Environment.TickCount;
-        if (unchecked(now - kickAt) > StaleMs) sensorLines = "";
-        if (withSmart && (!smartKicked || unchecked(now - smartKickAt) > StaleMs)) lines = new string[0];
+        if (Ticks.Since(kickAt, now) > StaleMs) sensorLines = "";
+        if (withSmart && (!smartKicked || Ticks.Since(smartKickAt, now) > StaleMs)) lines = new string[0];
         kickAt = now;
         if (withSmart) { smartKickAt = now; smartKicked = true; }
         Interlocked.Increment(ref unanswered);
@@ -798,7 +806,7 @@ sealed class DriveWorker
     }
 
     /// SMART data of a read that is not long ago.
-    public bool HasSmart => lines.Length > 0 && smartKicked && unchecked(Environment.TickCount - smartKickAt) < StaleMs + 5 * 60 * 1000;
+    public bool HasSmart => lines.Length > 0 && smartKicked && Ticks.Since(smartKickAt, Environment.TickCount) < StaleMs + 5 * 60 * 1000;
 
     volatile bool stopped;
 
