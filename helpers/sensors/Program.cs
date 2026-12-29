@@ -840,7 +840,7 @@ sealed class DriveWorker
                 if (!told && !avoid) Log.Write($"drive {drive} ({Hardware.Name}): no SMART data from the library, reading it through Windows");
                 told = true;
                 string[] win = windowsLines;
-                if (!windowsAsked || Environment.TickCount - windowsAt > WindowsEveryMs)
+                if (!windowsAsked || Ticks.Since(windowsAt, Environment.TickCount) > WindowsEveryMs)
                 {
                     // asks every disk: never while the library reads one (the gate)
                     win = null;
