@@ -26,6 +26,7 @@ const OLD_NOTIFY_ICONS: &[&str] = &["notify-icon.png", "notify-icon-v2.png"];
 fn register() {
     let dir = crate::util::config_dir();
     let icon = dir.join(NOTIFY_ICON);
+    let user = crate::homedir::as_user();
     if let Err(e) = write_whole(&icon, include_bytes!("../docs/icon.png")) {
         crate::log!("notification icon not written: {e}");
     }
@@ -34,6 +35,7 @@ fn register() {
     for old in OLD_NOTIFY_ICONS {
         let _ = std::fs::remove_file(dir.join(old));
     }
+    drop(user);
     set_sz("DisplayName", "Gimbo Stats");
     set_sz("IconUri", &icon.display().to_string());
 }

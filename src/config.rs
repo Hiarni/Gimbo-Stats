@@ -315,6 +315,7 @@ pub fn clean_name(s: &str) -> String {
 static STAMP: std::sync::Mutex<Option<(std::time::SystemTime, u64)>> = std::sync::Mutex::new(None);
 
 fn file_stamp() -> Option<(std::time::SystemTime, u64)> {
+    let _user = crate::homedir::as_user();
     let m = std::fs::metadata(Config::path()).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
@@ -355,6 +356,7 @@ pub fn unread() -> bool {
 
 /// `read_text`, tried 3 more times 200 ms apart: a backup or sync tool may hold the file at boot.
 fn read_retry(path: &std::path::Path) -> std::io::Result<String> {
+    let _user = crate::homedir::as_user();
     let mut read = read_text(path);
     for _ in 0..3 {
         match &read {
@@ -365,7 +367,7 @@ fn read_retry(path: &std::path::Path) -> std::io::Result<String> {
             _ => break,
         }
     }
-    read
+    noted(read)
 }
 
 /// The text of config.toml. A file saved in the ANSI code page ("für" in Windows-1252) keeps every
@@ -386,6 +388,41 @@ pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
         crate::log!("config: {} is not UTF-8, read with replacement characters", path.display());
         String::from_utf8_lossy(e.as_bytes()).into_owned()
     }))
+}
+
+/// Whether Windows denies the account access to the settings, and since when.
+struct Denied {
+    since: Option<std::time::Instant>,
+    told: bool,
+}
+
+impl Denied {
+    fn note<T>(&mut self, r: &std::io::Result<T>, now: std::time::Instant) {
+        self.since = match r {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => self.since.or(Some(now)),
+            _ => None,
+        };
+    }
+
+    /// Once, after a minute (a scanner holding the file for a moment is not it).
+    fn tell(&mut self, now: std::time::Instant) -> bool {
+        let tell = !self.told && self.since.is_some_and(|t| now.duration_since(t).as_secs() >= 60);
+        self.told |= tell;
+        tell
+    }
+}
+
+static DENIED: std::sync::Mutex<Denied> = std::sync::Mutex::new(Denied { since: None, told: false });
+
+/// Takes note of how reading or writing config.toml went.
+pub fn noted<T>(r: std::io::Result<T>) -> std::io::Result<T> {
+    DENIED.lock().unwrap_or_else(|e| e.into_inner()).note(&r, std::time::Instant::now());
+    r
+}
+
+/// Once: there has been no access to the settings for a while, so changes would be lost without a word.
+pub fn take_denied() -> bool {
+    DENIED.lock().unwrap_or_else(|e| e.into_inner()).tell(std::time::Instant::now())
 }
 
 /// The last save did not reach the file (see `Config::save_pending`).
@@ -422,6 +459,7 @@ pub fn faulty_file(path: &std::path::Path, text: &str) -> bool {
 /// config.toml.bad as the file is on disk (an ANSI or UTF-16 file keeps its letters); the text
 /// read is the fallback when the file cannot be copied (held without read sharing).
 fn keep_bad(path: &std::path::Path, text: &str) -> bool {
+    let _user = crate::homedir::as_user();
     let bad = path.with_extension("toml.bad");
     // one kept before (perhaps the only copy of the user's settings) moves aside, not overwritten
     if bad.exists() {
@@ -774,6 +812,7 @@ impl Config {
     /// Write the config back (comments in the file are not preserved). Written to a temporary
     /// file first and moved over the old one, so a crash or power loss never leaves half a file.
     pub fn save(&self) {
+        let _user = crate::homedir::as_user();
         let path = Self::path();
         if UNREAD.load(std::sync::atomic::Ordering::Relaxed) {
             crate::log!("config not saved: the file could not be read yet");
@@ -802,6 +841,7 @@ impl Config {
                         f.sync_all()
                     })
                     .and_then(|_| std::fs::rename(&tmp, &path));
+                let result = noted(result);
                 // a failed save leaves the file someone else wrote: it must still count as
                 // changed on disk, or the next try writes over it
                 if result.is_ok() {
@@ -834,6 +874,22 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lasting_denial_is_told_once() {
+        use std::io::{Error, ErrorKind, Result};
+        let denied: Result<()> = Err(Error::from(ErrorKind::PermissionDenied));
+        let t0 = std::time::Instant::now();
+        let at = |secs| t0 + std::time::Duration::from_secs(secs);
+        let mut d = Denied { since: None, told: false };
+        d.note(&denied, at(0));
+        // it worked again in between: counted anew
+        d.note(&Ok(()), at(30));
+        d.note(&denied, at(40));
+        assert!(!d.tell(at(70)));
+        d.note(&denied, at(90));
+        assert!(d.tell(at(100)) && !d.tell(at(200)));
+    }
 
     #[test]
     fn only_settings_of_this_program_are_restored() {

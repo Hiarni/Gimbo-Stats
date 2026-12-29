@@ -15,6 +15,7 @@ mod collector;
 mod config;
 mod dwtext;
 mod i18n;
+mod homedir;
 mod install;
 mod lhm;
 mod metrics;
@@ -1629,6 +1630,11 @@ impl App {
         if let Some((key, detail)) = (self.broken_notice.is_some() && !self.toast.visible && !self.notes_held()).then(|| self.broken_notice.take()).flatten() {
             self.notify(&t("settings.config_error_title"), &i18n::tf(key, &[("err", &detail)]), ClickAction::None);
         }
+        if !self.toast.visible && !self.notes_held() && config::take_denied() {
+            let dir = util::config_dir().display().to_string();
+            log!("no access to {dir} without administrator rights: changes to the settings are not saved");
+            self.notify(&t("settings.config_denied_title"), &i18n::tf("settings.config_denied_body", &[("dir", &dir)]), ClickAction::None);
+        }
         if config::changed_on_disk() {
             self.reload_changed_file();
         } else if config::unread() && Config::path().parent().is_some_and(|d| d.is_dir()) && !Config::path().exists() {
@@ -2391,7 +2397,11 @@ impl App {
     /// config.toml was changed by hand (or by a sync tool): take it over. A file with a mistake
     /// is left as it is and the settings stay as they were; a notification says where it is.
     fn reload_changed_file(&mut self) {
-        let text = match config::read_text(&Config::path()) {
+        let read = {
+            let _user = homedir::as_user();
+            config::noted(config::read_text(&Config::path()))
+        };
+        let text = match read {
             Ok(text) => text,
             Err(e) => {
                 // locked by a backup, sync or virus scanner: tried again on the next tick
@@ -2470,13 +2480,18 @@ impl App {
             config::read_ok();
             let _ = config::take_guessed_admin();
         };
-        match std::fs::copy(&path, &kept) {
+        let copied = {
+            let _user = homedir::as_user();
+            std::fs::copy(&path, &kept)
+        };
+        match copied {
             // chosen by the user, the old file kept: saved even when that file could not be read
             Ok(_) => release(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => release(),
             // held by a scanner for a moment: the settings in use are what it holds (it was read),
             // kept in its place before it is saved over
             Err(e) if !config::unread() => {
+                let _user = homedir::as_user();
                 let written = self.cfg.to_document().map_err(|e| e.to_string()).and_then(|d| std::fs::write(&kept, d).map_err(|e| e.to_string()));
                 if let Err(w) = written {
                     log!("config: no backup of the old file ({e}; {w})");

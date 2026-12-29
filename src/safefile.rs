@@ -9,6 +9,7 @@ use std::path::Path;
 /// short (".tmp"), else None (deleted to start anew). Fails while the file, or its folder (a drive
 /// not connected yet), cannot be read: then nothing may be written over it.
 pub fn read(p: &Path, valid: fn(&str) -> bool) -> Result<Option<String>> {
+    let _user = crate::homedir::as_user();
     match std::fs::read(p) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -36,6 +37,7 @@ fn sidecar(p: &Path, valid: fn(&str) -> bool) -> Result<Option<String>> {
 }
 
 pub fn write(p: &Path, text: &str) -> Result<()> {
+    let _user = crate::homedir::as_user();
     let dir = p.parent().ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
     std::fs::create_dir_all(dir)?;
     let tmp = p.with_extension("csv.tmp");
@@ -50,6 +52,7 @@ pub fn write(p: &Path, text: &str) -> Result<()> {
 
 /// `tmp` takes the place of `p`, which stays as ".bak"; if it cannot, `p` comes back.
 pub fn put_in_place(tmp: &Path, p: &Path) -> Result<()> {
+    let _user = crate::homedir::as_user();
     let bak = p.with_extension("csv.bak");
     let moved = p.exists() && std::fs::rename(p, &bak).is_ok();
     std::fs::rename(tmp, p).inspect_err(|_| {
@@ -57,6 +60,12 @@ pub fn put_in_place(tmp: &Path, p: &Path) -> Result<()> {
             let _ = std::fs::rename(&bak, p);
         }
     })
+}
+
+/// The version before too, when everything in the file was cleared.
+pub fn drop_backup(p: &Path) {
+    let _user = crate::homedir::as_user();
+    let _ = std::fs::remove_file(p.with_extension("csv.bak"));
 }
 
 #[cfg(test)]

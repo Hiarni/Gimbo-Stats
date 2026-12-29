@@ -247,6 +247,7 @@ fn autostart_of_other(target: &Path, installed: &Path) -> bool {
 /// The user agreed to lose settings, log and statistics. `chosen`: the folder is one the user
 /// picked (`GIMBO_STATS_HOME`), which may hold anything else: only our files go.
 fn remove_settings(dir: &Path, chosen: bool) {
+    let _user = crate::homedir::as_user();
     if !chosen {
         let _ = std::fs::remove_dir_all(dir);
         return;

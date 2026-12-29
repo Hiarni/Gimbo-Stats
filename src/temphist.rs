@@ -267,7 +267,7 @@ fn save_inner(force: bool) {
         sh.dirty |= sh.failed;
         sh.wipe |= sh.failed && wipe;
         if !sh.failed && wipe {
-            let _ = std::fs::remove_file(path().with_extension("csv.bak"));
+            crate::safefile::drop_backup(&path());
         }
     });
 }

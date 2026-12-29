@@ -20,15 +20,16 @@
 - **Letzte Warnungen**: die Seite „Benachrichtigungen“ listet sie mit Zeit, Wert und Verursacher
 - **Warnungen pausieren**: per Rechtsklick für eine Stunde, vier Stunden oder bis 6 Uhr früh
 - **Lüfter-Warnung**: meldet, wenn ein ausgewählter Lüfter stehen bleibt
-- **5 Fehlerbehebungen**: Sensorwerte nach langem Ruhezustand, Detailfenster beim Öffnen und drei Hinweistexte
+- **6 Fehlerbehebungen**: Schutz des Einstellungsordners mit Adminrechten, Sensorwerte nach langem Ruhezustand, Detailfenster beim Öffnen und drei Hinweistexte
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-5.svg" alt="5 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-de-6.svg" alt="6 Fehlerbehebungen – Liste anzeigen"></picture></summary>
 
 <br>
 
 | Bereich | Was jetzt besser ist |
 |:--|:--|
+| <picture><img src="https://img.shields.io/badge/Sicherheit-DC2626?style=flat-square" alt="Sicherheit"></picture> | Mit Adminrechten greift Gimbo Stats auf den Einstellungsordner nur noch mit den normalen Rechten des Kontos zu: ein umgeleiteter Ordner führt nicht mehr in geschützte Bereiche |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | Die Rückfrage beim Deinstallieren nennt alles, was mit den Einstellungen gelöscht wird |
 | <picture><img src="https://img.shields.io/badge/Netzwerk-14B8A6?style=flat-square" alt="Netzwerk"></picture> | Der Hinweis zur externen IP sagt, wann öfter als alle 5 Minuten abgefragt wird |
 | <picture><img src="https://img.shields.io/badge/Laufwerke-0EA5E9?style=flat-square" alt="Laufwerke"></picture> | Der Hinweis zu gelesenen und geschriebenen Daten passt auch bei NVMe-Laufwerken |

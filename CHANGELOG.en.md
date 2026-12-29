@@ -20,15 +20,16 @@
 - **Last alerts**: the “Notifications” page lists them with time, value and cause
 - **Pause the alerts**: with a right click for one hour, four hours or until 6 in the morning
 - **Fan alert**: tells you when a chosen fan stands still
-- **5 fixes**: sensor values after long hibernation, detail windows when opened, and three notes
+- **6 fixes**: protection of the settings folder with administrator rights, sensor values after long hibernation, detail windows when opened, and three notes
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-5.svg" alt="5 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-6.svg" alt="6 bug fixes – Show list"></picture></summary>
 
 <br>
 
 | Area | What is better now |
 |:--|:--|
+| <picture><img src="https://img.shields.io/badge/Security-DC2626?style=flat-square" alt="Security"></picture> | With administrator rights Gimbo Stats accesses the settings folder only with the account's normal rights: a redirected folder no longer leads into protected places |
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The question when uninstalling names everything that is deleted with the settings |
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The note on the external IP says when it is asked more often than every 5 minutes |
 | <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The note on data read and written is also right for NVMe drives |

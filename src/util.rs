@@ -195,6 +195,7 @@ pub fn log_path() -> std::path::PathBuf {
 
 /// Keeps the log small: past 1 MB it moves to GimboStats.log.old at start-up.
 pub fn rotate_log() {
+    let _user = crate::homedir::as_user();
     let path = log_path();
     if std::fs::metadata(&path).map(|m| m.len() > 1 << 20).unwrap_or(false) {
         let _ = std::fs::rename(&path, path.with_extension("log.old"));
@@ -233,6 +234,7 @@ pub fn log(msg: &str) {
     if WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 200 == 199 {
         rotate_log();
     }
+    let _user = crate::homedir::as_user();
     let dir = config_dir();
     let _ = std::fs::create_dir_all(&dir);
     // one write per line, one thread at a time, or lines of several threads run into each other

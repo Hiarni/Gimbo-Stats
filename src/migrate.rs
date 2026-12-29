@@ -103,6 +103,7 @@ pub fn move_settings() -> bool {
     if !real_home() {
         return false;
     }
+    let _user = crate::homedir::as_user();
     let new = crate::util::config_dir();
     let Some(old) = new.parent().map(|p| p.join(OLD_DIR)) else { return false };
     move_settings_in(&old, &new, crate::admin::is_elevated())

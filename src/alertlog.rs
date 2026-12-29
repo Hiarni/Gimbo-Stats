@@ -132,7 +132,7 @@ impl Log {
         }
         (self.dirty, self.failed) = (false, None);
         if std::mem::take(&mut self.wipe) {
-            let _ = std::fs::remove_file(p.with_extension("csv.bak"));
+            crate::safefile::drop_backup(p);
         }
     }
 }

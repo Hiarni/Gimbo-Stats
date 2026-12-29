@@ -486,6 +486,7 @@ type Stamp = (std::time::SystemTime, u64);
 const MISSING: Stamp = (std::time::UNIX_EPOCH, u64::MAX);
 
 fn stamp(p: &std::path::Path) -> Option<Stamp> {
+    let _user = crate::homedir::as_user();
     std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
@@ -498,6 +499,7 @@ fn path() -> std::path::PathBuf {
 /// The store in a file; Ok(None) when there is no file. Text that is not UTF-8 (saved again by
 /// an editor in the ANSI code page) costs only the odd character, not the file.
 fn read_store(p: &std::path::Path) -> std::io::Result<Option<(Store, bool)>> {
+    let _user = crate::homedir::as_user();
     match std::fs::read(p) {
         Ok(b) => {
             let text = String::from_utf8_lossy(&b);
@@ -518,6 +520,7 @@ fn load() -> (Store, bool) {
 }
 
 fn load_from(p: &std::path::Path) -> (Store, bool) {
+    let _user = crate::homedir::as_user();
     let p = p.to_path_buf();
     match read_store(&p) {
         Ok(Some((st, true))) => (st, false),
@@ -720,6 +723,7 @@ fn next_write(sh: &mut Shared, force: bool) -> Option<String> {
 /// else put there since (a sync tool, a restored copy) is kept as traffic.csv.bad first: adding
 /// it up is no answer (an older copy of this one would count twice). Returns the new stamp.
 fn write_file(p: &std::path::Path, text: &str, known: Option<Stamp>) -> std::io::Result<Option<Stamp>> {
+    let _user = crate::homedir::as_user();
     let tmp = p.with_extension("csv.tmp");
     let _ = std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")));
     // on the disk before it takes the place of the file (a power failure right after a rename
