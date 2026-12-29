@@ -152,6 +152,8 @@ pub struct SmartOwner {
     /// `PhysicalDisk::model` and `key`
     disk: String,
     key: String,
+    /// it came before Windows' list had the drive: named as in the reading until then
+    ahead: bool,
 }
 
 /// What the drive alert goes by: remaining life in %, or `alerts::CAUTION` / `alerts::BAD`.
@@ -213,19 +215,33 @@ impl MetricsData {
     /// drive that gave an answer.
     pub fn note_health(&mut self) {
         // whose reading it is: the drive that had the number when it first came. After a swap the
-        // old one's values stay a while under the new one's number; the names cannot tell (a USB
-        // bridge has one of its own)
-        let mut owners = std::mem::take(&mut self.smart_owners);
-        owners.retain(|o| self.smart.iter().any(|s| (s.index, &s.model) == (o.index, &o.reading)));
+        // old one's values stay a while under the new one's number, or the new one's come before
+        // Windows' list has it; a name alone cannot tell (a USB bridge has one of its own)
+        if self.smart.is_empty() {
+            self.smart_owners.clear();
+        }
         for s in &self.smart {
             let Some(d) = self.disks.iter().find(|d| d.index == s.index) else { continue };
-            match owners.iter_mut().find(|o| o.index == s.index) {
-                Some(o) if o.disk == d.model => o.key = d.key.clone(),
+            let bound = |ahead: bool| SmartOwner {
+                index: s.index,
+                reading: s.model.clone(),
+                disk: d.model.clone(),
+                key: if ahead { s.model.clone() } else { d.key.clone() },
+                ahead,
+            };
+            match self.smart_owners.iter_mut().find(|o| o.index == s.index) {
+                None => self.smart_owners.push(bound(false)),
+                // another drive's reading, and the list still has the one before
+                Some(o) if o.reading != s.model => *o = bound(o.disk == d.model && alike(&s.model, &d.model) == 0),
+                Some(o) if o.disk != d.model => {
+                    if o.ahead || alike(&s.model, &d.model) > alike(&s.model, &o.disk) {
+                        *o = bound(false);
+                    }
+                }
+                Some(o) if !o.ahead => o.key = d.key.clone(),
                 Some(_) => {}
-                None => owners.push(SmartOwner { index: s.index, reading: s.model.clone(), disk: d.model.clone(), key: d.key.clone() }),
             }
         }
-        self.smart_owners = owners;
         if self.smart.is_empty() {
             return;
         }
@@ -920,6 +936,12 @@ fn same_drive_name(a: &str, b: &str) -> bool {
 }
 
 
+/// How much two names look like one drive: 2 the same, 1 one within the other, 0 not at all.
+fn alike(a: &str, b: &str) -> u8 {
+    let norm = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+    if norm(a) == norm(b) { 2 } else { same_drive_name(a, b) as u8 }
+}
+
 /// The card shown is switched off or unplugged: known (`seen`), others are there, it is not. Not
 /// when a new adapter came in its place: a driver update gives the card a new LUID, and the
 /// restarted helper reads it before `refind_gpu` has taken it.
@@ -1182,6 +1204,13 @@ mod tests {
         m.smart[1].model = "ST4000 Pro".into();
         m.note_health();
         assert_eq!(m.drive_health[1].model, "ST4000 Pro");
+        // swapped again, now the helper is the first to know
+        m.smart[1].model = "WD Blue".into();
+        m.note_health();
+        assert_eq!(m.drive_health[1].model, "WD Blue");
+        (m.disks[1].model, m.disks[1].key) = ("WD Blue 1TB".into(), "WD Blue 1TB".into());
+        m.note_health();
+        assert_eq!(m.drive_health[1].model, "WD Blue 1TB");
         // two USB cases of one kind, the helper names the drives inside
         for (i, d) in m.disks.iter_mut().enumerate() {
             (d.model, d.key) = ("ASMT 2115".into(), format!("ASMT 2115 #{i}"));
