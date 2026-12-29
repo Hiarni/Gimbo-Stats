@@ -100,6 +100,8 @@ pub struct MetricsData {
     pub top_n: usize,
     /// memory breakdown for the popup (details only)
     pub mem_processes: u64,
+    /// the lists of processes are sampled now; before that an empty one means nothing
+    pub procs_sampled: bool,
     pub mem_kernel_paged: u64,
     pub mem_kernel_nonpaged: u64,
     pub mem_cache: u64,
@@ -837,7 +839,8 @@ impl Metrics {
         self.ticks += 1;
 
         let procs = details && self.proc_window;
-        if procs || self.watching {
+        d.procs_sampled = procs || self.watching;
+        if d.procs_sampled {
             self.procs.gpu_load = self.pdh.as_mut().map(|p| std::mem::take(&mut p.gpu_procs)).unwrap_or_default();
             self.procs.update();
             d.top_gpu = self.procs.top_gpu.clone();

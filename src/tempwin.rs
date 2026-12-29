@@ -340,6 +340,10 @@ impl Ui<'_> {
         self.time_axis(tab, span, area, &x_of);
         let shown: Vec<&Line> = lines.iter().filter(|l| l.on && !l.cells.is_empty()).collect();
         if shown.is_empty() {
+            // (values there, but every line switched off: only the grid)
+            if lines.iter().any(|l| !l.cells.is_empty()) {
+                return area;
+            }
             let f = self.f(12.0, FW_NORMAL);
             let text = t("temps.no_data");
             let (tw, th) = self.c.measure_text(&text, f);

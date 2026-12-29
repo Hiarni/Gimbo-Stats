@@ -158,7 +158,7 @@ pub(super) fn draw_cpu(ui: &mut Ui, m: &MetricsData) {
     let breaks = m.cpu_breaks();
     ui.cores(&m.cpu_cores, &m.cpu_classes, &breaks, &m.cpu_smt, &m.cpu_ids);
     ui.group_k(&t("popup.top_processes"), "popup.top_processes");
-    ui.processes(&m.top_cpu, ProcMode::Cpu, m.top_n);
+    ui.processes(&m.top_cpu, ProcMode::Cpu, m);
     ui.group_end();
 }
 
@@ -197,7 +197,7 @@ pub(super) fn draw_mem(ui: &mut Ui, m: &MetricsData) {
         ui.row_colored(&t("popup.file_cache"), &format_bytes(m.mem_cache), ui.t.minor);
     }
     ui.group_k(&t("popup.top_processes"), "popup.top_processes");
-    ui.processes(&m.top_mem, ProcMode::Mem, m.top_n);
+    ui.processes(&m.top_mem, ProcMode::Mem, m);
     ui.group_end();
 }
 
@@ -292,7 +292,7 @@ pub(super) fn draw_gpu(ui: &mut Ui, m: &MetricsData) {
     // the apps on this card now, last like in the CPU and memory windows
     if m.gpu_available {
         ui.group_k(&t("popup.top_processes"), "popup.top_processes");
-        ui.processes(&m.top_gpu, ProcMode::Gpu, m.top_n);
+        ui.processes(&m.top_gpu, ProcMode::Gpu, m);
     }
     ui.group_end();
 }
@@ -380,7 +380,7 @@ pub(super) fn draw_net(ui: &mut Ui, m: &MetricsData) {
     // the apps on the network now (received / sent), like the CPU and memory lists
     ui.group_k(&t("popup.top_processes"), "popup.top_processes");
     match &m.top_net {
-        Some(list) => ui.processes(list, ProcMode::Net, m.top_n),
+        Some(list) => ui.processes(list, ProcMode::Net, m),
         // with admin rights the trace is only just starting
         None if crate::admin::is_elevated() => ui.note(&t("popup.collecting")),
         None => ui.note(&t("popup.net_needs_admin")),
@@ -544,7 +544,7 @@ pub(super) fn draw_disk(ui: &mut Ui, m: &MetricsData) {
         }
     }
     ui.group_k(&t("popup.top_processes"), "popup.top_processes");
-    ui.processes(&m.top_io, ProcMode::Io, m.top_n);
+    ui.processes(&m.top_io, ProcMode::Io, m);
     ui.group_end();
 }
 

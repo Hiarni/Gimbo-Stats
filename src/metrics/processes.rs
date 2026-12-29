@@ -195,6 +195,8 @@ impl Processes {
     pub fn reset(&mut self) {
         self.prev.clear();
         self.prev_at = None;
+        // (the window before this one: those programs may be done with the card)
+        self.gpu_load.clear();
     }
 
     pub fn update(&mut self) {

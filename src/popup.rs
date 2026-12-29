@@ -1985,19 +1985,20 @@ impl Ui<'_> {
     /// jump when fewer processes are listed (the disk list changes with every burst). Each row
     /// has the executable's icon in front of the name; a click pins the row (by name: one row
     /// is every process of that name) and turns the icon of a single process into a kill button.
-    fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize) {
+    fn processes(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, data: &MetricsData) {
         let m = self.begin("processes");
         // a hidden list (or its hidden section) is not drawn: its processes are not opened for
         // icons and bitness either
         let off = |ui: &Self, m: &Mark| m.park.is_some() || (!ui.editing && ui.is_hidden(&m.key));
         let hidden = m.as_ref().is_some_and(|m| off(self, m)) || self.block.as_ref().is_some_and(|b| off(self, b));
         if !hidden {
-            self.processes_raw(list, mode, n);
+            self.processes_raw(list, mode, data);
         }
         self.end(m);
     }
 
-    fn processes_raw(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, n: usize) {
+    fn processes_raw(&mut self, list: &[crate::metrics::processes::ProcInfo], mode: ProcMode, data: &MetricsData) {
+        let n = data.top_n;
         let text_h = self.c.measure_text("X", self.font(11.0, FW_NORMAL)).1;
         let icon = self.t.s(16.0);
         // at 100% scaling the text is barely taller than an icon, so keep some air between icons
@@ -2039,6 +2040,7 @@ impl Ui<'_> {
         if list.is_empty() && self.locks.is_empty() {
             let f = self.font(10.5, FW_NORMAL);
             let text = match mode {
+                _ if !data.procs_sampled => t("popup.collecting"),
                 ProcMode::Io => t("popup.nothing_io"),
                 ProcMode::Net => t("popup.nothing_net"),
                 ProcMode::Gpu => t("popup.nothing_gpu"),
