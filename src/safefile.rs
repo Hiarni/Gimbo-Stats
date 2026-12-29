@@ -41,7 +41,8 @@ pub fn write(p: &Path, text: &str) -> Result<()> {
     let tmp = p.with_extension("csv.tmp");
     // on the disk before it takes the place of the file (else a power cut can leave zeros)
     let done = std::fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all())).and_then(|_| put_in_place(&tmp, p));
-    if done.is_err() {
+    // (without the file it is all there is: `read` takes it)
+    if done.is_err() && p.exists() {
         let _ = std::fs::remove_file(&tmp);
     }
     done
@@ -80,6 +81,13 @@ mod tests {
         assert!(matches!(read(&p, ok), Ok(None)));
         std::fs::write(p.with_extension("csv.tmp"), "v,1\nc\n").unwrap();
         assert_eq!(read(&p, ok).unwrap().as_deref(), Some("v,1\nc\n"));
+        // held by another program: it cannot take the file's place, and stays
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _held = std::fs::OpenOptions::new().read(true).share_mode(3).open(p.with_extension("csv.tmp")).unwrap();
+            assert!(write(&p, "v,1\nd\n").is_err());
+        }
+        assert_eq!(read(&p, ok).unwrap().as_deref(), Some("v,1\nd\n"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

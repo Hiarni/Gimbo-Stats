@@ -151,6 +151,8 @@ struct Shared {
     unread: bool,
     /// the last write failed: the next one comes soon
     failed: bool,
+    /// cleared: the version before must go too, once the file is written
+    wipe: bool,
     dirty: bool,
     saved: Instant,
 }
@@ -176,7 +178,7 @@ fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(|| {
         let st = load();
-        Shared { unread: st.is_none(), failed: false, store: st.unwrap_or_default(), dirty: false, saved: Instant::now() }
+        Shared { unread: st.is_none(), failed: false, wipe: false, store: st.unwrap_or_default(), dirty: false, saved: Instant::now() }
     }))
 }
 
@@ -256,6 +258,9 @@ fn save_inner(force: bool) {
     shared(|sh| {
         sh.failed = written.is_err();
         sh.dirty |= sh.failed;
+        if !sh.failed && std::mem::take(&mut sh.wipe) {
+            let _ = std::fs::remove_file(path().with_extension("csv.bak"));
+        }
     });
 }
 
@@ -264,10 +269,9 @@ pub fn clear() {
     shared(|sh| {
         sh.store = Store::default();
         sh.unread = false;
-        sh.dirty = true;
+        (sh.dirty, sh.wipe) = (true, true);
     });
     save();
-    let _ = std::fs::remove_file(path().with_extension("csv.bak"));
 }
 
 #[cfg(test)]
