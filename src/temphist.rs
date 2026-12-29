@@ -255,7 +255,8 @@ fn save_inner(force: bool) {
         return;
     }
     let earlier = if unread { load() } else { None };
-    let text = shared(|sh| sh.to_write(earlier, crate::traffic::now_local().0));
+    // (cleared while this one writes: the next write sees to the version before)
+    let (text, wipe) = shared(|sh| (sh.to_write(earlier, crate::traffic::now_local().0), std::mem::take(&mut sh.wipe)));
     let Some(text) = text else { return };
     let written = crate::safefile::write(&path(), &text);
     if let Err(e) = &written {
@@ -264,7 +265,8 @@ fn save_inner(force: bool) {
     shared(|sh| {
         sh.failed = written.is_err();
         sh.dirty |= sh.failed;
-        if !sh.failed && std::mem::take(&mut sh.wipe) {
+        sh.wipe |= sh.failed && wipe;
+        if !sh.failed && wipe {
             let _ = std::fs::remove_file(path().with_extension("csv.bak"));
         }
     });
