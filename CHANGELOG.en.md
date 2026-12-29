@@ -20,10 +20,10 @@
 - **Last alerts**: the “Notifications” page lists them with time, value and cause
 - **Pause the alerts**: with a right click for one hour, four hours or until 6 in the morning
 - **Fan alert**: tells you when a chosen fan stands still
-- **3 fixes**: notes when uninstalling, on the external IP and on drive data
+- **5 fixes**: sensor values after long hibernation, detail windows when opened, and three notes
 
 <details>
-<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-3.svg" alt="3 bug fixes – Show list"></picture></summary>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Stats@main/docs/badges/fix-en-5.svg" alt="5 bug fixes – Show list"></picture></summary>
 
 <br>
 
@@ -32,6 +32,8 @@
 | <picture><img src="https://img.shields.io/badge/Installation-0EA5E9?style=flat-square" alt="Installation"></picture> | The question when uninstalling names everything that is deleted with the settings |
 | <picture><img src="https://img.shields.io/badge/Network-14B8A6?style=flat-square" alt="Network"></picture> | The note on the external IP says when it is asked more often than every 5 minutes |
 | <picture><img src="https://img.shields.io/badge/Drives-0EA5E9?style=flat-square" alt="Drives"></picture> | The note on data read and written is also right for NVMe drives |
+| <picture><img src="https://img.shields.io/badge/Sensors-10B981?style=flat-square" alt="Sensors"></picture> | After several weeks of hibernation the sensor helper reads all values again right away |
+| <picture><img src="https://img.shields.io/badge/Detail_windows-EC4899?style=flat-square" alt="Detail windows"></picture> | Until the first sample a window just opened says “collecting…”, not “nothing is sending or receiving” or “nothing is reading or writing” |
 
 </details>
 
