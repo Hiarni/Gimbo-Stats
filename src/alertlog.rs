@@ -4,6 +4,7 @@ use crate::alerts::{Fired, Metric};
 use crate::i18n::{t, tf};
 use crate::traffic::Day;
 use std::sync::Mutex;
+use std::time::Instant;
 
 /// Alerts kept; the oldest make room.
 const KEPT: usize = 50;
@@ -80,6 +81,8 @@ struct Log {
     told: Vec<(Day, i32, String)>,
     /// not on the disk yet (the file was locked): written again by `save_if_due`
     dirty: bool,
+    /// when that failed last: the next try comes a minute later
+    failed: Option<Instant>,
     /// cleared: the version before must go too, or it could bring the list back
     wipe: bool,
 }
@@ -121,10 +124,12 @@ impl Log {
 
     fn save(&mut self) {
         if let Err(e) = crate::safefile::write(&path(), &self.to_text()) {
-            crate::log!("alerts: could not write alerts.csv: {e}");
+            if self.failed.replace(Instant::now()).is_none() {
+                crate::log!("alerts: could not write alerts.csv: {e}");
+            }
             return;
         }
-        self.dirty = false;
+        (self.dirty, self.failed) = (false, None);
         if std::mem::take(&mut self.wipe) {
             let _ = std::fs::remove_file(path().with_extension("csv.bak"));
         }
@@ -144,7 +149,9 @@ fn with<R>(f: impl FnOnce(&mut Option<Log>) -> R) -> R {
         *g = match crate::safefile::read(&path(), |t| t.starts_with("v,")) {
             Ok(text) => Some(text.map(|t| Log::parse(&t)).unwrap_or_default()),
             Err(e) => {
-                crate::log!("alerts: could not read alerts.csv: {e}");
+                // (asked for with every drawing of the page)
+                static TOLD: std::sync::Once = std::sync::Once::new();
+                TOLD.call_once(|| crate::log!("alerts: could not read alerts.csv: {e}"));
                 None
             }
         };
@@ -174,9 +181,10 @@ pub fn clear() {
     });
 }
 
-/// Again what could not be written (on the saving thread, and at the end).
-pub fn save_if_due() {
-    if let Some(log) = LOG.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|l| l.dirty) {
+/// Again what could not be written, a minute after the last try; `now`: at once (at the end).
+pub fn save_if_due(now: bool) {
+    let due = |l: &Log| l.dirty && (now || l.failed.is_none_or(|t| t.elapsed().as_secs() >= 60));
+    if let Some(log) = LOG.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|l| due(l)) {
         log.save();
     }
 }

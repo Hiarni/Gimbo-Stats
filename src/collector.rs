@@ -486,7 +486,7 @@ fn spawn_chores() -> std::sync::mpsc::Receiver<Chore> {
     let _ = std::thread::Builder::new().name("traffic-save".into()).spawn(|| loop {
         crate::traffic::save_if_due();
         crate::temphist::save_if_due();
-        crate::alertlog::save_if_due();
+        crate::alertlog::save_if_due(false);
         std::thread::sleep(Duration::from_secs(15));
     });
     let (tx, rx) = std::sync::mpsc::channel();

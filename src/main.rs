@@ -2515,7 +2515,7 @@ impl App {
         }
         traffic::save();
         temphist::save();
-        alertlog::save_if_due();
+        alertlog::save_if_due(true);
         // a real-time trace session would outlive the process
         metrics::netproc::stop();
     }
@@ -2673,6 +2673,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                     log!("system suspending");
                     traffic::save();
                     temphist::save();
+                    alertlog::save_if_due(true);
                     with_app(|app| {
                         app.popup.hide("suspend");
                         app.send(Cmd::Suspend);
@@ -2715,6 +2716,7 @@ unsafe extern "system" fn hidden_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, l
                 // manager asking it to close), and the time to answer is short
                 traffic::save();
                 temphist::save();
+                alertlog::save_if_due(true);
                 with_app(|app| {
                     // shutdown() does not run: a typed value or a failed save is written now
                     if app.unsaved_drag || Config::save_pending() {
