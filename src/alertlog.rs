@@ -3,6 +3,7 @@
 use crate::alerts::{Fired, Metric};
 use crate::i18n::{t, tf};
 use crate::traffic::Day;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -122,8 +123,8 @@ impl Log {
         Log { list: text.lines().skip(1).filter_map(Entry::parse).take(KEPT).collect(), told: text.lines().filter_map(told).collect(), ..Default::default() }
     }
 
-    fn save(&mut self) {
-        if let Err(e) = crate::safefile::write(&path(), &self.to_text()) {
+    fn save(&mut self, p: &Path) {
+        if let Err(e) = crate::safefile::write(p, &self.to_text()) {
             if self.failed.replace(Instant::now()).is_none() {
                 crate::log!("alerts: could not write alerts.csv: {e}");
             }
@@ -131,7 +132,7 @@ impl Log {
         }
         (self.dirty, self.failed) = (false, None);
         if std::mem::take(&mut self.wipe) {
-            let _ = std::fs::remove_file(path().with_extension("csv.bak"));
+            let _ = std::fs::remove_file(p.with_extension("csv.bak"));
         }
     }
 }
@@ -168,7 +169,7 @@ pub fn add(e: Entry) {
         // (locked: this one is not listed, the others stay)
         let Some(log) = l else { return };
         log.add(e);
-        log.save();
+        log.save(&path());
     });
 }
 
@@ -177,7 +178,7 @@ pub fn clear() {
         let log = l.get_or_insert_with(Log::default);
         log.list.clear();
         (log.dirty, log.wipe) = (true, true);
-        log.save();
+        log.save(&path());
     });
 }
 
@@ -185,7 +186,7 @@ pub fn clear() {
 pub fn save_if_due(now: bool) {
     let due = |l: &Log| l.dirty && (now || l.failed.is_none_or(|t| t.elapsed().as_secs() >= 60));
     if let Some(log) = LOG.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|l| due(l)) {
-        log.save();
+        log.save(&path());
     }
 }
 
@@ -216,6 +217,31 @@ mod tests {
         // one line of a newer version or half a line costs only itself
         let text = format!("v,1\n{}\n2026-12-01,5,time_travel,1,2,3,x\n2026-12-0\n{}\n", e.line(), e.line());
         assert_eq!(Log::parse(&text).list.len(), 2);
+    }
+
+    #[test]
+    fn a_list_cleared_while_the_file_is_locked_goes_with_the_next_try() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = std::env::temp_dir().join(format!("gs-alerts-{}", std::process::id())).join("alerts.csv");
+        let bak = p.with_extension("csv.bak");
+        let mut log = Log::default();
+        for i in 0..2 {
+            log.add(Entry::new(&fired(Metric::GpuTemp, 90.0, ""), String::new(), (100, i)));
+            log.save(&p);
+        }
+        assert!(!log.dirty && bak.exists());
+        log.list.clear();
+        (log.dirty, log.wipe) = (true, true);
+        {
+            let _held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&p).unwrap();
+            log.save(&p);
+        }
+        assert!(log.dirty && log.wipe && log.failed.is_some());
+        assert_eq!(Log::parse(&std::fs::read_to_string(&p).unwrap()).list.len(), 2);
+        log.save(&p);
+        assert!(!log.dirty && !bak.exists());
+        assert!(Log::parse(&std::fs::read_to_string(&p).unwrap()).list.is_empty());
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
     #[test]

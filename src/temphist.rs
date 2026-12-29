@@ -157,6 +157,23 @@ struct Shared {
     saved: Instant,
 }
 
+impl Shared {
+    /// The text for the file; `earlier`: what is in it, when it was not read at the start. None
+    /// while it still cannot be read.
+    fn to_write(&mut self, earlier: Option<Store>, today: Day) -> Option<String> {
+        self.saved = Instant::now();
+        if self.unread {
+            let mut st = earlier?;
+            st.merge(&self.store);
+            self.store = st;
+            self.unread = false;
+        }
+        self.store.prune(today);
+        self.dirty = false;
+        Some(self.store.to_text())
+    }
+}
+
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 
 fn path() -> std::path::PathBuf {
@@ -238,18 +255,7 @@ fn save_inner(force: bool) {
         return;
     }
     let earlier = if unread { load() } else { None };
-    let text = shared(|sh| {
-        sh.saved = Instant::now();
-        if sh.unread {
-            let mut st = earlier?;
-            st.merge(&sh.store);
-            sh.store = st;
-            sh.unread = false;
-        }
-        sh.store.prune(crate::traffic::now_local().0);
-        sh.dirty = false;
-        Some(sh.store.to_text())
-    });
+    let text = shared(|sh| sh.to_write(earlier, crate::traffic::now_local().0));
     let Some(text) = text else { return };
     let written = crate::safefile::write(&path(), &text);
     if let Err(e) = &written {
@@ -298,6 +304,21 @@ mod tests {
         assert_eq!(st.cells("cpu", D + 5, D + 5, DAY).len(), 1);
         assert!(st.cells("ssd", D, D + DAY, 10).is_empty());
         assert_eq!(st.since(), Some(20_000));
+    }
+
+    #[test]
+    fn a_file_read_late_is_added_to_not_replaced() {
+        let (mut old, mut new) = (Store::default(), Store::default());
+        old.add(D - DAY, "cpu", 41.0);
+        new.add(D, "cpu", 52.0);
+        let mut sh = Shared { store: new, unread: true, failed: false, wipe: false, dirty: true, saved: Instant::now() };
+        // the drive is not there yet: nothing is written, nothing lost
+        assert_eq!(sh.to_write(None, 20_000), None);
+        assert!(sh.unread && sh.dirty);
+        let text = sh.to_write(Some(old), 20_000).unwrap();
+        let days: Vec<f32> = Store::parse(&text).cells("cpu", D - DAY, D + DAY, DAY).iter().map(|c| c.1.max).collect();
+        assert_eq!(days, [41.0, 52.0]);
+        assert!(!sh.unread && !sh.dirty);
     }
 
     #[test]

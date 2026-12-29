@@ -950,6 +950,13 @@ mod tests {
         // the SSD cools down while the HDD stays hot, then heats up again
         assert!(a.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).is_empty());
         assert_eq!(a.evaluate(&rules, &hot(61.0, 75.0), 60.0, false).len(), 1);
+        // the hot one without a reading for a while (the helper restarts), the other cool: no news
+        let mut one = Alerts::default();
+        assert_eq!(one.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).len(), 1);
+        let mut gone = hot(61.0, 40.0);
+        gone.disks[0].temp_c = None;
+        assert!(one.evaluate(&rules, &gone, 60.0, false).is_empty());
+        assert!(one.evaluate(&rules, &hot(61.0, 40.0), 60.0, false).is_empty());
         // without a reading just when the limit is changed: still the drive already named
         let mut lower = rules.clone();
         lower[0].threshold = 59.0;
