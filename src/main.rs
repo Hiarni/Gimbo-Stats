@@ -164,6 +164,8 @@ struct App {
     ticks: u64,
     /// Sample count for the opt-in, isolated documentation capture workflow.
     debug_samples: u64,
+    /// the settings were last drawn with the alerts paused
+    pause_shown: bool,
     /// when the last sample arrived, for the watchdog timer
     last_data: std::time::Instant,
     /// Windows 11: where Explorer's own taskbar items are (UI Automation, its own thread)
@@ -761,6 +763,7 @@ fn main() {
             wm_shellhook,
             ticks: 0,
             debug_samples: 0,
+            pause_shown: false,
             last_data: std::time::Instant::now(),
             items: None,
             items_tray: HWND::default(),
@@ -1438,10 +1441,12 @@ impl App {
             self.drives.page.invalidate();
             self.temps.page.invalidate();
             self.debug_samples += 1;
-            // the settings show the helper's state: redraw them when it changes
-            if self.settings.visible && self.shown_state() != before {
+            // the settings show the helper's state and the pause: redraw them when they change
+            let paused = self.cfg.alerts_paused().is_some();
+            if self.settings.visible && (self.shown_state() != before || paused != self.pause_shown) {
                 self.settings.invalidate();
             }
+            self.pause_shown = paused;
         }
         self.tick();
         // Never automate the user's normal instance. Use an explicit scratch home and dump dir.
@@ -1509,12 +1514,12 @@ impl App {
     }
 
     /// What the settings show of the readings: the helper's state and the fans to choose from.
-    fn shown_state(&self) -> Option<(bool, bool, bool, bool, bool, Vec<(String, i32)>)> {
+    fn shown_state(&self) -> Option<(bool, bool, bool, bool, bool, bool, Vec<(String, i32)>)> {
         let m = &self.metrics;
         let fans = || m.fans().into_iter().map(|f| (f.key, f.rpm as i32)).collect();
         let listed = self.cfg.alerts.iter().any(|r| r.enabled && r.metric == alerts::Metric::FanStopped);
         self.settings.visible.then(|| {
-            (m.helper_enabled, m.helper_restarting, m.helper.running, m.helper.elevated, m.helper.pawnio, if listed { fans() } else { Vec::new() })
+            (m.helper_enabled, m.helper_failing, m.helper_restarting, m.helper.running, m.helper.elevated, m.helper.pawnio, if listed { fans() } else { Vec::new() })
         })
     }
 
@@ -2133,8 +2138,8 @@ impl App {
     }
 
     /// Open the detail panel of `kind` as if its widget was clicked. Without that widget on the
-    /// strip: Task Manager for CPU and memory (an alert card names a program the user wants to
-    /// look at), the statistics for the network (data cap), else nothing.
+    /// strip: Task Manager for CPU, memory and graphics (an alert card names a program the user
+    /// wants to look at), the statistics for the network (data cap), else nothing.
     fn open_panel(&mut self, kind: Kind) {
         if self.popup.visible && self.popup.kind == Some(kind) {
             return;
@@ -2143,7 +2148,7 @@ impl App {
         self.popup.hidden_at = None;
         if !self.click_widget(kind) {
             match kind {
-                Kind::Cpu | Kind::Mem => open_taskmgr(),
+                Kind::Cpu | Kind::Mem | Kind::Gpu => open_taskmgr(),
                 Kind::Net => self.open_traffic(),
                 _ => {}
             }

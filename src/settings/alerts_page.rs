@@ -57,11 +57,12 @@ pub fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         }
         // "not measured" only where the machine cannot give the value: drive temperatures are
         // read only while the rule is on, and "charged" counts only while plugged in
+        let health = if rule.metric == Metric::DriveHealth { no_health(m, crate::admin::is_elevated()) } else { None };
         let measured = match rule.metric {
             Metric::DiskTemp if !rule.enabled => !m.disks.is_empty(),
             Metric::BatteryCharged => m.battery.is_some(),
             // read every few hours, and only while the rule is on
-            Metric::DriveHealth => !m.disks.is_empty() && crate::admin::is_elevated(),
+            Metric::DriveHealth => health.is_none(),
             // no value while nothing grows: always measurable
             Metric::MemGrowth => true,
             _ => rule.metric.value(m).is_some(),
@@ -75,7 +76,7 @@ pub fn page_alerts(ui: &mut Ui, cfg: &Config, m: &MetricsData) {
         } else if rule.metric == Metric::BatteryCharged {
             tf("settings.alert_charged", &[("limit", &rule.metric.format(rule.threshold))])
         } else if rule.above { tf("settings.alert_above", &[("limit", &rule.metric.format(rule.threshold)), ("seconds", &rule.seconds.to_string())]) } else { tf("settings.alert_below", &[("limit", &rule.metric.format(rule.threshold))]) };
-        let desc = if measured { cond } else { format!("{cond} \u{00B7} {}", t(if rule.metric == Metric::DriveHealth { "settings.needs_admin" } else { "settings.not_measured" })) };
+        let desc = if measured { cond } else { format!("{cond} \u{00B7} {}", t(health.unwrap_or("settings.not_measured"))) };
         let second = ui.t.s(46.0);
         let full = ui.row_ex(&t(rule.metric.key()), &desc, ui.t.s(150.0), second);
         // first line: the switch; second line: limit and duration
@@ -145,6 +146,24 @@ fn pause_row(ui: &mut Ui, cfg: &Config) {
     }).collect());
 }
 
+/// The sensor helper is there to read (only it has the drives' SMART values and the board's fans).
+fn helper_on(m: &MetricsData) -> bool {
+    m.helper_enabled && !crate::popup::helper_failing(m)
+}
+
+/// Why the condition of the drives cannot be watched; None: it is.
+fn no_health(m: &MetricsData, elevated: bool) -> Option<&'static str> {
+    if !elevated {
+        Some("settings.needs_admin")
+    } else if !helper_on(m) {
+        Some("settings.needs_helper")
+    } else if m.disks.is_empty() {
+        Some("settings.not_measured")
+    } else {
+        None
+    }
+}
+
 /// The switch of the fan alert and, while it is on, one for every fan reported: many stop on
 /// purpose while the PC idles, so each is chosen by hand.
 fn fan_rows(ui: &mut Ui, i: usize, rule: &Rule, m: &MetricsData) {
@@ -158,7 +177,7 @@ fn fan_rows(ui: &mut Ui, i: usize, rule: &Rule, m: &MetricsData) {
     let fans = m.fans();
     if fans.is_empty() {
         // the board is read every few seconds; without administrator rights not at all
-        ui.row(&t("settings.no_fans"), &t(if crate::admin::is_elevated() { "settings.no_fans_yet" } else { "settings.no_fans_admin" }));
+        ui.row(&t("settings.no_fans"), &t(if !crate::admin::is_elevated() { "settings.no_fans_admin" } else if helper_on(m) { "settings.no_fans_yet" } else { "settings.no_fans_helper" }));
     }
     for f in fans {
         let r = ui.row(&f.label, &format!("{:.0} RPM", f.rpm));
@@ -191,4 +210,24 @@ fn last_alerts(ui: &mut Ui) {
     }
     let r = ui.row(&t("settings.clear_alerts"), &tf("settings.clear_alerts_desc", &[("n", &list.len().to_string())]));
     ui.button(Some(r), &t("settings.clear_button"), Effect::ClearAlerts);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drive_alert_says_what_it_lacks() {
+        let m = |on: bool, failing: bool, drives: usize| MetricsData {
+            helper_enabled: on,
+            helper_failing: failing,
+            disks: (0..drives).map(|_| Default::default()).collect(),
+            ..Default::default()
+        };
+        assert_eq!(no_health(&m(true, false, 1), false), Some("settings.needs_admin"));
+        assert_eq!(no_health(&m(false, false, 1), true), Some("settings.needs_helper"));
+        assert_eq!(no_health(&m(true, true, 1), true), Some("settings.needs_helper"));
+        assert_eq!(no_health(&m(true, false, 0), true), Some("settings.not_measured"));
+        assert_eq!(no_health(&m(true, false, 1), true), None);
+    }
 }
