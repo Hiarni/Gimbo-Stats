@@ -140,6 +140,18 @@ pub struct MetricsData {
     pub smart: Vec<crate::sensorhost::SmartDrive>,
     /// condition of the drives as last read, for the drive alert (kept for hours: read rarely)
     pub drive_health: Vec<DriveHealth>,
+    pub smart_owners: Vec<SmartOwner>,
+}
+
+/// The drive a SMART reading belongs to (`note_health`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SmartOwner {
+    index: u32,
+    /// the name in the reading
+    reading: String,
+    /// `PhysicalDisk::model` and `key`
+    disk: String,
+    key: String,
 }
 
 /// What the drive alert goes by: remaining life in %, or `alerts::CAUTION` / `alerts::BAD`.
@@ -200,6 +212,20 @@ impl MetricsData {
     /// A new SMART reading (empty: none this time, the last one stays): the condition of every
     /// drive that gave an answer.
     pub fn note_health(&mut self) {
+        // whose reading it is: the drive that had the number when it first came. After a swap the
+        // old one's values stay a while under the new one's number; the names cannot tell (a USB
+        // bridge has one of its own)
+        let mut owners = std::mem::take(&mut self.smart_owners);
+        owners.retain(|o| self.smart.iter().any(|s| (s.index, &s.model) == (o.index, &o.reading)));
+        for s in &self.smart {
+            let Some(d) = self.disks.iter().find(|d| d.index == s.index) else { continue };
+            match owners.iter_mut().find(|o| o.index == s.index) {
+                Some(o) if o.disk == d.model => o.key = d.key.clone(),
+                Some(_) => {}
+                None => owners.push(SmartOwner { index: s.index, reading: s.model.clone(), disk: d.model.clone(), key: d.key.clone() }),
+            }
+        }
+        self.smart_owners = owners;
         if self.smart.is_empty() {
             return;
         }
@@ -212,9 +238,7 @@ impl MetricsData {
                 1 => s.life.map_or(100.0, f32::from),
                 _ => return None,
             };
-            // (the reading may still be that of a drive swapped for this one)
-            let here = |d: &&disks::PhysicalDisk| d.index == s.index && (s.model.trim().is_empty() || same_drive_name(&s.model, &d.model));
-            let model = self.disks.iter().find(here).map_or_else(|| s.model.clone(), |d| d.key.clone());
+            let model = self.smart_owners.iter().find(|o| o.index == s.index).map_or_else(|| s.model.clone(), |o| o.key.clone());
             Some(DriveHealth { index: s.index, model, drive: s.model.clone(), value })
         };
         self.drive_health = self.smart.iter().filter_map(known).collect();
@@ -1151,10 +1175,22 @@ mod tests {
         m.smart = (0..2).map(|index| SmartDrive { index, model: "ST4000".into(), status: 2, ..Default::default() }).collect();
         m.note_health();
         assert_eq!((m.drive_health[0].model.as_str(), m.drive_health[1].model.as_str()), ("ST4000 #1", "ST4000 #2"));
-        // swapped for another one, the values are still the old one's
-        (m.disks[1].model, m.disks[1].key) = ("Samsung T7".into(), "Samsung T7".into());
+        // swapped for another one, the values are still the old one's; then its own come
+        (m.disks[1].model, m.disks[1].key) = ("ST4000 Pro".into(), "ST4000 Pro".into());
         m.note_health();
-        assert_eq!(m.drive_health[1].model, "ST4000");
+        assert_eq!(m.drive_health[1].model, "ST4000 #2");
+        m.smart[1].model = "ST4000 Pro".into();
+        m.note_health();
+        assert_eq!(m.drive_health[1].model, "ST4000 Pro");
+        // two USB cases of one kind, the helper names the drives inside
+        for (i, d) in m.disks.iter_mut().enumerate() {
+            (d.model, d.key) = ("ASMT 2115".into(), format!("ASMT 2115 #{i}"));
+        }
+        m.smart.clear();
+        m.note_health();
+        m.smart = (0..2).map(|index| SmartDrive { index, model: "ST4000DM004".into(), status: 2, ..Default::default() }).collect();
+        m.note_health();
+        assert_eq!((m.drive_health[0].model.as_str(), m.drive_health[1].model.as_str()), ("ASMT 2115 #0", "ASMT 2115 #1"));
     }
 
     #[test]
