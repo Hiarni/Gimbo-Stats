@@ -684,11 +684,18 @@ impl Canvas {
         for para in text.split('\n') {
             let mut line = String::new();
             for word in para.split(' ') {
-                let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if line.is_empty() || self.measure_text(&cand, font).0 <= max_w {
-                    line = cand;
-                } else {
-                    lines.push(std::mem::replace(&mut line, word.to_string()));
+                // a path too long for one line is broken after a folder
+                let long = word.contains('\\') && self.measure_text(word, font).0 > max_w;
+                let parts: Vec<&str> = if long { word.split_inclusive('\\').collect() } else { vec![word] };
+                let mut gap = " ";
+                for part in parts {
+                    let cand = if line.is_empty() { part.to_string() } else { format!("{line}{gap}{part}") };
+                    if line.is_empty() || self.measure_text(&cand, font).0 <= max_w {
+                        line = cand;
+                    } else {
+                        lines.push(std::mem::replace(&mut line, part.to_string()));
+                    }
+                    gap = "";
                 }
             }
             lines.push(line);
@@ -1029,6 +1036,19 @@ impl Drop for TextRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_too_long_for_a_line_is_broken_after_a_folder() {
+        let mut c = Canvas::new();
+        let font = FontSpec { px: 12, weight: FW_NORMAL };
+        let text = r"No access to C:\Users\somebody\AppData\Local\Temp\another\folder\still\deeper now";
+        let lines = c.wrap(text, font, 160);
+        assert!(lines.len() > 2 && lines.iter().all(|l| c.measure_text(l, font).0 <= 160), "{lines:?}");
+        assert!(lines[1].ends_with('\\'), "{lines:?}");
+        // one that fits stays whole
+        let whole = c.measure_text(r"C:\Users\me", font).0;
+        assert_eq!(c.wrap(r"at C:\Users\me", font, whole), ["at", r"C:\Users\me"]);
+    }
 
     #[test]
     fn colours_flow_through_the_old_thresholds() {

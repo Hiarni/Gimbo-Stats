@@ -1633,8 +1633,7 @@ impl App {
         if !self.toast.visible && !self.notes_held() && config::take_denied() {
             let dir = util::config_dir().display().to_string();
             log!("no access to {dir} without administrator rights: changes to the settings are not saved");
-            // (a long path may be broken after each folder)
-            self.notify(&t("settings.config_denied_title"), &i18n::tf("settings.config_denied_body", &[("dir", &dir.replace('\\', "\\\u{200B}"))]), ClickAction::None);
+            self.notify(&t("settings.config_denied_title"), &i18n::tf("settings.config_denied_body", &[("dir", &dir)]), ClickAction::None);
         }
         if config::changed_on_disk() {
             self.reload_changed_file();
