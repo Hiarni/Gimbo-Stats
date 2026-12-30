@@ -434,6 +434,13 @@ pub fn fit(widths: &[i32], edges: (i32, i32), gap: i32, spans: [(i32, i32); 2], 
     (n, span)
 }
 
+/// Whether a `fit` is worth a log line: another number of widgets or the other side. The width of
+/// the free span changes with every program button and would fill the log.
+pub fn fit_changed(last: &mut Option<(usize, usize, usize)>, (n, side): (usize, usize), all: usize) -> bool {
+    let now = Some((n, all, side));
+    std::mem::replace(last, now) != now
+}
+
 /// Length of the strip without a widget: its margins, but never over Explorer's buttons (the
 /// strip takes clicks although nothing is to be seen). `offset` moves it away from its anchor.
 pub fn empty_len(edges: (i32, i32), offset: i32, span: Option<(i32, i32)>) -> i32 {
@@ -452,6 +459,19 @@ mod tests {
         assert_eq!(empty_len((8, 12), -5, Some((1503, 1523))), 20);
         assert_eq!(empty_len((8, 12), 100, Some((1503, 1523))), 0);
         assert_eq!(empty_len((8, 12), 100, None), 20);
+    }
+
+    #[test]
+    fn a_wider_or_narrower_span_alone_is_not_logged() {
+        let (ws, mut last) = ([100, 100, 100], None);
+        let mut logged = |right: i32| fit_changed(&mut last, fit(&ws, (0, 0), 0, [(0, right), (0, 0)], 0), ws.len());
+        assert!(logged(1216));
+        assert!(!logged(1201));
+        assert!(!logged(1231));
+        assert!(logged(250), "a widget less");
+        assert!(!logged(260));
+        assert!(logged(1216), "all are back");
+        assert!(fit_changed(&mut last, (3, 1), 3), "the other side");
     }
 
     use crate::taskbar_uia::Occupied;

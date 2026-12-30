@@ -173,8 +173,8 @@ struct App {
     items: Option<taskbar_uia::Watcher>,
     /// the taskbar window the watcher reads
     items_tray: HWND,
-    /// last logged fit (shown widgets / span), to log only changes
-    fit_sig: String,
+    /// last logged fit (shown widgets, all, side), to log only changes
+    fit_last: Option<(usize, usize, usize)>,
     /// floating mode: WinEvent hooks on the taskbar's thread (unhooked when embedding again)
     hooks: Vec<windows::Win32::UI::Accessibility::HWINEVENTHOOK>,
     /// floating because Explorer refused the strip as a child window (mode "auto"); embedding is
@@ -239,7 +239,7 @@ struct Strip {
     drag: Option<Drag>,
     items: Option<taskbar_uia::Watcher>,
     items_tray: HWND,
-    fit_sig: String,
+    fit_last: Option<(usize, usize, usize)>,
     layout_sig: String,
     hover: Option<usize>,
     hover_tracked: bool,
@@ -263,7 +263,7 @@ impl Strip {
             drag: None,
             items: None,
             items_tray: HWND::default(),
-            fit_sig: String::new(),
+            fit_last: None,
             layout_sig: String::new(),
             hover: None,
             hover_tracked: false,
@@ -768,7 +768,7 @@ fn main() {
             last_data: std::time::Instant::now(),
             items: None,
             items_tray: HWND::default(),
-            fit_sig: String::new(),
+            fit_last: None,
             hooks: Vec::new(),
             auto_floating: false,
             attach_failures: 0,
@@ -1002,7 +1002,7 @@ impl App {
         std::mem::swap(&mut self.drag, &mut s.drag);
         std::mem::swap(&mut self.items, &mut s.items);
         std::mem::swap(&mut self.items_tray, &mut s.items_tray);
-        std::mem::swap(&mut self.fit_sig, &mut s.fit_sig);
+        std::mem::swap(&mut self.fit_last, &mut s.fit_last);
         std::mem::swap(&mut self.layout_sig, &mut s.layout_sig);
         std::mem::swap(&mut self.hover, &mut s.hover);
         std::mem::swap(&mut self.hover_tracked, &mut s.hover_tracked);
@@ -1853,10 +1853,8 @@ impl App {
                 let ws: Vec<i32> = visible.iter().map(|v| v.1).collect();
                 // (the offset from the anchor takes room from the span too)
                 let (n, span) = taskbar::fit(&ws, (edge_l + offset.max(0), edge_r), gap, spans, prefer);
-                let sig = format!("{n}/{} in {:?}", ws.len(), spans[span]);
-                if sig != self.fit_sig {
+                if taskbar::fit_changed(&mut self.fit_last, (n, span), ws.len()) {
                     log!("fit: {n} of {} widgets, span {:?} ({})", ws.len(), spans[span], if span == 0 { "left" } else { "right" });
-                    self.fit_sig = sig;
                 }
                 visible.truncate(n);
                 fit_span = Some((span, spans[span]));
