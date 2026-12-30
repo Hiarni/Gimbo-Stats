@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.1
+
+- **Übersichtliches Log**: `GimboStats.log` füllt sich nicht mehr mit Zeilen zum freien Platz in der Taskleiste, Wichtiges bleibt länger erhalten
+
 ## 4.0.0
 
 - **Warnung, bevor ein Laufwerk ausfällt**: Gimbo Stats liest auf Wunsch alle sechs Stunden die SMART-Werte und meldet Fehler oder eine niedrige Lebensdauer

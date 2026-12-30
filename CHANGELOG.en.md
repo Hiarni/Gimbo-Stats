@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.1
+
+- **A readable log**: `GimboStats.log` no longer fills up with lines about the free space in the taskbar, so what matters is kept longer
+
 ## 4.0.0
 
 - **A warning before a drive fails**: if you like, Gimbo Stats reads the SMART data every six hours and reports errors or little life left
