@@ -36,7 +36,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 | **Sensoren** | Temperaturen, Takte, Lüfter, Spannungen und Leistung von CPU, GPU, Mainboard und Speichermodulen samt Timings |
 | **Laufwerke** | Partitionen, Temperatur, Lesen/Schreiben und SMART mit Zustand, Lebensdauer und allen Werten samt Erklärung |
 | **Akku** | Ladestand mit Verlauf, Restlaufzeit, Lade- und Entladeleistung, Verschleiß und Ladezyklen |
-| **Temperaturverlauf** | CPU, GPU und Laufwerke nach Tag, Woche, Monat und Jahr mit Durchschnitt und Höchstwert. Schlafende Festplatten weckt er nicht, abschaltbar |
+| **Temperaturverlauf** | CPU, GPU und Laufwerke nach Tag, Woche, Monat und Jahr mit Durchschnitt und Höchstwert, zu öffnen per Rechtsklick oder im Sensoren-Fenster. Schlafende Festplatten weckt er nicht, abschaltbar |
 | **Datenverkehr** | Statistik nach Tag, Woche, Monat und Jahr, Filter nach Adapter, Rekorde, CSV-Export, Warnung beim Datenvolumen |
 | **Warnungen** | Last, Temperatur, volle und fehlerhafte Laufwerke, stehende Lüfter, Akkustand, wachsender Speicher, Mikrofon und Kamera. Mit Liste der letzten Warnungen, per Rechtsklick pausierbar. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
 | **Aussehen** | Textgrößen, Farben je Modul und Wert, Abstände, eigene Kurznamen, helles und dunkles Design |

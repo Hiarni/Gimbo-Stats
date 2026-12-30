@@ -30,7 +30,7 @@ Before any signed release is published, verify the product name, version, signat
 
 Gimbo Stats does not send telemetry. It reads local system counters and renders them locally. It makes only these internet connections, each of them optional:
 
-- **Program updates:** once a day it asks GitHub (api.github.com) for the latest release of Gimbo Stats (Settings > Updates and info, on by default). A newer version is downloaded from github.com and installed automatically unless that option is turned off; the download is checked against the SHA-256 checksum GitHub publishes before anything is unpacked.
+- **Program updates:** once a day it asks GitHub (api.github.com) for the latest release of Gimbo Stats (Settings > Updates and info, on by default). A newer version is downloaded from github.com and installed automatically unless that option is turned off; the download is checked against the release signature and the SHA-256 checksum GitHub publishes before anything is unpacked.
 - **Sensor library:** only when the user clicks "Check for updates" in Settings > Measuring and sensors does the sensor helper ask nuget.org for a newer LibreHardwareMonitorLib; an update is installed only after a second click, every package is checked against the SHA-512 nuget.org publishes, the helper is tested with the new files, and the previous files are restored when that fails.
 - **External IP address:** while the network window is open, it asks Cloudflare (https://1.1.1.1/cdn-cgi/trace) for the address the internet sees: when the window opens, after a change of network, and otherwise at most every 5 minutes (Settings > Detail windows > "Show external IP", on by default).
 

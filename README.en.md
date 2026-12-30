@@ -36,7 +36,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 | **Sensors** | Temperatures, clocks, fans, voltages and power of CPU, GPU, mainboard and memory modules including timings |
 | **Drives** | Partitions, temperature, read/write and SMART with health, life and every value explained |
 | **Battery** | Charge with history, time left, charge and discharge power, wear and cycle count |
-| **Temperature history** | CPU, GPU and drives by day, week, month and year with average and peak. It never wakes a sleeping hard disk and can be turned off |
+| **Temperature history** | CPU, GPU and drives by day, week, month and year with average and peak, opened with a right click or from the sensors panel. It never wakes a sleeping hard disk and can be turned off |
 | **Traffic** | Statistics by day, week, month and year, filter by adapter, records, CSV export, data-cap alert |
 | **Alerts** | Load, temperature, full and failing drives, fans standing still, battery level, growing memory, microphone and camera. With a list of the last alerts, paused with a right click. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
 | **Look** | Text sizes, colours per module and value, spacing, your own short names, light and dark theme |
