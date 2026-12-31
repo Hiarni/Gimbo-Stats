@@ -82,6 +82,10 @@ All of them are off by default. Turn them on and set the limits under **Settings
 
 <sub>Test instance without admin rights; process names, IP and MAC blacked out, traffic, temperature history, SMART and battery are sample data.</sub>
 
+**Strip in the taskbar**
+
+![Strip with GPU, CPU, memory, drives and network](docs/images/en/strip.png)
+
 | CPU | Memory |
 |---|---|
 | ![CPU panel](docs/images/en/popup-cpu.png) | ![Memory panel](docs/images/en/popup-mem.png) |

@@ -82,6 +82,10 @@ Ab Werk sind alle aus. Einschalten und Grenzwerte einstellen geht unter **Einste
 
 <sub>Testinstanz ohne Adminrechte; Prozessnamen, IP und MAC geschwärzt, Datenverkehr, Temperaturverlauf, SMART und Akku sind Beispieldaten.</sub>
 
+**Leiste in der Taskleiste**
+
+![Leiste mit GPU, CPU, Arbeitsspeicher, Datenträger und Netzwerk](docs/images/de/strip.png)
+
 | CPU | Arbeitsspeicher |
 |---|---|
 | ![CPU-Fenster](docs/images/de/popup-cpu.png) | ![Arbeitsspeicher-Fenster](docs/images/de/popup-mem.png) |
