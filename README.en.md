@@ -22,7 +22,7 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 ## Quick start
 
 1. Download and run the [installer](../../releases/latest) `GimboStats-Setup-…-x64.exe`. It installs for your account without admin rights (`--quiet` asks nothing). Portable: unzip the ZIP and run `GimboStats.exe`; this one file is all it needs (it unpacks the sensor helper to `%LOCALAPPDATA%\GimboStats`).
-2. The strip appears in the taskbar. **Left-click** a widget for its detail panel, **right-click** for the menu with the settings, **drag** to reorder the widgets.
+2. The strip appears in the taskbar. **Left-click** a widget for its detail panel, **double-click** for Task Manager, **right-click** for the menu with the settings, **drag** to reorder the widgets.
 3. For the CPU temperature, fans and SMART, Windows asks for admin rights at start (**Run as administrator**, on by default). Saying no runs Gimbo Stats without them.
 
 > SmartScreen warning: *More info* → *Run anyway*. The SHA-256 checksum in the release notes shows whether the file is genuine.
@@ -31,25 +31,42 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 
 | Area | What it does |
 |---|---|
-| **Taskbar** | CPU per core, GPU, RAM, drives, network, battery and temperature. Floats over the taskbar when Windows does not allow embedding, on every screen if you like |
-| **Detail panels** | Histories, the programs with the highest load (GPU and network too), avg · min · max since the start with "Reset". Every part can be hidden and reordered by dragging |
+| **Taskbar** | 17 widgets for CPU, GPU, RAM, drives, network, battery and temperature, depending on the module as a number, history, ring or bars per core. On the left or right of the taskbar, on every screen if you like. Floats over it when Windows does not allow embedding |
+| **Detail panels** | One panel per module with its history and avg · min · max since the start, counted anew with "Reset". "Customise" hides any part and reorders it by dragging or with arrows |
+| **Programs** | What uses the CPU, memory, GPU, drives or network the most. A click on a program keeps it in place and offers "Kill process" |
+| **CPU and GPU** | Load per core, clock, power and temperature; for the graphics card also hotspot, VRAM, every fan and the driver version |
+| **Memory** | Used, free and committed, with a chart of where the memory goes |
+| **Network** | Rates, interfaces, Wi-Fi, internal and external IP and gateway, IP addresses copied with a click. The latency to Cloudflare or Google if you like |
+| **Drives** | Partitions, temperature, read/write and SMART. A window of its own shows health, life and every SMART value explained |
 | **Sensors** | Temperatures, clocks, fans, voltages and power of CPU, GPU, mainboard and memory modules including timings |
-| **Drives** | Partitions, temperature, read/write and SMART with health, life and every value explained |
-| **Battery** | Charge with history, time left, charge and discharge power, wear and cycle count |
+| **Battery** | Charge with history, time left, charge and discharge power, health, wear and cycle count |
 | **Temperature history** | CPU, GPU and drives by day, week, month and year with average and peak, opened with a right click or from the sensors panel. It never wakes a sleeping hard disk and can be turned off |
-| **Traffic** | Statistics by day, week, month and year, filter by adapter, records, CSV export, data-cap alert |
-| **Alerts** | Load, temperature, full and failing drives, fans standing still, battery level, growing memory, microphone and camera. With a list of the last alerts, paused with a right click. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card |
-| **Look** | Text sizes, colours per module and value, spacing, your own short names, light and dark theme |
-| **Settings** | Nine pages, one topic each. The settings file can be backed up, restored and reset |
-| **Updates** | Signed and verified, changelog built in. LibreHardwareMonitor updated at the push of a button |
+| **Traffic** | Statistics by day, week, month, year and in total as bars, line or table. Filter by adapter, direction and period, records, CSV export, alert at 80 and 100 % of the data cap |
+| **Look** | Light and dark theme, font, text sizes, spacing, transparency, your own short names for CPU and GPU. Colours per module and value with a colour picker |
+| **Settings** | Nine pages, one topic each, including the update interval from 0.5 to 5 seconds. The settings file can be backed up, restored, reset and edited by hand |
+| **Updates** | Looked for once a day and installed by themselves as soon as no window of Gimbo Stats and no full-screen program is open; both can be turned off. The signature is checked first, the changelog is in the settings. LibreHardwareMonitor updated at the push of a button |
+
+### Alerts
+
+All of them are off by default. Turn them on and set the limits under **Settings → Notifications**.
+
+- **Load and temperature** of CPU, GPU, memory and drives. When the load is high, the alert also names the program that takes the most.
+- **Drive health:** every six hours Gimbo Stats reads the SMART values and reports errors or a low remaining life before a drive fails (needs admin rights).
+- **Fan standing still:** tells you when a fan you picked stops.
+- **Also:** little free space, a program whose memory keeps growing, battery almost empty or charged, microphone or camera in use for long.
+- **Last alerts:** the same page lists them with time, value and cause.
+- **Pause** them with a right click on the strip: one hour, four hours or until 6 in the morning.
+- **As an own card or through Windows**, then in the notification centre too. They wait during full screen; during "Do not disturb" Windows files them silently or they wait on the own card.
 
 ## What works, what doesn't
 
-- **CPU temperature, fans, mainboard voltages and SMART** need admin rights and the [PawnIO](https://pawnio.eu) driver. Gimbo Stats never installs a driver itself. What the hardware does not report stays empty.
+- **Requirements:** Windows 10 version 1607 or later, or Windows 11, 64-bit. Installer, sensors and updates need .NET Framework 4.8, part of Windows since Windows 10 version 1903.
+- **CPU temperature, fans and mainboard voltages** need admin rights and the [PawnIO](https://pawnio.eu) driver, **SMART and the network per program** only admin rights. Gimbo Stats never installs a driver itself. What the hardware does not report stays empty.
 - **With admin rights** Gimbo Stats starts at sign-in through the `GimboStats` task without a prompt. It is safer under `C:\Program Files`, where only administrators can change anything. Gimbo Stats warns when it is elsewhere. A portable copy in a place anyone may change never starts with admin rights.
 - **On Windows 11** the strip never covers the program icons: short of room, it changes sides or hides the last widgets. It hides over full-screen programs.
 - **On every screen** only where Windows shows the taskbar. Reordering widgets works on the main taskbar.
 - **Camera alert:** newer Windows 11 builds no longer record camera use. The rule then shows "not measured".
+- **Remove** it under Windows Settings → Apps. It deletes settings and statistics only after asking.
 - **From Windows Stats** (up to 2.3.5) the first start takes over settings, statistics and autostart.
 
 ## What you can rely on
@@ -74,8 +91,8 @@ Strip in the taskbar · detail panels with processes · sensors and SMART · tra
 | ![GPU panel](docs/images/en/popup-gpu.png) | ![Sensors panel](docs/images/en/popup-sensors.png) |
 | **Battery charging** | **Battery discharging** |
 | ![Battery panel while charging](docs/images/en/popup-battery-charging.png) | ![Battery panel on battery](docs/images/en/popup-battery-discharging.png) |
-| **Customise** | |
-| ![Sensors panel while customising](docs/images/en/popup-customize.png) | |
+| **Customise** | **Right-click menu and alert** |
+| ![Sensors panel while customising](docs/images/en/popup-customize.png) | ![Right-click menu with "Pause alerts"](docs/images/en/menu.png)<br><br>![Alert about the health of a drive](docs/images/en/toast.png) |
 
 **Traffic statistics**
 

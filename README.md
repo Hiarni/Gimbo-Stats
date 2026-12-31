@@ -22,7 +22,7 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 ## Schnellstart
 
 1. [Installer](../../releases/latest) `GimboStats-Setup-…-x64.exe` laden und starten. Er installiert für dein Konto, ohne Adminrechte (`--quiet` ohne Rückfragen). Portable: das ZIP entpacken und `GimboStats.exe` starten; mehr als diese eine Datei braucht es nicht (das Sensor-Hilfsprogramm legt sie unter `%LOCALAPPDATA%\GimboStats` ab).
-2. Die Leiste erscheint in der Taskleiste. **Linksklick** auf ein Widget öffnet sein Detailfenster, **Rechtsklick** das Menü mit den Einstellungen, **Ziehen** sortiert die Widgets um.
+2. Die Leiste erscheint in der Taskleiste. **Linksklick** auf ein Widget öffnet sein Detailfenster, **Doppelklick** den Task-Manager, **Rechtsklick** das Menü mit den Einstellungen, **Ziehen** sortiert die Widgets um.
 3. Für CPU-Temperatur, Lüfter und SMART fragt Windows beim Start nach Adminrechten (**Als Administrator starten**, ab Werk an). Ein Nein lässt Gimbo Stats ohne sie laufen.
 
 > SmartScreen-Warnung: *Weitere Informationen* → *Trotzdem ausführen*. Ob die Datei echt ist, zeigt die SHA-256-Prüfsumme in den Release-Notizen.
@@ -31,25 +31,42 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 
 | Bereich | Was es tut |
 |---|---|
-| **Taskleiste** | CPU je Kern, GPU, RAM, Laufwerke, Netzwerk, Akku und Temperatur. Schwebt über der Taskleiste, wenn Windows das Einbetten nicht zulässt, auf Wunsch auf allen Bildschirmen |
-| **Detailfenster** | Verläufe, Programme mit der höchsten Last (auch bei GPU und Netzwerk), Ø · Min. · Max. seit dem Start mit „Zurücksetzen“. Jeder Teil lässt sich ausblenden und per Ziehen umordnen |
+| **Taskleiste** | 17 Widgets für CPU, GPU, RAM, Laufwerke, Netzwerk, Akku und Temperatur, je nach Modul als Zahl, Verlauf, Ring oder Balken je Kern. Links oder rechts in der Taskleiste, auf Wunsch auf allen Bildschirmen. Schwebt darüber, wenn Windows das Einbetten nicht zulässt |
+| **Detailfenster** | Ein Fenster je Modul mit Verlauf und Ø · Min. · Max. seit dem Start, per „Zurücksetzen“ neu gezählt. Jeder Teil lässt sich über „Anpassen“ ausblenden und per Ziehen oder Pfeil umordnen |
+| **Programme** | Wer CPU, Arbeitsspeicher, GPU, Laufwerke oder Netzwerk am stärksten nutzt. Ein Klick auf ein Programm hält es fest und bietet „Prozess beenden“ |
+| **CPU und GPU** | Last je Kern, Takt, Verbrauch und Temperatur; bei der Grafikkarte auch Hotspot, VRAM, jeder Lüfter und die Treiberversion |
+| **Arbeitsspeicher** | Belegt, frei und zugesichert, dazu ein Diagramm, wohin der Speicher geht |
+| **Netzwerk** | Raten, Schnittstellen, WLAN, interne und externe IP und Gateway, IP-Adressen per Klick kopiert. Auf Wunsch die Latenz zu Cloudflare oder Google |
+| **Laufwerke** | Partitionen, Temperatur, Lesen/Schreiben und SMART. Ein eigenes Fenster zeigt Zustand, Lebensdauer und alle SMART-Werte samt Erklärung |
 | **Sensoren** | Temperaturen, Takte, Lüfter, Spannungen und Leistung von CPU, GPU, Mainboard und Speichermodulen samt Timings |
-| **Laufwerke** | Partitionen, Temperatur, Lesen/Schreiben und SMART mit Zustand, Lebensdauer und allen Werten samt Erklärung |
-| **Akku** | Ladestand mit Verlauf, Restlaufzeit, Lade- und Entladeleistung, Verschleiß und Ladezyklen |
+| **Akku** | Ladestand mit Verlauf, Restlaufzeit, Lade- und Entladeleistung, Gesundheit, Verschleiß und Ladezyklen |
 | **Temperaturverlauf** | CPU, GPU und Laufwerke nach Tag, Woche, Monat und Jahr mit Durchschnitt und Höchstwert, zu öffnen per Rechtsklick oder im Sensoren-Fenster. Schlafende Festplatten weckt er nicht, abschaltbar |
-| **Datenverkehr** | Statistik nach Tag, Woche, Monat und Jahr, Filter nach Adapter, Rekorde, CSV-Export, Warnung beim Datenvolumen |
-| **Warnungen** | Last, Temperatur, volle und fehlerhafte Laufwerke, stehende Lüfter, Akkustand, wachsender Speicher, Mikrofon und Kamera. Mit Liste der letzten Warnungen, per Rechtsklick pausierbar. Sie warten bei Vollbild; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte |
-| **Aussehen** | Textgrößen, Farben je Modul und Wert, Abstände, eigene Kurznamen, helles und dunkles Design |
-| **Einstellungen** | Neun Seiten, jede mit einem Thema. Die Einstellungsdatei lässt sich sichern, wiederherstellen und zurücksetzen |
-| **Updates** | Signiert und geprüft, Changelog eingebaut. LibreHardwareMonitor per Knopfdruck aktualisieren |
+| **Datenverkehr** | Statistik nach Tag, Woche, Monat, Jahr und insgesamt als Balken, Linie oder Tabelle. Filter nach Adapter, Richtung und Zeitraum, Rekorde, CSV-Export, Warnung bei 80 und 100 % des Datenvolumens |
+| **Aussehen** | Helles und dunkles Design, Schriftart, Textgrößen, Abstände, Transparenz, eigene Kurznamen für CPU und GPU. Farben je Modul und Wert mit Farbwähler |
+| **Einstellungen** | Neun Seiten, jede mit einem Thema, dazu das Messintervall von 0,5 bis 5 Sekunden. Die Einstellungsdatei lässt sich sichern, wiederherstellen, zurücksetzen und von Hand bearbeiten |
+| **Updates** | Einmal am Tag gesucht und von selbst installiert, sobald kein Fenster von Gimbo Stats und kein Vollbildprogramm offen ist; beides abschaltbar. Vorher wird die Signatur geprüft, der Changelog steht in den Einstellungen. LibreHardwareMonitor per Knopfdruck aktualisieren |
+
+### Warnungen
+
+Ab Werk sind alle aus. Einschalten und Grenzwerte einstellen geht unter **Einstellungen → Benachrichtigungen**.
+
+- **Auslastung und Temperatur** von CPU, GPU, Arbeitsspeicher und Laufwerken. Bei hoher Auslastung nennt die Warnung auch das Programm, das am meisten braucht.
+- **Zustand der Laufwerke:** Alle sechs Stunden liest Gimbo Stats die SMART-Werte und meldet Fehler oder eine niedrige Lebensdauer, bevor ein Laufwerk ausfällt (braucht Adminrechte).
+- **Lüfter steht still:** meldet, wenn ein ausgewählter Lüfter stehen bleibt.
+- **Außerdem:** wenig freier Speicherplatz, ein Programm mit wachsendem Speicher, Akku fast leer oder geladen, Mikrofon oder Kamera lange in Verwendung.
+- **Letzte Warnungen:** Dieselbe Seite listet sie mit Zeit, Wert und Verursacher.
+- **Pausieren** per Rechtsklick auf die Leiste: eine Stunde, vier Stunden oder bis 6 Uhr früh.
+- **Als eigene Karte oder über Windows**, dann auch im Benachrichtigungscenter. Bei Vollbild warten sie; bei „Nicht stören“ legt Windows sie still ab oder sie warten auf der eigenen Karte.
 
 ## Was geht, was nicht
 
-- **CPU-Temperatur, Lüfter, Mainboard-Spannungen und SMART** brauchen Adminrechte und den Treiber [PawnIO](https://pawnio.eu). Gimbo Stats installiert nie selbst einen Treiber. Was die Hardware nicht liefert, bleibt leer.
+- **Voraussetzungen:** Windows 10 ab Version 1607 oder Windows 11, 64 Bit. Installer, Sensoren und Updates brauchen .NET Framework 4.8, das seit Windows 10 Version 1903 dabei ist.
+- **CPU-Temperatur, Lüfter und Mainboard-Spannungen** brauchen Adminrechte und den Treiber [PawnIO](https://pawnio.eu), **SMART und das Netzwerk je Programm** nur Adminrechte. Gimbo Stats installiert nie selbst einen Treiber. Was die Hardware nicht liefert, bleibt leer.
 - **Mit Adminrechten** startet Gimbo Stats bei der Anmeldung über die Aufgabe `GimboStats` ohne Nachfrage. Sicherer liegt es dann unter `C:\Program Files`, wo nur Administratoren etwas ändern dürfen. Liegt es woanders, warnt Gimbo Stats. Eine tragbare Kopie an einem Ort, den jeder ändern darf, startet nie mit Adminrechten.
 - **Unter Windows 11** verdeckt die Leiste nie die Programmsymbole: Fehlt Platz, wechselt sie die Seite oder blendet hintere Widgets aus. Über Vollbildprogrammen blendet sie sich aus.
 - **Auf allen Bildschirmen** nur, wenn Windows die Taskleiste dort zeigt. Widgets umordnen geht auf der Haupttaskleiste.
 - **Kamera-Warnung:** Neuere Windows-11-Builds tragen die Kameranutzung nicht mehr ein. Dann steht bei der Regel „nicht gemessen“.
+- **Entfernen** geht unter Windows-Einstellungen → Apps. Einstellungen und Statistik löscht es nur auf Nachfrage.
 - **Von Windows Stats** (bis 2.3.5) übernimmt der erste Start Einstellungen, Statistik und Autostart.
 
 ## Darauf ist Verlass
@@ -74,8 +91,8 @@ Leiste in der Taskleiste · Detailfenster mit Prozessen · Sensoren und SMART ·
 | ![GPU-Fenster](docs/images/de/popup-gpu.png) | ![Sensoren-Fenster](docs/images/de/popup-sensors.png) |
 | **Akku beim Laden** | **Akku im Akkubetrieb** |
 | ![Akku-Fenster beim Laden](docs/images/de/popup-battery-charging.png) | ![Akku-Fenster im Akkubetrieb](docs/images/de/popup-battery-discharging.png) |
-| **Anpassen** | |
-| ![Sensoren-Fenster beim Anpassen](docs/images/de/popup-customize.png) | |
+| **Anpassen** | **Rechtsklickmenü und Warnung** |
+| ![Sensoren-Fenster beim Anpassen](docs/images/de/popup-customize.png) | ![Rechtsklickmenü mit „Warnungen pausieren“](docs/images/de/menu.png)<br><br>![Warnung zum Zustand eines Laufwerks](docs/images/de/toast.png) |
 
 **Statistik zum Datenverkehr**
 
